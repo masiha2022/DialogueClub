@@ -17,6 +17,7 @@ jobs:
         uses: actions/setup-node@v5
         with:
           node-version: '22'
+          cache: 'npm'
 
       - name: Setup Java 21
         uses: actions/setup-java@v5
@@ -24,17 +25,149 @@ jobs:
           java-version: '21'
           distribution: 'temurin'
 
+      - name: Disable pinch zoom in built HTML
+        run: |
+          if [ -f index.html ]; then
+            sed -i 's/user-scalable=yes/user-scalable=no/g' index.html || true
+          fi
+
       - name: Install dependencies and build web app
         run: |
           npm install --legacy-peer-deps
           npm run build
+          if [ -f dist/index.html ]; then
+            node -e '
+              const fs = require("fs");
+              const p = "dist/index.html";
+              let html = fs.readFileSync(p, "utf8");
+              if (html.includes("name=\"viewport\"")) {
+                html = html.replace(/(<meta[^>]*name=["'\'']viewport["'\''][^>]*content=["'\''])([^"'\'']*)/i, (_, prefix, content) => {
+                  let next = content.replace(/user-scalable=[^,]+/gi, "user-scalable=no").replace(/maximum-scale=[^,]+/gi, "maximum-scale=1.0");
+                  if (!/user-scalable=no/i.test(next)) next += ", user-scalable=no";
+                  if (!/maximum-scale=/i.test(next)) next += ", maximum-scale=1.0";
+                  return prefix + next;
+                });
+              } else {
+                html = html.replace("<head>", "<head>\n  <meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no\">");
+              }
+              fs.writeFileSync(p, html, "utf8");
+            '
+          fi
 
       - name: Initialize Capacitor and Android platform
         run: |
           npm install @capacitor/core @capacitor/cli @capacitor/android --legacy-peer-deps
           npx cap init "Dialogue Mafia" "com.masiha.dialogue" --web-dir dist
           npx cap add android
-          npx cap sync android
+
+      - name: Configure Android 8 (API 26), Fullscreen, No Zoom, and Offline mode
+        run: |
+          # Set minSdkVersion to 26 (Android 8.0)
+          if [ -f android/app/build.gradle ]; then
+            sed -i 's/minSdkVersion .*/minSdkVersion 26/' android/app/build.gradle
+            sed -i 's/minSdk .*/minSdk 26/' android/app/build.gradle
+          fi
+          if [ -f android/variables.gradle ]; then
+            sed -i 's/minSdkVersion = .*/minSdkVersion = 26/' android/variables.gradle
+          fi
+
+          # Ensure offline local bundle loading (no remote server.url)
+          node -e '
+            const fs = require("fs");
+            const cfgPath = "capacitor.config.json";
+            if (fs.existsSync(cfgPath)) {
+              const cfg = JSON.parse(fs.readFileSync(cfgPath, "utf8"));
+              delete cfg.server;
+              cfg.webDir = "dist";
+              fs.writeFileSync(cfgPath, JSON.stringify(cfg, null, 2));
+            }
+          '
+
+          # Disable zoom in MainActivity WebView
+          MAIN_ACTIVITY=$(find android/app/src -name "MainActivity.java" -o -name "MainActivity.kt" | head -n 1)
+          if [ -n "$MAIN_ACTIVITY" ]; then
+            if [[ "$MAIN_ACTIVITY" == *.java ]]; then
+              node -e '
+                const fs = require("fs");
+                const p = process.argv[1];
+                let code = fs.readFileSync(p, "utf8");
+                if (!code.includes("WebSettings")) {
+                  code = code.replace("import com.getcapacitor.BridgeActivity;", "import com.getcapacitor.BridgeActivity;\nimport android.os.Bundle;\nimport android.webkit.WebSettings;");
+                }
+                if (!code.includes("setSupportZoom(false)")) {
+                  code = code.replace(
+                    "public class MainActivity extends BridgeActivity {",
+                    `public class MainActivity extends BridgeActivity {\n  @Override\n  public void onCreate(Bundle savedInstanceState) {\n    super.onCreate(savedInstanceState);\n    if (getBridge() != null && getBridge().getWebView() != null) {\n      WebSettings s = getBridge().getWebView().getSettings();\n      s.setSupportZoom(false);\n      s.setBuiltInZoomControls(false);\n      s.setDisplayZoomControls(false);\n    }\n  }`
+                  );
+                }
+                fs.writeFileSync(p, code, "utf8");
+              ' "$MAIN_ACTIVITY"
+            elif [[ "$MAIN_ACTIVITY" == *.kt ]]; then
+              node -e '
+                const fs = require("fs");
+                const p = process.argv[1];
+                let code = fs.readFileSync(p, "utf8");
+                if (!code.includes("WebSettings")) {
+                  code = code.replace("import com.getcapacitor.BridgeActivity", "import com.getcapacitor.BridgeActivity\nimport android.os.Bundle\nimport android.webkit.WebSettings");
+                }
+                if (!code.includes("setSupportZoom(false)")) {
+                  code = code.replace(
+                    "class MainActivity : BridgeActivity()",
+                    `class MainActivity : BridgeActivity() {\n  override fun onCreate(savedInstanceState: Bundle?) {\n    super.onCreate(savedInstanceState)\n    bridge?.webView?.settings?.apply {\n      setSupportZoom(false)\n      builtInZoomControls = false\n      displayZoomControls = false\n    }\n  }`
+                  );
+                }
+                fs.writeFileSync(p, code, "utf8");
+              ' "$MAIN_ACTIVITY"
+            fi
+          fi
+
+          # Enable fullscreen in Android styles.xml if present
+          if [ -f android/app/src/main/res/values/styles.xml ]; then
+            node -e '
+              const fs = require("fs");
+              const p = "android/app/src/main/res/values/styles.xml";
+              let xml = fs.readFileSync(p, "utf8");
+              if (!xml.includes("android:windowFullscreen")) {
+                xml = xml.replace("</style>", "    <item name=\"android:windowFullscreen\">true</item>\n    <item name=\"android:windowNoTitle\">true</item>\n  </style>");
+                fs.writeFileSync(p, xml, "utf8");
+              }
+            '
+          fi
+
+      - name: Apply custom app icon and splash assets if provided
+        run: |
+          ICON_SRC=""
+          for candidate in "assets/icon.png" "public/icon.png" "icon.png"; do
+            if [ -f "$candidate" ]; then
+              ICON_SRC="$candidate"
+              break
+            fi
+          done
+
+          if [ -n "$ICON_SRC" ]; then
+            for mipmap_dir in android/app/src/main/mipmap-*; do
+              if [ -d "$mipmap_dir" ]; then
+                cp "$ICON_SRC" "$mipmap_dir/ic_launcher.png"
+                cp "$ICON_SRC" "$mipmap_dir/ic_launcher_round.png"
+                cp "$ICON_SRC" "$mipmap_dir/ic_launcher_foreground.png"
+              fi
+            done
+          fi
+
+          SPLASH_SRC=""
+          for candidate in "assets/splash.png" "public/splash.png" "splash.png"; do
+            if [ -f "$candidate" ]; then
+              SPLASH_SRC="$candidate"
+              break
+            fi
+          done
+
+          if [ -n "$SPLASH_SRC" ] && [ -d android/app/src/main/res/drawable ]; then
+            cp "$SPLASH_SRC" android/app/src/main/res/drawable/splash.png
+          fi
+
+      - name: Sync Capacitor project
+        run: npx cap sync android
 
       - name: Build Android Debug APK
         working-directory: ./android
