@@ -44,66 +44,42 @@ jobs:
           if [ -f android/variables.gradle ]; then
             sed -i 's/minSdkVersion = .*/minSdkVersion = 26/' android/variables.gradle || true
           fi
-          node -e '
-            const fs = require("fs");
-            const p = "capacitor.config.json";
-            if (fs.existsSync(p)) {
-              const cfg = JSON.parse(fs.readFileSync(p, "utf8"));
-              delete cfg.server;
-              cfg.webDir = "dist";
-              fs.writeFileSync(p, JSON.stringify(cfg, null, 2));
-            }
-          '
+          node -e 'const fs = require("fs"); const p = "capacitor.config.json"; if (fs.existsSync(p)) { const c = JSON.parse(fs.readFileSync(p, "utf8")); delete c.server; c.webDir = "dist"; fs.writeFileSync(p, JSON.stringify(c, null, 2)); }'
 
-      - name: Disable zoom and enable fullscreen in web and Android
+      - name: Disable zoom and set fullscreen theme
         run: |
-          node -e '
-            const fs = require("fs");
-            const p = "dist/index.html";
-            if (fs.existsSync(p)) {
-              let html = fs.readFileSync(p, "utf8");
-              if (/name=["\x27]viewport["\x27"]/i.test(html)) {
-                html = html.replace(/(<meta[^>]*name=["\x27]viewport["\x27'][^>]*content=["\x27])([^"\x27]*)/i, (_, pre, val) => {
-                  let next = val.replace(/user-scalable=[^,]+/gi, "user-scalable=no").replace(/maximum-scale=[^,]+/gi, "maximum-scale=1.0");
-                  if (!/user-scalable=no/i.test(next)) next += ", user-scalable=no";
-                  if (!/maximum-scale=/i.test(next)) next += ", maximum-scale=1.0";
-                  return pre + next;
-                });
-              }
-              fs.writeFileSync(p, html, "utf8");
-            }
-          '
-          for styleFile in android/app/src/main/res/values/styles.xml android/app/src/main/res/values/themes.xml; do
-            if [ -f "$styleFile" ]; then
-              sed -i 's/<\/style>/  <item name="android:windowFullscreen">true<\/item>\n  <item name="android:windowNoTitle">true<\/item>\n<\/style>/' "$styleFile" || true
+          node -e 'const fs = require("fs"); const p = "dist/index.html"; if (fs.existsSync(p)) { let h = fs.readFileSync(p, "utf8"); h = h.replace(/user-scalable=yes/gi, "user-scalable=no"); if (/name=["\x27]viewport["\x27"]/i.test(h) && !/user-scalable=no/i.test(h)) h = h.replace(/(<meta[^>]*name=["\x27]viewport["\x27"][^>]*content=["\x27])([^"\x27]*)/i, "$1$2, user-scalable=no, maximum-scale=1.0"); fs.writeFileSync(p, h, "utf8"); }'
+          for f in android/app/src/main/res/values/styles.xml android/app/src/main/res/values/themes.xml; do
+            if [ -f "$f" ]; then
+              sed -i 's/<\/style>/  <item name="android:windowFullscreen">true<\/item>\n  <item name="android:windowNoTitle">true<\/item>\n<\/style>/' "$f" || true
             fi
           done
 
       - name: Sync Capacitor project
         run: npx cap sync android
 
-      - name: Apply custom app icon and splash assets
+      - name: Apply custom app icon and splash
         run: |
           ICON_SRC=""
-          for candidate in public/assets/icon.png assets/icon.png public/icon.png icon.png; do
-            if [ -f "$candidate" ]; then
-              ICON_SRC="$candidate"
+          for c in public/assets/icon.png assets/icon.png public/icon.png icon.png; do
+            if [ -f "$c" ]; then
+              ICON_SRC="$c"
               break
             fi
           done
           if [ -n "$ICON_SRC" ]; then
-            for mipmap_dir in android/app/src/main/res/mipmap-*; do
-              if [ -d "$mipmap_dir" ] && [[ "$mipmap_dir" != *"anydpi"* ]]; then
-                cp -f "$ICON_SRC" "$mipmap_dir/ic_launcher.png"
-                cp -f "$ICON_SRC" "$mipmap_dir/ic_launcher_round.png"
-                cp -f "$ICON_SRC" "$mipmap_dir/ic_launcher_foreground.png"
+            for d in android/app/src/main/res/mipmap-*; do
+              if [ -d "$d" ] && [[ "$d" != *"anydpi"* ]]; then
+                cp -f "$ICON_SRC" "$d/ic_launcher.png"
+                cp -f "$ICON_SRC" "$d/ic_launcher_round.png"
+                cp -f "$ICON_SRC" "$d/ic_launcher_foreground.png"
               fi
             done
           fi
           SPLASH_SRC=""
-          for candidate in public/assets/splash.png public/assets/splash.jpg assets/splash.png splash.png; do
-            if [ -f "$candidate" ]; then
-              SPLASH_SRC="$candidate"
+          for c in public/assets/splash.png public/assets/splash.jpg assets/splash.png splash.png; do
+            if [ -f "$c" ]; then
+              SPLASH_SRC="$c"
               break
             fi
           done
