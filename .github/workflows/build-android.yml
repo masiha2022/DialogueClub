@@ -76,6 +76,7 @@ jobs:
               fi
             done
           fi
+
           SPLASH_SRC=""
           for c in public/assets/splash.png public/assets/splash.jpg assets/splash.png splash.png; do
             if [ -f "$c" ]; then
@@ -83,8 +84,27 @@ jobs:
               break
             fi
           done
-          if [ -n "$SPLASH_SRC" ] && [ -d android/app/src/main/res/drawable ]; then
+          if [ -n "$SPLASH_SRC" ]; then
+            mkdir -p android/app/src/main/res/drawable
             cp -f "$SPLASH_SRC" android/app/src/main/res/drawable/splash.png
+
+            cat << 'EOF' > android/app/src/main/res/drawable/launch_background.xml
+          <?xml version="1.0" encoding="utf-8"?>
+          <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+              <item android:drawable="@android:color/black" />
+              <item>
+                  <bitmap
+                      android:gravity="center"
+                      android:src="@drawable/splash" />
+              </item>
+          </layer-list>
+          EOF
+
+            for f in android/app/src/main/res/values/styles.xml android/app/src/main/res/values/themes.xml; do
+              if [ -f "$f" ]; then
+                sed -i 's|@drawable/splash|@drawable/launch_background|g' "$f" || true
+              fi
+            done
           fi
 
       - name: Build Android Debug APK
