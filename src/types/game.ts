@@ -242,6 +242,7 @@ export interface ActiveGameSession {
   tierLabel: string;
   playerCount: number;
   playerNames: string[];
+  playerPhones?: string[];
   revealMode: RevealMode;
   rolesUsed: RoleDefinition[];
   rules: ScenarioRules;
@@ -276,13 +277,33 @@ export interface CafeMember {
   id: string;
   name: string;
   phone: string;
+  avatarUrl?: string;
+  notes?: string;
   createdAt: number;
 }
+
+export type CafeColumnIconName =
+  | 'coffee'
+  | 'glass-water'
+  | 'cup-soda'
+  | 'utensils'
+  | 'pizza'
+  | 'sandwich'
+  | 'cookie'
+  | 'cake-slice'
+  | 'soup'
+  | 'ice-cream'
+  | 'flame'
+  | 'cigarette'
+  | 'sparkles'
+  | 'shopping-bag'
+  | 'star'
+  | 'package';
 
 export interface CafeOrderColumn {
   id: string;
   label: string;
-  price: number;
+  icon: CafeColumnIconName;
 }
 
 export interface HomeLobbyPlayer {
@@ -290,5 +311,6 @@ export interface HomeLobbyPlayer {
   memberId?: string;
   name: string;
   phone?: string;
+  isSeatPlaceholder?: boolean;
   checks: [boolean, boolean, boolean, boolean];
 }

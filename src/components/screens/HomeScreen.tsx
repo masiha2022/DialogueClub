@@ -1,25 +1,38 @@
 import React, { useMemo, useState } from 'react';
 import {
+  ArrowUpDown,
   Check,
+  ChevronDown,
+  ChevronUp,
   Coffee,
   GraduationCap,
-  Pencil,
+  GripVertical,
   Play,
   Plus,
   RotateCcw,
+  Search,
   SlidersHorizontal,
   Timer,
+  UserPlus,
   X,
 } from 'lucide-react';
-import { ActiveGameSession, CafeOrderColumn, HomeLobbyPlayer } from '../../types/game';
+import { buildPortraitAvatarDataUrl } from '../../data/defaultCafeMembers';
+import {
+  ActiveGameSession,
+  CafeMember,
+  CafeOrderColumn,
+  HomeLobbyPlayer,
+} from '../../types/game';
 import { triggerHaptic } from '../../utils/haptics';
 import { toPersianDigits } from '../../utils/persian';
 import { BrandLogo } from '../BrandLogo';
+import { CafeColumnIcon } from '../CafeColumnIcon';
 import { OfflineBanner } from '../OfflineBanner';
 
 interface HomeScreenProps {
   activeSession: ActiveGameSession | null;
   lobbyPlayers: HomeLobbyPlayer[];
+  cafeMembers: CafeMember[];
   orderColumns: CafeOrderColumn[];
   hapticEnabled?: boolean;
   onStartSelectScenario: () => void;
@@ -31,16 +44,24 @@ interface HomeScreenProps {
   onOpenGuide: () => void;
   onOpenCustomization: () => void;
   onOpenCafeAbout: () => void;
-  onAddQuickLobbyPlayer: (name: string) => void;
-  onRemoveLobbyPlayer: (playerId: string) => void;
+  onAddExtraSeat: () => void;
+  onAssignSeatMember: (seatId: string, member: CafeMember) => void;
+  onAssignSeatCustom: (
+    seatId: string,
+    name: string,
+    phone?: string,
+    registerAsMember?: boolean
+  ) => void;
+  onClearOrRemoveSeat: (seatId: string) => void;
   onToggleLobbyPlayerCheck: (playerId: string, colIndex: 0 | 1 | 2 | 3) => void;
   onResetAllChecks: () => void;
-  onUpdateOrderColumns: (next: CafeOrderColumn[]) => void;
+  onReorderLobbyPlayers: (nextPlayers: HomeLobbyPlayer[]) => void;
 }
 
 export const HomeScreen: React.FC<HomeScreenProps> = ({
   activeSession,
   lobbyPlayers,
+  cafeMembers,
   orderColumns,
   hapticEnabled = false,
   onStartSelectScenario,
@@ -52,15 +73,22 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   onOpenGuide,
   onOpenCustomization,
   onOpenCafeAbout,
-  onAddQuickLobbyPlayer,
-  onRemoveLobbyPlayer,
+  onAddExtraSeat,
+  onAssignSeatMember,
+  onAssignSeatCustom,
+  onClearOrRemoveSeat,
   onToggleLobbyPlayerCheck,
   onResetAllChecks,
-  onUpdateOrderColumns,
+  onReorderLobbyPlayers,
 }) => {
-  const [quickPlayerName, setQuickPlayerName] = useState('');
-  const [editingColumns, setEditingColumns] = useState(false);
-  const [draftColumns, setDraftColumns] = useState<CafeOrderColumn[]>(orderColumns);
+  const [editingSeatIndex, setEditingSeatIndex] = useState<number | null>(null);
+  const [customNameInput, setCustomNameInput] = useState('');
+  const [customPhoneInput, setCustomPhoneInput] = useState('');
+  const [memberSearch, setMemberSearch] = useState('');
+  const [isReorderMode, setIsReorderMode] = useState(false);
+  const [selectedMoveId, setSelectedMoveId] = useState<string | null>(null);
+  const [draggedId, setDraggedId] = useState<string | null>(null);
+  const [dragOverId, setDragOverId] = useState<string | null>(null);
 
   const handleOpenScenarios = () => {
     triggerHaptic('confirm', hapticEnabled);
@@ -70,32 +98,66 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
     }
   };
 
-  const openColumnEditor = () => {
+  const editingSeat =
+    editingSeatIndex !== null ? lobbyPlayers[editingSeatIndex] ?? null : null;
+
+  const openSeatPicker = (idx: number) => {
+    const seat = lobbyPlayers[idx];
+    if (!seat) return;
     triggerHaptic('tap', hapticEnabled);
-    setDraftColumns(orderColumns.map((c) => ({ ...c })));
-    setEditingColumns((prev) => !prev);
+    setEditingSeatIndex(idx);
+    setCustomNameInput(seat.isSeatPlaceholder ? '' : seat.name);
+    setCustomPhoneInput(seat.isSeatPlaceholder ? '' : seat.phone ?? '');
+    setMemberSearch('');
   };
 
-  const saveColumnEdits = (e: React.FormEvent) => {
-    e.preventDefault();
-    triggerHaptic('confirm', hapticEnabled);
-    const sanitized = draftColumns.map((col, idx) => ({
-      ...col,
-      label: col.label.trim() || `گزینه ${toPersianDigits(idx + 1)}`,
-      price: Math.max(0, Number.isFinite(col.price) ? col.price : 0),
-    }));
-    onUpdateOrderColumns(sanitized);
-    setEditingColumns(false);
+  const closeSeatPicker = () => {
+    setEditingSeatIndex(null);
+    setCustomNameInput('');
+    setCustomPhoneInput('');
+    setMemberSearch('');
   };
 
-  const handleQuickAddSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    const clean = quickPlayerName.trim();
-    if (!clean) return;
-    triggerHaptic('confirm', hapticEnabled);
-    onAddQuickLobbyPlayer(clean);
-    setQuickPlayerName('');
-  };
+  const seatedMemberIds = useMemo(
+    () =>
+      new Set(
+        lobbyPlayers
+          .filter((p) => !p.isSeatPlaceholder && p.memberId)
+          .map((p) => p.memberId as string)
+      ),
+    [lobbyPlayers]
+  );
+
+  const seatedMemberNames = useMemo(
+    () =>
+      new Set(
+        lobbyPlayers
+          .filter((p) => !p.isSeatPlaceholder)
+          .map((p) => p.name.trim().toLowerCase())
+      ),
+    [lobbyPlayers]
+  );
+
+  const availableCafeMembers = useMemo(
+    () =>
+      cafeMembers.filter(
+        (m) =>
+          !seatedMemberIds.has(m.id) &&
+          !seatedMemberNames.has(m.name.trim().toLowerCase())
+      ),
+    [cafeMembers, seatedMemberIds, seatedMemberNames]
+  );
+
+  const filteredCafeMembers = useMemo(() => {
+    const q = memberSearch.trim().toLowerCase();
+    if (!q) return availableCafeMembers;
+    return availableCafeMembers.filter(
+      (m) =>
+        m.name.toLowerCase().includes(q) ||
+        m.phone.toLowerCase().includes(q) ||
+        toPersianDigits(m.phone).includes(q)
+    );
+  }, [availableCafeMembers, memberSearch]);
 
   const columnCounts = useMemo(() => {
     return [0, 1, 2, 3].map((colIdx) =>
@@ -108,34 +170,75 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
     [lobbyPlayers]
   );
 
-  const hasPrices = useMemo(
-    () => orderColumns.some((c) => c.price > 0),
-    [orderColumns]
-  );
+  const moveSeat = (fromIndex: number, toIndex: number) => {
+    if (
+      fromIndex < 0 ||
+      toIndex < 0 ||
+      fromIndex >= lobbyPlayers.length ||
+      toIndex >= lobbyPlayers.length ||
+      fromIndex === toIndex
+    ) {
+      return;
+    }
+    const next = [...lobbyPlayers];
+    const [moved] = next.splice(fromIndex, 1);
+    next.splice(toIndex, 0, moved);
+    triggerHaptic('tap', hapticEnabled);
+    onReorderLobbyPlayers(next);
+  };
 
-  const totalCafeAmount = useMemo(() => {
-    return lobbyPlayers.reduce(
-      (total, p) =>
-        total +
-        p.checks.reduce(
-          (rowSum, checked, idx) => rowSum + (checked ? orderColumns[idx]?.price ?? 0 : 0),
-          0
-        ),
-      0
-    );
-  }, [lobbyPlayers, orderColumns]);
+  const handleToggleReorderMode = () => {
+    triggerHaptic('tap', hapticEnabled);
+    setIsReorderMode((prev) => !prev);
+    setSelectedMoveId(null);
+    setDraggedId(null);
+    setDragOverId(null);
+  };
+
+  const handleSeatReorderTap = (playerId: string, index: number) => {
+    if (!selectedMoveId) {
+      triggerHaptic('tap', hapticEnabled);
+      setSelectedMoveId(playerId);
+      return;
+    }
+    if (selectedMoveId === playerId) {
+      triggerHaptic('tap', hapticEnabled);
+      setSelectedMoveId(null);
+      return;
+    }
+    const fromIndex = lobbyPlayers.findIndex((p) => p.id === selectedMoveId);
+    if (fromIndex !== -1) {
+      moveSeat(fromIndex, index);
+    }
+    setSelectedMoveId(null);
+  };
+
+  const handleDropSeat = (targetId: string) => {
+    if (!draggedId || draggedId === targetId) {
+      setDraggedId(null);
+      setDragOverId(null);
+      return;
+    }
+    const fromIndex = lobbyPlayers.findIndex((p) => p.id === draggedId);
+    const toIndex = lobbyPlayers.findIndex((p) => p.id === targetId);
+    if (fromIndex !== -1 && toIndex !== -1) {
+      moveSeat(fromIndex, toIndex);
+    }
+    setDraggedId(null);
+    setDragOverId(null);
+  };
 
   return (
     <div className="relative z-10 min-h-dvh w-full overflow-x-hidden flex flex-col bg-transparent text-slate-900 dark:text-slate-100 pb-safe transition-colors">
       <OfflineBanner />
 
-      {/* Top Bar: Brand on right, Guide + Settings (far-left corner) on left */}
+      {/* Compact Top Bar */}
       <header className="sticky top-0 z-30 pt-safe bg-white/75 dark:bg-[#090B10]/75 backdrop-blur-md border-b border-slate-200/80 dark:border-white/10 px-3 sm:px-6">
-        <div className="w-full max-w-6xl mx-auto h-14 flex items-center justify-between gap-2 sm:gap-4">
-          <div className="flex items-center gap-2 sm:gap-2.5 min-h-[44px] shrink-0">
+        <div className="w-full max-w-6xl mx-auto h-12 sm:h-14 flex items-center justify-between gap-2 sm:gap-4">
+          <div className="flex items-center gap-2 min-h-[40px] shrink-0">
             <BrandLogo size="sm" className="p-0" />
             <span
-              className="text-[19px] font-extrabold tracking-wide text-[#C4161C] dark:text-red-500 whitespace-nowrap"
+              className="text-[17px] sm:text-[19px] font-extrabold tracking-wide text-[#C4161C] dark:text-red-500 whitespace-nowrap"
               dir="ltr"
             >
               Dialogue
@@ -149,7 +252,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                 triggerHaptic('tap', hapticEnabled);
                 onOpenGuide();
               }}
-              className="inline-flex items-center justify-center rounded-xl border border-slate-300 dark:border-white/15 bg-slate-100 dark:bg-[#161B28] hover:bg-slate-200 dark:hover:bg-white/10 min-h-[44px] min-w-[44px] text-slate-800 dark:text-slate-100 transition-colors shrink-0 cursor-pointer"
+              className="inline-flex items-center justify-center rounded-xl border border-slate-300 dark:border-white/15 bg-slate-100 dark:bg-[#161B28] hover:bg-slate-200 dark:hover:bg-white/10 min-h-[40px] min-w-[40px] sm:min-h-[44px] sm:min-w-[44px] text-slate-800 dark:text-slate-100 transition-colors shrink-0 cursor-pointer"
               aria-label="راهنما"
               title="راهنما"
             >
@@ -162,7 +265,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                 triggerHaptic('tap', hapticEnabled);
                 onOpenCustomization();
               }}
-              className="inline-flex items-center justify-center rounded-xl border border-slate-300 dark:border-white/15 bg-slate-100 dark:bg-[#161B28] hover:bg-slate-200 dark:hover:bg-white/10 min-h-[44px] min-w-[44px] text-slate-800 dark:text-slate-100 transition-colors shrink-0 cursor-pointer"
+              className="inline-flex items-center justify-center rounded-xl border border-slate-300 dark:border-white/15 bg-slate-100 dark:bg-[#161B28] hover:bg-slate-200 dark:hover:bg-white/10 min-h-[40px] min-w-[40px] sm:min-h-[44px] sm:min-w-[44px] text-slate-800 dark:text-slate-100 transition-colors shrink-0 cursor-pointer"
               aria-label="تنظیمات"
               title="تنظیمات"
             >
@@ -172,32 +275,30 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         </div>
       </header>
 
-      <main className="w-full max-w-5xl mx-auto px-3.5 sm:px-6 py-4 flex-1 flex flex-col gap-4">
+      <main className="w-full max-w-5xl mx-auto px-3 sm:px-6 py-2 sm:py-4 flex-1 flex flex-col gap-2 sm:gap-3.5">
         {/* Active Session Resume Banner */}
         {activeSession && (
-          <section className="rounded-2xl border border-amber-500/45 bg-amber-500/12 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <section className="rounded-xl sm:rounded-2xl border border-amber-500/45 bg-amber-500/12 px-3 py-2 sm:p-3.5 flex items-center justify-between gap-2">
             <div className="min-w-0">
-              <div className="text-sm font-extrabold text-amber-900 dark:text-amber-200 leading-snug">
-                بازی فعال: {activeSession.scenarioName} ({activeSession.tierLabel})
+              <div className="text-xs sm:text-sm font-extrabold text-amber-900 dark:text-amber-200 truncate">
+                {activeSession.scenarioName} · {activeSession.tierLabel}
               </div>
-              <p className="text-xs text-amber-800 dark:text-amber-100/85 mt-0.5 tabular-nums">
+              <p className="text-[11px] text-amber-800 dark:text-amber-100/85 tabular-nums">
                 {activeSession.distributionCompleted === false
-                  ? `${toPersianDigits(activeSession.playerCount)} بازیکن · توزیع نقش ناتمام (${toPersianDigits(
-                      activeSession.revealedCount ?? 0
-                    )} از ${toPersianDigits(activeSession.playerCount)})`
-                  : `${toPersianDigits(activeSession.playerCount)} بازیکن · نقش‌ها توزیع شده و جدول گرداننده ذخیره است`}
+                  ? `${toPersianDigits(activeSession.revealedCount ?? 0)} از ${toPersianDigits(activeSession.playerCount)}`
+                  : `${toPersianDigits(activeSession.playerCount)} بازیکن`}
               </p>
             </div>
-            <div className="flex items-center gap-2 shrink-0">
+            <div className="flex items-center gap-1.5 shrink-0">
               <button
                 type="button"
                 onClick={() => {
                   triggerHaptic('confirm', hapticEnabled);
                   onResumeActiveTools();
                 }}
-                className="flex-1 sm:flex-initial min-h-[44px] px-4 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-xs sm:text-sm cursor-pointer whitespace-nowrap"
+                className="min-h-[36px] sm:min-h-[40px] px-3 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-xs cursor-pointer whitespace-nowrap"
               >
-                ادامه مدیریت بازی
+                ادامه بازی
               </button>
               <button
                 type="button"
@@ -205,294 +306,31 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                   triggerHaptic('tap', hapticEnabled);
                   onDiscardActiveSession();
                 }}
-                className="min-h-[44px] px-3.5 rounded-xl border border-slate-300 dark:border-white/20 bg-white dark:bg-[#161B28] hover:bg-slate-100 dark:hover:bg-white/10 text-slate-800 dark:text-slate-100 font-bold text-xs cursor-pointer whitespace-nowrap"
+                className="min-h-[36px] sm:min-h-[40px] px-2.5 rounded-lg border border-slate-300 dark:border-white/20 bg-white dark:bg-[#161B28] text-slate-800 dark:text-slate-100 font-bold text-xs cursor-pointer whitespace-nowrap"
               >
-                بستن دور
+                بستن
               </button>
             </div>
           </section>
         )}
 
-        {/* Current Scenario Players & 4-Checkbox Cafe Order Table */}
-        <section className="rounded-2xl border border-slate-200/90 dark:border-white/12 bg-white/92 dark:bg-[#121620]/92 backdrop-blur-md p-3.5 sm:p-5 shadow-sm dark:shadow-none space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="min-w-0">
-              <h2 className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white leading-snug">
-                {activeSession
-                  ? `بازیکنان ${activeSession.scenarioName}`
-                  : 'بازیکنان سناریوی جاری و سفارش کافه'}
-              </h2>
-              <p className="text-[11px] sm:text-xs text-slate-500 dark:text-slate-400 tabular-nums mt-0.5">
-                {toPersianDigits(lobbyPlayers.length)} بازیکن آماده
-                {hasPrices && totalCafeAmount > 0
-                  ? ` · جمع سفارش: ${toPersianDigits(totalCafeAmount.toLocaleString())} تومان`
-                  : ''}
-              </p>
-            </div>
-
-            <div className="flex items-center gap-1.5 shrink-0">
-              <button
-                type="button"
-                onClick={openColumnEditor}
-                className={`min-h-[38px] px-2.5 rounded-xl border text-xs font-bold inline-flex items-center gap-1 cursor-pointer whitespace-nowrap transition-colors ${
-                  editingColumns
-                    ? 'border-amber-500 bg-amber-500/15 text-amber-800 dark:text-amber-200'
-                    : 'border-slate-200 dark:border-white/12 bg-slate-50 dark:bg-[#0B0E15] hover:bg-slate-100 dark:hover:bg-white/10 text-slate-700 dark:text-slate-200'
-                }`}
-                title="ویرایش عنوان و مبلغ ۴ ستون سفارش"
-              >
-                <Pencil className="w-3.5 h-3.5" />
-                <span>ویرایش ستون‌ها</span>
-              </button>
-
-              {hasAnyCheck && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    triggerHaptic('tap', hapticEnabled);
-                    onResetAllChecks();
-                  }}
-                  className="min-h-[38px] px-2.5 rounded-xl border border-slate-200 dark:border-white/12 bg-slate-50 dark:bg-[#0B0E15] hover:bg-slate-100 dark:hover:bg-white/10 text-xs font-bold text-slate-700 dark:text-slate-200 inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
-                  title="پاک کردن تیک‌های سفارش"
-                >
-                  <RotateCcw className="w-3.5 h-3.5" />
-                  <span className="hidden sm:inline">صفر کردن تیک‌ها</span>
-                </button>
-              )}
-
-              <button
-                type="button"
-                onClick={() => {
-                  triggerHaptic('tap', hapticEnabled);
-                  onOpenCafeMembers();
-                }}
-                className="min-h-[38px] px-2.5 rounded-xl border border-emerald-500/35 bg-emerald-500/12 hover:bg-emerald-500/20 text-xs font-extrabold text-emerald-800 dark:text-emerald-200 inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
-              >
-                <Coffee className="w-3.5 h-3.5" />
-                <span>اعضای کافه</span>
-              </button>
-            </div>
-          </div>
-
-          {/* Inline Editable 4 Column Titles & Unit Prices */}
-          {editingColumns && (
-            <form
-              onSubmit={saveColumnEdits}
-              className="rounded-xl border border-amber-500/35 bg-amber-500/8 p-3 space-y-2.5"
-            >
-              <div className="text-xs font-extrabold text-amber-900 dark:text-amber-200">
-                تنظیم عنوان و قیمت هر گزینه (تومان)
-              </div>
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                {draftColumns.map((col, idx) => (
-                  <div key={col.id} className="space-y-1.5">
-                    <input
-                      type="text"
-                      value={col.label}
-                      maxLength={14}
-                      onChange={(e) => {
-                        const val = e.target.value;
-                        setDraftColumns((prev) =>
-                          prev.map((c, i) => (i === idx ? { ...c, label: val } : c))
-                        );
-                      }}
-                      placeholder={`عنوان ${toPersianDigits(idx + 1)}`}
-                      className="w-full min-h-[38px] rounded-lg border border-slate-300 dark:border-white/12 bg-white dark:bg-[#090B10] px-2.5 text-xs font-bold text-slate-900 dark:text-slate-100 focus:outline-none focus:border-amber-500"
-                    />
-                    <input
-                      type="number"
-                      min={0}
-                      step={1000}
-                      dir="ltr"
-                      value={col.price === 0 ? '' : col.price}
-                      onChange={(e) => {
-                        const parsed = parseInt(e.target.value, 10);
-                        setDraftColumns((prev) =>
-                          prev.map((c, i) =>
-                            i === idx ? { ...c, price: Number.isNaN(parsed) ? 0 : Math.max(0, parsed) } : c
-                          )
-                        );
-                      }}
-                      placeholder="قیمت (تومان)"
-                      className="w-full min-h-[36px] rounded-lg border border-slate-300 dark:border-white/12 bg-white dark:bg-[#090B10] px-2.5 text-[11px] text-left tabular-nums text-slate-900 dark:text-slate-100 focus:outline-none focus:border-amber-500"
-                    />
-                  </div>
-                ))}
-              </div>
-              <div className="flex items-center justify-end gap-2">
-                <button
-                  type="button"
-                  onClick={() => setEditingColumns(false)}
-                  className="min-h-[36px] px-3 rounded-lg border border-slate-300 dark:border-white/12 text-xs font-bold text-slate-700 dark:text-slate-300 cursor-pointer"
-                >
-                  انصراف
-                </button>
-                <button
-                  type="submit"
-                  className="min-h-[36px] px-4 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-extrabold cursor-pointer"
-                >
-                  ذخیره عناوین
-                </button>
-              </div>
-            </form>
-          )}
-
-          {/* Quick Add Player Row */}
-          <form onSubmit={handleQuickAddSubmit} className="flex items-center gap-2">
-            <input
-              type="text"
-              value={quickPlayerName}
-              onChange={(e) => setQuickPlayerName(e.target.value)}
-              placeholder="افزودن سریع بازیکن به لیست جاری..."
-              className="flex-1 min-h-[42px] rounded-xl border border-slate-200 dark:border-white/12 bg-slate-50 dark:bg-[#090B10] px-3 text-xs sm:text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-amber-500"
-            />
-            <button
-              type="submit"
-              disabled={!quickPlayerName.trim()}
-              className="min-h-[42px] px-3.5 rounded-xl bg-amber-500 hover:bg-amber-400 disabled:bg-slate-200 dark:disabled:bg-slate-800 disabled:text-slate-400 text-slate-950 font-extrabold text-xs inline-flex items-center gap-1 cursor-pointer disabled:cursor-not-allowed whitespace-nowrap shrink-0"
-            >
-              <Plus className="w-4 h-4" />
-              <span>افزودن</span>
-            </button>
-          </form>
-
-          {/* Player List & 4 Order Checkboxes */}
-          {lobbyPlayers.length === 0 ? (
-            <div className="rounded-xl border border-dashed border-slate-300 dark:border-white/12 py-6 px-3 text-center space-y-2">
-              <p className="text-xs sm:text-sm font-bold text-slate-700 dark:text-slate-300">
-                هنوز بازیکنی در لیست سناریوی جاری نیست
-              </p>
-              <p className="text-[11px] sm:text-xs text-slate-500 dark:text-slate-400">
-                می‌توانید از بخش «کافه» اعضای ثابت را انتخاب کنید یا در کادر بالا نام بازیکن را وارد نمایید.
-              </p>
-            </div>
-          ) : (
-            <div>
-              {/* Column Headers */}
-              <div className="grid grid-cols-[minmax(0,1fr)_repeat(4,40px)] sm:grid-cols-[minmax(0,1fr)_repeat(4,68px)] items-center gap-1 sm:gap-2 pb-2 border-b border-slate-200 dark:border-white/10">
-                <span className="text-[11px] sm:text-xs font-bold text-slate-500 dark:text-slate-400 pr-1">
-                  نام بازیکن
-                </span>
-                {orderColumns.map((col) => (
-                  <button
-                    key={col.id}
-                    type="button"
-                    onClick={openColumnEditor}
-                    title={`ویرایش «${col.label}»`}
-                    className="text-[11px] sm:text-xs font-extrabold text-slate-800 dark:text-slate-200 hover:text-amber-600 dark:hover:text-amber-400 text-center truncate px-0.5 cursor-pointer"
-                  >
-                    {col.label}
-                  </button>
-                ))}
-              </div>
-
-              {/* Player Rows */}
-              <div className="divide-y divide-slate-200/80 dark:divide-white/6 max-h-[300px] overflow-y-auto">
-                {lobbyPlayers.map((player, idx) => {
-                  const playerBill = player.checks.reduce(
-                    (sum, checked, cIdx) => sum + (checked ? orderColumns[cIdx]?.price ?? 0 : 0),
-                    0
-                  );
-
-                  return (
-                    <div
-                      key={player.id}
-                      className="grid grid-cols-[minmax(0,1fr)_repeat(4,40px)] sm:grid-cols-[minmax(0,1fr)_repeat(4,68px)] items-center gap-1 sm:gap-2 py-2"
-                    >
-                      <div className="min-w-0 flex items-center gap-1.5 pr-0.5">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            triggerHaptic('tap', hapticEnabled);
-                            onRemoveLobbyPlayer(player.id);
-                          }}
-                          className="w-6 h-6 rounded-lg text-slate-400 hover:text-red-500 hover:bg-red-500/10 flex items-center justify-center shrink-0 cursor-pointer"
-                          aria-label={`حذف ${player.name}`}
-                          title="حذف از لیست"
-                        >
-                          <X className="w-3.5 h-3.5" />
-                        </button>
-                        <div className="min-w-0">
-                          <div className="text-xs sm:text-sm font-bold text-slate-900 dark:text-slate-100 truncate tabular-nums">
-                            {toPersianDigits(idx + 1)}. {player.name}
-                          </div>
-                          {hasPrices && playerBill > 0 && (
-                            <div className="text-[10px] font-bold text-emerald-700 dark:text-emerald-300 tabular-nums">
-                              {toPersianDigits(playerBill.toLocaleString())} ت
-                            </div>
-                          )}
-                        </div>
-                      </div>
-
-                      {([0, 1, 2, 3] as const).map((colIdx) => {
-                        const checked = player.checks[colIdx];
-                        return (
-                          <div key={colIdx} className="flex justify-center">
-                            <button
-                              type="button"
-                              role="checkbox"
-                              aria-checked={checked}
-                              aria-label={`${orderColumns[colIdx]?.label ?? 'گزینه'} برای ${player.name}`}
-                              onClick={() => {
-                                triggerHaptic('tap', hapticEnabled);
-                                onToggleLobbyPlayerCheck(player.id, colIdx);
-                              }}
-                              className={`w-9 h-9 sm:w-10 sm:h-10 rounded-xl border flex items-center justify-center transition-all cursor-pointer active:scale-95 ${
-                                checked
-                                  ? 'border-amber-500 bg-amber-500 text-slate-950 shadow-xs'
-                                  : 'border-slate-300 dark:border-white/14 bg-slate-50 dark:bg-[#090B10] hover:border-amber-500/50 text-transparent'
-                              }`}
-                            >
-                              {checked && <Check className="w-4 h-4" strokeWidth={3} />}
-                            </button>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  );
-                })}
-              </div>
-
-              {/* Totals Summary Row */}
-              <div className="grid grid-cols-[minmax(0,1fr)_repeat(4,40px)] sm:grid-cols-[minmax(0,1fr)_repeat(4,68px)] items-center gap-1 sm:gap-2 pt-2.5 mt-1 border-t border-slate-200 dark:border-white/10">
-                <div className="text-xs font-extrabold text-slate-700 dark:text-slate-300 pr-1">
-                  مجموع سفارش
-                  {hasPrices && totalCafeAmount > 0 && (
-                    <span className="block text-[11px] text-emerald-700 dark:text-emerald-300 tabular-nums">
-                      {toPersianDigits(totalCafeAmount.toLocaleString())} تومان
-                    </span>
-                  )}
-                </div>
-                {columnCounts.map((count, idx) => (
-                  <div
-                    key={orderColumns[idx]?.id ?? idx}
-                    className="text-center text-xs sm:text-sm font-extrabold text-amber-700 dark:text-amber-300 tabular-nums"
-                  >
-                    {toPersianDigits(count)}
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-        </section>
-
         {/* Left-to-Right Action Row: Start, Timer, Cafe, Dialogue */}
-        <div className="mt-auto pt-4 pb-6 sm:pb-10 flex flex-col items-center">
+        <div className="pt-0.5 pb-1 sm:pt-1 sm:pb-2 flex flex-col items-center">
           <div
             dir="ltr"
-            className="w-full max-w-[380px] sm:max-w-[480px] grid grid-cols-4 place-items-center gap-2.5 sm:gap-6"
+            className="w-full max-w-[360px] sm:max-w-[460px] grid grid-cols-4 place-items-center gap-2 sm:gap-6"
           >
             <button
               type="button"
               onClick={handleOpenScenarios}
               aria-label="شروع"
               title="شروع"
-              className="group flex flex-col items-center gap-2 cursor-pointer select-none focus-visible:outline-none"
+              className="group flex flex-col items-center gap-1 sm:gap-2 cursor-pointer select-none focus-visible:outline-none"
             >
-              <span className="w-[68px] h-[68px] sm:w-20 sm:h-20 rounded-full bg-amber-500 hover:bg-amber-400 group-active:scale-[0.95] text-slate-950 flex items-center justify-center shadow-xl shadow-amber-500/30 ring-4 ring-amber-500/25 transition-all">
-                <Play className="w-7 h-7 sm:w-8 sm:h-8 fill-current transition-transform group-hover:scale-105" />
+              <span className="w-[52px] h-[52px] sm:w-[74px] sm:h-[74px] rounded-full bg-amber-500 hover:bg-amber-400 group-active:scale-[0.95] text-slate-950 flex items-center justify-center shadow-lg shadow-amber-500/30 ring-3 sm:ring-4 ring-amber-500/25 transition-all">
+                <Play className="w-5 h-5 sm:w-7 sm:h-7 fill-current transition-transform group-hover:scale-105" />
               </span>
-              <span className="text-xs sm:text-sm font-extrabold text-slate-900 dark:text-white whitespace-nowrap drop-shadow-[0_1px_2px_rgba(255,255,255,0.8)] dark:drop-shadow-[0_1px_3px_rgba(0,0,0,0.85)]">
+              <span className="text-[11px] sm:text-sm font-extrabold text-slate-900 dark:text-white whitespace-nowrap drop-shadow-[0_1px_2px_rgba(255,255,255,0.8)] dark:drop-shadow-[0_1px_3px_rgba(0,0,0,0.85)]">
                 شروع
               </span>
             </button>
@@ -505,12 +343,12 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
               }}
               aria-label="تایمر"
               title="تایمر"
-              className="group flex flex-col items-center gap-2 cursor-pointer select-none focus-visible:outline-none"
+              className="group flex flex-col items-center gap-1 sm:gap-2 cursor-pointer select-none focus-visible:outline-none"
             >
-              <span className="w-[68px] h-[68px] sm:w-20 sm:h-20 rounded-full bg-blue-600 hover:bg-blue-500 dark:bg-blue-500 dark:hover:bg-blue-400 group-active:scale-[0.95] text-white flex items-center justify-center shadow-xl shadow-blue-500/25 ring-4 ring-blue-500/20 transition-all">
-                <Timer className="w-7 h-7 sm:w-8 sm:h-8 transition-transform group-hover:scale-105" />
+              <span className="w-[52px] h-[52px] sm:w-[74px] sm:h-[74px] rounded-full bg-blue-600 hover:bg-blue-500 dark:bg-blue-500 dark:hover:bg-blue-400 group-active:scale-[0.95] text-white flex items-center justify-center shadow-lg shadow-blue-500/25 ring-3 sm:ring-4 ring-blue-500/20 transition-all">
+                <Timer className="w-5 h-5 sm:w-7 sm:h-7 transition-transform group-hover:scale-105" />
               </span>
-              <span className="text-xs sm:text-sm font-bold text-slate-800 dark:text-slate-100 whitespace-nowrap drop-shadow-[0_1px_2px_rgba(255,255,255,0.8)] dark:drop-shadow-[0_1px_3px_rgba(0,0,0,0.85)]">
+              <span className="text-[11px] sm:text-sm font-bold text-slate-800 dark:text-slate-100 whitespace-nowrap drop-shadow-[0_1px_2px_rgba(255,255,255,0.8)] dark:drop-shadow-[0_1px_3px_rgba(0,0,0,0.85)]">
                 تایمر
               </span>
             </button>
@@ -523,12 +361,12 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
               }}
               aria-label="کافه"
               title="اعضای کافه"
-              className="group flex flex-col items-center gap-2 cursor-pointer select-none focus-visible:outline-none"
+              className="group flex flex-col items-center gap-1 sm:gap-2 cursor-pointer select-none focus-visible:outline-none"
             >
-              <span className="w-[68px] h-[68px] sm:w-20 sm:h-20 rounded-full bg-emerald-600 hover:bg-emerald-500 dark:bg-emerald-500 dark:hover:bg-emerald-400 group-active:scale-[0.95] text-white flex items-center justify-center shadow-xl shadow-emerald-500/25 ring-4 ring-emerald-500/20 transition-all">
-                <Coffee className="w-7 h-7 sm:w-8 sm:h-8 transition-transform group-hover:scale-105" />
+              <span className="w-[52px] h-[52px] sm:w-[74px] sm:h-[74px] rounded-full bg-emerald-600 hover:bg-emerald-500 dark:bg-emerald-500 dark:hover:bg-emerald-400 group-active:scale-[0.95] text-white flex items-center justify-center shadow-lg shadow-emerald-500/25 ring-3 sm:ring-4 ring-emerald-500/20 transition-all">
+                <Coffee className="w-5 h-5 sm:w-7 sm:h-7 transition-transform group-hover:scale-105" />
               </span>
-              <span className="text-xs sm:text-sm font-bold text-slate-800 dark:text-slate-100 whitespace-nowrap drop-shadow-[0_1px_2px_rgba(255,255,255,0.8)] dark:drop-shadow-[0_1px_3px_rgba(0,0,0,0.85)]">
+              <span className="text-[11px] sm:text-sm font-bold text-slate-800 dark:text-slate-100 whitespace-nowrap drop-shadow-[0_1px_2px_rgba(255,255,255,0.8)] dark:drop-shadow-[0_1px_3px_rgba(0,0,0,0.85)]">
                 کافه
               </span>
             </button>
@@ -541,21 +379,379 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
               }}
               aria-label="دیالوگ"
               title="معرفی کافه دیالوگ"
-              className="group flex flex-col items-center gap-2 cursor-pointer select-none focus-visible:outline-none"
+              className="group flex flex-col items-center gap-1 sm:gap-2 cursor-pointer select-none focus-visible:outline-none"
             >
-              <span className="w-[68px] h-[68px] sm:w-20 sm:h-20 rounded-full bg-white border-2 border-[#C4161C]/65 group-active:scale-[0.95] flex items-center justify-center shadow-xl shadow-[#C4161C]/25 ring-4 ring-[#C4161C]/20 overflow-hidden transition-all p-1.5 sm:p-2">
+              <span className="w-[52px] h-[52px] sm:w-[74px] sm:h-[74px] rounded-full bg-white border-2 border-[#C4161C]/65 group-active:scale-[0.95] flex items-center justify-center shadow-lg shadow-[#C4161C]/25 ring-3 sm:ring-4 ring-[#C4161C]/20 overflow-hidden transition-all p-1 sm:p-2">
                 <BrandLogo
                   size="md"
                   className="w-full h-full rounded-full border-0 shadow-none p-0 bg-transparent transition-transform group-hover:scale-105"
                 />
               </span>
-              <span className="text-xs sm:text-sm font-bold text-[#C4161C] dark:text-red-400 whitespace-nowrap drop-shadow-[0_1px_2px_rgba(255,255,255,0.8)] dark:drop-shadow-[0_1px_3px_rgba(0,0,0,0.85)]">
+              <span className="text-[11px] sm:text-sm font-bold text-[#C4161C] dark:text-red-400 whitespace-nowrap drop-shadow-[0_1px_2px_rgba(255,255,255,0.8)] dark:drop-shadow-[0_1px_3px_rgba(0,0,0,0.85)]">
                 دیالوگ
               </span>
             </button>
           </div>
         </div>
+
+        {/* Minimal 12-Row Players & 4-Checkbox Cafe List (fits mobile viewport without scrolling) */}
+        <section className="rounded-2xl border border-slate-200/90 dark:border-white/12 bg-white/92 dark:bg-[#121620]/92 backdrop-blur-md p-2.5 sm:p-4 shadow-sm dark:shadow-none space-y-1.5 sm:space-y-2">
+          {/* Column Headers with Custom Icons + Attached Totals */}
+          <div className="grid grid-cols-[minmax(0,1fr)_repeat(4,40px)] sm:grid-cols-[minmax(0,1fr)_repeat(4,60px)] items-center gap-1 sm:gap-2 pb-1.5 border-b border-slate-200 dark:border-white/10">
+            <div className="flex items-center gap-1 pr-1 min-w-0">
+              <button
+                type="button"
+                onClick={() => {
+                  triggerHaptic('tap', hapticEnabled);
+                  onAddExtraSeat();
+                }}
+                className="w-6 h-6 sm:w-7 sm:h-7 rounded-lg border border-slate-200 dark:border-white/12 bg-slate-50 dark:bg-[#0B0E15] hover:bg-slate-100 dark:hover:bg-white/10 text-slate-600 dark:text-slate-300 flex items-center justify-center cursor-pointer shrink-0"
+                aria-label="افزودن ردیف"
+                title="افزودن ردیف"
+              >
+                <Plus className="w-3.5 h-3.5" />
+              </button>
+
+              <button
+                type="button"
+                onClick={handleToggleReorderMode}
+                aria-pressed={isReorderMode}
+                className={`w-6 h-6 sm:w-7 sm:h-7 rounded-lg border flex items-center justify-center cursor-pointer shrink-0 transition-colors ${
+                  isReorderMode
+                    ? 'border-amber-500 bg-amber-500 text-slate-950 shadow-2xs'
+                    : 'border-slate-200 dark:border-white/12 bg-slate-50 dark:bg-[#0B0E15] hover:bg-slate-100 dark:hover:bg-white/10 text-slate-600 dark:text-slate-300'
+                }`}
+                aria-label={isReorderMode ? 'اتمام چیدمان لیست' : 'چیدمان لیست'}
+                title={isReorderMode ? 'اتمام چیدمان' : 'چیدمان لیست'}
+              >
+                {isReorderMode ? (
+                  <Check className="w-3.5 h-3.5" strokeWidth={2.8} />
+                ) : (
+                  <ArrowUpDown className="w-3.5 h-3.5" />
+                )}
+              </button>
+
+              {!isReorderMode && hasAnyCheck && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    triggerHaptic('tap', hapticEnabled);
+                    onResetAllChecks();
+                  }}
+                  className="w-6 h-6 sm:w-7 sm:h-7 rounded-lg border border-slate-200 dark:border-white/12 bg-slate-50 dark:bg-[#0B0E15] hover:bg-slate-100 dark:hover:bg-white/10 text-slate-600 dark:text-slate-300 flex items-center justify-center cursor-pointer shrink-0"
+                  aria-label="صفر کردن تیک‌ها"
+                  title="صفر کردن تیک‌ها"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+            {orderColumns.map((col, idx) => {
+              const count = columnCounts[idx] ?? 0;
+              return (
+                <div
+                  key={col.id}
+                  title={`${col.label}: ${toPersianDigits(count)}`}
+                  aria-label={`${col.label}: ${toPersianDigits(count)}`}
+                  className="flex items-center justify-center gap-0.5 text-slate-700 dark:text-slate-200 min-w-0"
+                >
+                  <CafeColumnIcon
+                    icon={col.icon}
+                    className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-amber-600 dark:text-amber-400 shrink-0"
+                  />
+                  <span
+                    className={`text-[10px] sm:text-xs font-extrabold tabular-nums leading-none ${
+                      count > 0
+                        ? 'text-amber-600 dark:text-amber-400'
+                        : 'text-slate-400 dark:text-slate-500'
+                    }`}
+                  >
+                    {toPersianDigits(count)}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+
+          {/* 12+ Seat Rows (compact vertical rhythm, zero inner scroll trap) */}
+          <div className="divide-y divide-slate-200/70 dark:divide-white/6">
+            {lobbyPlayers.map((player, idx) => {
+              const showClearBtn =
+                !isReorderMode && (!player.isSeatPlaceholder || lobbyPlayers.length > 12);
+              const isSelectedForMove = isReorderMode && selectedMoveId === player.id;
+              const isDragTarget =
+                isReorderMode && dragOverId === player.id && draggedId !== player.id;
+
+              return (
+                <div
+                  key={player.id}
+                  draggable={isReorderMode}
+                  onDragStart={() => {
+                    if (!isReorderMode) return;
+                    setDraggedId(player.id);
+                    setSelectedMoveId(null);
+                  }}
+                  onDragOver={(e) => {
+                    if (!isReorderMode) return;
+                    e.preventDefault();
+                    if (dragOverId !== player.id) setDragOverId(player.id);
+                  }}
+                  onDrop={() => {
+                    if (!isReorderMode) return;
+                    handleDropSeat(player.id);
+                  }}
+                  onDragEnd={() => {
+                    setDraggedId(null);
+                    setDragOverId(null);
+                  }}
+                  className={`grid grid-cols-[minmax(0,1fr)_repeat(4,40px)] sm:grid-cols-[minmax(0,1fr)_repeat(4,60px)] items-center gap-1 sm:gap-2 py-[2.5px] sm:py-1 transition-colors ${
+                    isSelectedForMove
+                      ? 'bg-amber-500/14 rounded-md'
+                      : isDragTarget
+                      ? 'bg-emerald-500/14 rounded-md'
+                      : draggedId === player.id
+                      ? 'opacity-50'
+                      : ''
+                  }`}
+                >
+                  <div className="min-w-0 flex items-center gap-1">
+                    {isReorderMode ? (
+                      <button
+                        type="button"
+                        onClick={() => handleSeatReorderTap(player.id, idx)}
+                        className={`min-w-0 flex-1 text-right flex items-center gap-1.5 py-0.5 px-1 rounded-md transition-colors cursor-pointer ${
+                          isSelectedForMove
+                            ? 'text-[11px] sm:text-xs font-extrabold text-amber-700 dark:text-amber-300'
+                            : player.isSeatPlaceholder
+                            ? 'text-[11px] sm:text-xs font-medium text-slate-400 dark:text-slate-500 hover:bg-amber-500/10'
+                            : 'text-[11px] sm:text-xs font-bold text-slate-900 dark:text-slate-100 hover:bg-amber-500/10'
+                        }`}
+                        aria-label={`انتخاب ${player.name} برای جابه‌جایی`}
+                      >
+                        <GripVertical className="w-3.5 h-3.5 text-amber-500 shrink-0" />
+                        <span className="truncate">{player.name}</span>
+                      </button>
+                    ) : (
+                      <>
+                        {showClearBtn && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              triggerHaptic('tap', hapticEnabled);
+                              onClearOrRemoveSeat(player.id);
+                            }}
+                            className="w-5 h-5 rounded text-slate-400 hover:text-red-500 hover:bg-red-500/10 flex items-center justify-center shrink-0 cursor-pointer"
+                            aria-label={`پاک کردن ${player.name}`}
+                            title="خالی کردن"
+                          >
+                            <X className="w-3 h-3" />
+                          </button>
+                        )}
+
+                        <button
+                          type="button"
+                          onClick={() => openSeatPicker(idx)}
+                          className={`min-w-0 flex-1 text-right flex items-center gap-1.5 py-0.5 px-1 rounded-md hover:bg-amber-500/10 transition-colors cursor-pointer ${
+                            player.isSeatPlaceholder
+                              ? 'text-[11px] sm:text-xs font-medium text-slate-400 dark:text-slate-500'
+                              : 'text-[11px] sm:text-xs font-bold text-slate-900 dark:text-slate-100'
+                          }`}
+                        >
+                          <span className="truncate">{player.name}</span>
+                        </button>
+                      </>
+                    )}
+                  </div>
+
+                  {isReorderMode ? (
+                    <div className="col-span-4 flex items-center justify-end gap-1.5 pl-0.5">
+                      <button
+                        type="button"
+                        disabled={idx === 0}
+                        onClick={() => moveSeat(idx, idx - 1)}
+                        className="w-7 h-6 sm:w-8 sm:h-7 rounded-md sm:rounded-lg border border-slate-300 dark:border-white/14 bg-slate-50 dark:bg-[#090B10] hover:border-amber-500/60 disabled:opacity-30 text-slate-700 dark:text-slate-200 flex items-center justify-center cursor-pointer disabled:cursor-not-allowed"
+                        aria-label={`انتقال ${player.name} به بالا`}
+                      >
+                        <ChevronUp className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        disabled={idx === lobbyPlayers.length - 1}
+                        onClick={() => moveSeat(idx, idx + 1)}
+                        className="w-7 h-6 sm:w-8 sm:h-7 rounded-md sm:rounded-lg border border-slate-300 dark:border-white/14 bg-slate-50 dark:bg-[#090B10] hover:border-amber-500/60 disabled:opacity-30 text-slate-700 dark:text-slate-200 flex items-center justify-center cursor-pointer disabled:cursor-not-allowed"
+                        aria-label={`انتقال ${player.name} به پایین`}
+                      >
+                        <ChevronDown className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  ) : (
+                    ([0, 1, 2, 3] as const).map((colIdx) => {
+                      const checked = player.checks[colIdx];
+                      return (
+                        <div key={colIdx} className="flex justify-center">
+                          <button
+                            type="button"
+                            role="checkbox"
+                            aria-checked={checked}
+                            aria-label={`${orderColumns[colIdx]?.label ?? 'گزینه'} برای ${player.name}`}
+                            onClick={() => {
+                              triggerHaptic('tap', hapticEnabled);
+                              onToggleLobbyPlayerCheck(player.id, colIdx);
+                            }}
+                            className={`w-7 h-6 sm:w-8 sm:h-7 rounded-md sm:rounded-lg border flex items-center justify-center transition-all cursor-pointer active:scale-95 ${
+                              checked
+                                ? 'border-amber-500 bg-amber-500 text-slate-950 shadow-2xs'
+                                : 'border-slate-300 dark:border-white/14 bg-slate-50 dark:bg-[#090B10] hover:border-amber-500/50 text-transparent'
+                            }`}
+                          >
+                            {checked && <Check className="w-3.5 h-3.5" strokeWidth={3} />}
+                          </button>
+                        </div>
+                      );
+                    })
+                  )}
+                </div>
+              );
+            })}
+          </div>
+
+        </section>
       </main>
+
+      {/* Seat Picker Modal: Select Cafe Member, Enter Name, or Register New Member */}
+      {editingSeat && editingSeatIndex !== null && (
+        <div
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-950/75 backdrop-blur-sm p-3 sm:p-4"
+          onClick={closeSeatPicker}
+        >
+          <div
+            className="w-full max-w-md max-h-[88dvh] flex flex-col rounded-2xl border border-slate-200 dark:border-white/12 bg-white dark:bg-[#121620] shadow-2xl overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* Header */}
+            <div className="px-4 py-3 border-b border-slate-200 dark:border-white/10 flex items-center justify-between gap-2 shrink-0">
+              <span className="text-sm font-extrabold text-slate-900 dark:text-white tabular-nums">
+                سیت {toPersianDigits(editingSeatIndex + 1)}
+              </span>
+              <div className="flex items-center gap-1.5">
+                {!editingSeat.isSeatPlaceholder && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      triggerHaptic('tap', hapticEnabled);
+                      onClearOrRemoveSeat(editingSeat.id);
+                      closeSeatPicker();
+                    }}
+                    className="min-h-[36px] px-2.5 rounded-lg border border-red-500/35 bg-red-500/10 text-[11px] font-bold text-red-600 dark:text-red-300 cursor-pointer"
+                  >
+                    خالی کردن
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={closeSeatPicker}
+                  className="min-h-[36px] min-w-[36px] rounded-lg border border-slate-200 dark:border-white/10 flex items-center justify-center text-slate-500 cursor-pointer"
+                  aria-label="بستن"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+
+            <div className="p-4 space-y-3 overflow-y-auto flex-1">
+              {/* Register New Member (Icon-only submit) */}
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const clean = customNameInput.trim();
+                  if (!clean) return;
+                  triggerHaptic('confirm', hapticEnabled);
+                  onAssignSeatCustom(editingSeat.id, clean, customPhoneInput.trim(), true);
+                  closeSeatPicker();
+                }}
+                className="flex items-stretch gap-2 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#090B10] p-2.5"
+              >
+                <div className="flex-1 min-w-0 space-y-2">
+                  <input
+                    type="text"
+                    value={customNameInput}
+                    onChange={(e) => setCustomNameInput(e.target.value)}
+                    placeholder="نام بازیکن..."
+                    autoFocus
+                    className="w-full min-h-[40px] rounded-xl border border-slate-300 dark:border-white/12 bg-white dark:bg-[#121620] px-3 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-amber-500"
+                  />
+                  <input
+                    type="tel"
+                    dir="ltr"
+                    value={customPhoneInput}
+                    onChange={(e) => setCustomPhoneInput(e.target.value)}
+                    placeholder="شماره موبایل (اختیاری)"
+                    className="w-full min-h-[38px] rounded-xl border border-slate-300 dark:border-white/12 bg-white dark:bg-[#121620] px-3 text-xs sm:text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 text-left tabular-nums focus:outline-none focus:border-amber-500"
+                  />
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={!customNameInput.trim()}
+                  className="w-12 rounded-xl border border-emerald-500/45 bg-emerald-500/15 hover:bg-emerald-500/25 disabled:opacity-40 text-emerald-700 dark:text-emerald-300 flex items-center justify-center cursor-pointer disabled:cursor-not-allowed shrink-0 transition-colors"
+                  aria-label="ثبت عضو جدید"
+                  title="ثبت عضو جدید"
+                >
+                  <UserPlus className="w-5 h-5" />
+                </button>
+              </form>
+
+              {/* Available Cafe Members (excluding already seated players) */}
+              <div className="space-y-2">
+                {availableCafeMembers.length >= 5 && (
+                  <div className="relative">
+                    <Search className="w-3.5 h-3.5 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                      type="text"
+                      value={memberSearch}
+                      onChange={(e) => setMemberSearch(e.target.value)}
+                      placeholder="جستجو..."
+                      className="w-full min-h-[38px] rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#090B10] pr-8 pl-3 text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-amber-500"
+                    />
+                  </div>
+                )}
+
+                <div className="divide-y divide-slate-200 dark:divide-white/8 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50/70 dark:bg-[#090B10]/70 overflow-hidden">
+                  {filteredCafeMembers.length === 0 ? (
+                    <p className="py-4 text-center text-xs text-slate-400">
+                      {availableCafeMembers.length === 0
+                        ? 'همه اعضای کافه در لیست آماده بازی هستند'
+                        : 'عضوی یافت نشد'}
+                    </p>
+                  ) : (
+                    filteredCafeMembers.map((member, idx) => (
+                      <button
+                        key={member.id}
+                        type="button"
+                        onClick={() => {
+                          triggerHaptic('confirm', hapticEnabled);
+                          onAssignSeatMember(editingSeat.id, member);
+                          closeSeatPicker();
+                        }}
+                        className="w-full px-3 py-2 flex items-center gap-2.5 text-right hover:bg-slate-100 dark:hover:bg-white/5 transition-colors cursor-pointer"
+                      >
+                        <img
+                          src={member.avatarUrl || buildPortraitAvatarDataUrl(idx)}
+                          alt={member.name}
+                          className="w-8 h-8 rounded-full object-cover border border-slate-200 dark:border-white/15 shrink-0"
+                        />
+                        <span className="text-xs sm:text-sm font-bold text-slate-900 dark:text-slate-100 truncate">
+                          {member.name}
+                        </span>
+                      </button>
+                    ))
+                  )}
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

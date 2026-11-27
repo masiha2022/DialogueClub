@@ -34,8 +34,13 @@ import {
   Scenario,
   ScenarioTierKey,
 } from './types/game';
-import { buildShuffledDeck, generateLocalId } from './utils/persian';
+import { mergeCafeMembers } from './utils/cafeMembersBackup';
+import { FullCafeBackupData } from './utils/fullCafeBackup';
+import { buildShuffledDeck, generateLocalId, toPersianDigits } from './utils/persian';
 import {
+  createDefaultLobbySeats,
+  createDefaultSeat,
+  DEFAULT_SEAT_COUNT,
   loadActiveSession,
   loadAppPreferences,
   loadCafeMembers,
@@ -51,7 +56,9 @@ import {
   saveCustomRoleBank,
   saveGuideDismissed,
   saveHomeLobbyPlayers,
+  saveLastMoveCards,
   saveModeratorMatchState,
+  saveRosters,
   saveScenarios,
 } from './utils/storage';
 
@@ -72,19 +79,9 @@ export default function App() {
   const [cafeOrderColumns, setCafeOrderColumns] = useState<CafeOrderColumn[]>(() =>
     loadCafeOrderColumns()
   );
-  const [homeLobbyPlayers, setHomeLobbyPlayers] = useState<HomeLobbyPlayer[]>(() => {
-    const saved = loadHomeLobbyPlayers();
-    if (saved.length > 0) return saved;
-    const session = loadActiveSession();
-    if (session?.playerNames?.length) {
-      return session.playerNames.map((name) => ({
-        id: generateLocalId('lobby'),
-        name,
-        checks: [false, false, false, false],
-      }));
-    }
-    return [];
-  });
+  const [homeLobbyPlayers, setHomeLobbyPlayers] = useState<HomeLobbyPlayer[]>(() =>
+    loadHomeLobbyPlayers()
+  );
 
   // Modals state
   const [rulesModalTarget, setRulesModalTarget] = useState<{
@@ -149,20 +146,83 @@ export default function App() {
     };
   }, [screen]);
 
-  const handleAddCafeMember = (name: string, phone: string, alsoAddToLobby: boolean) => {
-    const nextMember = createCafeMember(name, phone);
+  const assignMemberToNextFreeSeat = (
+    rows: HomeLobbyPlayer[],
+    member: CafeMember
+  ): HomeLobbyPlayer[] => {
+    if (rows.some((p) => !p.isSeatPlaceholder && p.memberId === member.id)) {
+      return rows;
+    }
+    const freeIdx = rows.findIndex((p) => p.isSeatPlaceholder);
+    if (freeIdx !== -1) {
+      return rows.map((p, idx) =>
+        idx === freeIdx
+          ? {
+              ...p,
+              memberId: member.id,
+              name: member.name,
+              phone: member.phone,
+              isSeatPlaceholder: false,
+            }
+          : p
+      );
+    }
+    return [
+      ...rows,
+      {
+        id: generateLocalId('seat'),
+        memberId: member.id,
+        name: member.name,
+        phone: member.phone,
+        isSeatPlaceholder: false,
+        checks: [false, false, false, false],
+      },
+    ];
+  };
+
+  const normalizeSeatPlaceholders = (rows: HomeLobbyPlayer[]): HomeLobbyPlayer[] =>
+    rows.map((p, idx) =>
+      p.isSeatPlaceholder ? { ...p, name: `سیت ${toPersianDigits(idx + 1)}` } : p
+    );
+
+  const clearOrRemoveSeatInList = (
+    rows: HomeLobbyPlayer[],
+    predicate: (p: HomeLobbyPlayer) => boolean
+  ): HomeLobbyPlayer[] => {
+    if (rows.length > DEFAULT_SEAT_COUNT) {
+      const filtered = rows.filter((p) => !predicate(p));
+      if (filtered.length >= DEFAULT_SEAT_COUNT) {
+        return normalizeSeatPlaceholders(filtered);
+      }
+    }
+    return rows.map((p, idx) =>
+      predicate(p)
+        ? {
+            ...p,
+            memberId: undefined,
+            phone: undefined,
+            name: `سیت ${toPersianDigits(idx + 1)}`,
+            isSeatPlaceholder: true,
+          }
+        : p
+    );
+  };
+
+  const handleReorderLobbyPlayers = (nextRows: HomeLobbyPlayer[]) => {
+    setHomeLobbyPlayers(normalizeSeatPlaceholders(nextRows));
+  };
+
+  const handleAddCafeMember = (
+    name: string,
+    phone: string,
+    alsoAddToLobby: boolean,
+    avatarUrl?: string,
+    notes?: string
+  ) => {
+    const nextMember = createCafeMember(name, phone, avatarUrl, cafeMembers.length, notes);
     setCafeMembers((prev) => [nextMember, ...prev]);
     if (alsoAddToLobby) {
-      setHomeLobbyPlayers((prev) => [
-        ...prev,
-        {
-          id: generateLocalId('lobby'),
-          memberId: nextMember.id,
-          name: nextMember.name,
-          phone: nextMember.phone,
-          checks: [false, false, false, false],
-        },
-      ]);
+      setHomeLobbyPlayers((prev) => assignMemberToNextFreeSeat(prev, nextMember));
     }
   };
 
@@ -177,53 +237,142 @@ export default function App() {
 
   const handleDeleteCafeMember = (memberId: string) => {
     setCafeMembers((prev) => prev.filter((m) => m.id !== memberId));
-    setHomeLobbyPlayers((prev) => prev.filter((p) => p.memberId !== memberId));
+    setHomeLobbyPlayers((prev) =>
+      clearOrRemoveSeatInList(prev, (p) => p.memberId === memberId)
+    );
   };
 
   const handleToggleLobbyMember = (member: CafeMember) => {
     setHomeLobbyPlayers((prev) => {
-      const exists = prev.some((p) => p.memberId === member.id);
+      const exists = prev.some((p) => !p.isSeatPlaceholder && p.memberId === member.id);
       if (exists) {
-        return prev.filter((p) => p.memberId !== member.id);
+        return clearOrRemoveSeatInList(prev, (p) => p.memberId === member.id);
       }
-      return [
-        ...prev,
-        {
-          id: generateLocalId('lobby'),
-          memberId: member.id,
-          name: member.name,
-          phone: member.phone,
-          checks: [false, false, false, false],
-        },
-      ];
+      return assignMemberToNextFreeSeat(prev, member);
     });
   };
 
   const handleAddAllCafeMembersToLobby = () => {
     setHomeLobbyPlayers((prev) => {
-      const existingMemberIds = new Set(prev.map((p) => p.memberId).filter(Boolean));
-      const toAdd = cafeMembers
-        .filter((m) => !existingMemberIds.has(m.id))
-        .map((m) => ({
-          id: generateLocalId('lobby'),
-          memberId: m.id,
-          name: m.name,
-          phone: m.phone,
-          checks: [false, false, false, false] as [boolean, boolean, boolean, boolean],
-        }));
-      return [...prev, ...toAdd];
+      let next = [...prev];
+      for (const member of cafeMembers) {
+        next = assignMemberToNextFreeSeat(next, member);
+      }
+      return next;
     });
   };
 
-  const handleAddQuickLobbyPlayer = (name: string) => {
-    setHomeLobbyPlayers((prev) => [
-      ...prev,
-      {
-        id: generateLocalId('lobby'),
-        name: name.trim(),
-        checks: [false, false, false, false],
-      },
-    ]);
+  const handleAddExtraSeat = () => {
+    setHomeLobbyPlayers((prev) => [...prev, createDefaultSeat(prev.length, true)]);
+  };
+
+  const handleAssignSeatMember = (seatId: string, member: CafeMember) => {
+    setHomeLobbyPlayers((prev) =>
+      prev.map((p, idx) => {
+        if (p.id === seatId) {
+          return {
+            ...p,
+            memberId: member.id,
+            name: member.name,
+            phone: member.phone,
+            isSeatPlaceholder: false,
+          };
+        }
+        if (p.memberId === member.id) {
+          return {
+            ...p,
+            memberId: undefined,
+            phone: undefined,
+            name: `سیت ${toPersianDigits(idx + 1)}`,
+            isSeatPlaceholder: true,
+          };
+        }
+        return p;
+      })
+    );
+  };
+
+  const handleImportCafeMembers = (
+    incoming: CafeMember[],
+    mode: 'merge' | 'replace'
+  ): { addedCount: number; updatedCount: number; totalCount: number } => {
+    if (mode === 'replace') {
+      setCafeMembers(incoming);
+      const byId = new Map(incoming.map((m) => [m.id, m]));
+      setHomeLobbyPlayers((prev) =>
+        prev.map((p) => {
+          if (!p.memberId) return p;
+          const match = byId.get(p.memberId);
+          return match ? { ...p, name: match.name, phone: match.phone } : p;
+        })
+      );
+      return { addedCount: incoming.length, updatedCount: 0, totalCount: incoming.length };
+    }
+
+    const result = mergeCafeMembers(cafeMembers, incoming);
+    setCafeMembers(result.merged);
+    const byId = new Map(result.merged.map((m) => [m.id, m]));
+    setHomeLobbyPlayers((prev) =>
+      prev.map((p) => {
+        if (!p.memberId) return p;
+        const match = byId.get(p.memberId);
+        return match ? { ...p, name: match.name, phone: match.phone } : p;
+      })
+    );
+    return {
+      addedCount: result.addedCount,
+      updatedCount: result.updatedCount,
+      totalCount: result.merged.length,
+    };
+  };
+
+  const handleAssignSeatCustom = (
+    seatId: string,
+    name: string,
+    phone?: string,
+    registerAsMember = false
+  ) => {
+    const cleanName = name.trim();
+    if (!cleanName) return;
+    const cleanPhone = phone?.trim() || '';
+
+    if (registerAsMember) {
+      const nextMember = createCafeMember(
+        cleanName,
+        cleanPhone,
+        undefined,
+        cafeMembers.length
+      );
+      setCafeMembers((prev) => [nextMember, ...prev]);
+      setHomeLobbyPlayers((prev) =>
+        prev.map((p) =>
+          p.id === seatId
+            ? {
+                ...p,
+                memberId: nextMember.id,
+                name: nextMember.name,
+                phone: nextMember.phone,
+                isSeatPlaceholder: false,
+              }
+            : p
+        )
+      );
+      return;
+    }
+
+    setHomeLobbyPlayers((prev) =>
+      prev.map((p) =>
+        p.id === seatId
+          ? {
+              ...p,
+              memberId: undefined,
+              phone: cleanPhone || undefined,
+              name: cleanName,
+              isSeatPlaceholder: false,
+            }
+          : p
+      )
+    );
   };
 
   const handleToggleLobbyPlayerCheck = (playerId: string, colIndex: 0 | 1 | 2 | 3) => {
@@ -477,15 +626,42 @@ export default function App() {
     const deck = buildShuffledDeck(rolesToDeal, playerNames);
     saveModeratorMatchState(null);
     moveScenarioToTop(scenario.id);
-    if (homeLobbyPlayers.length === 0) {
-      setHomeLobbyPlayers(
-        playerNames.map((name) => ({
-          id: generateLocalId('lobby'),
-          name,
-          checks: [false, false, false, false],
-        }))
+
+    const playedNamesSet = new Set(
+      playerNames
+        .map((n) => n.replace(/^صندلی\s+[۰-۹0-9]+\s*·\s*/, '').trim())
+        .filter(Boolean)
+    );
+    const playedMemberIds = new Set(
+      homeLobbyPlayers
+        .slice(0, playerCount)
+        .filter((p) => !p.isSeatPlaceholder && p.memberId && playedNamesSet.has(p.name.trim()))
+        .map((p) => p.memberId as string)
+    );
+    setCafeMembers((prev) => {
+      const matched: CafeMember[] = [];
+      const others: CafeMember[] = [];
+      for (const m of prev) {
+        if (playedMemberIds.has(m.id) || playedNamesSet.has(m.name.trim())) {
+          matched.push(m);
+        } else {
+          others.push(m);
+        }
+      }
+      return matched.length > 0 ? [...matched, ...others] : prev;
+    });
+    const playerPhones = Array.from({ length: playerCount }, (_, idx) => {
+      const seat = homeLobbyPlayers[idx];
+      if (!seat || seat.isSeatPlaceholder) return '';
+      if (seat.phone?.trim()) return seat.phone.trim();
+      const member = cafeMembers.find(
+        (m) =>
+          (seat.memberId && m.id === seat.memberId) ||
+          m.name.trim() === seat.name.trim()
       );
-    }
+      return member?.phone?.trim() ?? '';
+    });
+
     setActiveSession({
       id: generateLocalId('session'),
       scenarioId: scenario.id,
@@ -494,6 +670,7 @@ export default function App() {
       tierLabel,
       playerCount,
       playerNames,
+      playerPhones,
       revealMode: chosenRevealMode,
       rolesUsed: rolesToDeal,
       rules: scenario.rules,
@@ -538,6 +715,23 @@ export default function App() {
   };
 
   const handleDiscardSession = () => {
+    setActiveSession(null);
+    saveModeratorMatchState(null);
+  };
+
+  const handleRestoreFullBackup = (data: FullCafeBackupData) => {
+    setScenarios(data.scenarios);
+    setCustomBankRoles(data.customBankRoles);
+    setCafeMembers(data.cafeMembers);
+    setCafeOrderColumns(data.cafeOrderColumns);
+    setHomeLobbyPlayers(normalizeSeatPlaceholders(data.homeLobbyPlayers));
+    setPreferences(data.preferences);
+    if (data.lastMoveCards) {
+      saveLastMoveCards(data.lastMoveCards);
+    }
+    if (data.rosters) {
+      saveRosters(data.rosters);
+    }
     setActiveSession(null);
     saveModeratorMatchState(null);
   };
@@ -626,7 +820,9 @@ export default function App() {
         <GameSetupScreen
           scenario={selectedSetupScenario}
           preferences={preferences}
-          readyPlayerNames={homeLobbyPlayers.map((p) => p.name)}
+          readySeatNames={homeLobbyPlayers.map((p) =>
+            !p.isSeatPlaceholder && p.name.trim() ? p.name.trim() : null
+          )}
           onOpenCustomization={() => setShowCustomizationModal(true)}
           onBack={() => setScreen('scenarios')}
           onOpenRules={(scenario, tierKey) => setRulesModalTarget({ scenario, tierKey })}
@@ -638,6 +834,19 @@ export default function App() {
           tierLabel={activeSession.tierLabel}
           playerCount={activeSession.playerCount}
           deck={activeSession.deck}
+          playerPhones={Array.from({ length: activeSession.playerCount }, (_, idx) => {
+            const seat = homeLobbyPlayers[idx];
+            if (seat && !seat.isSeatPlaceholder) {
+              if (seat.phone?.trim()) return seat.phone.trim();
+              const member = cafeMembers.find(
+                (m) =>
+                  (seat.memberId && m.id === seat.memberId) ||
+                  m.name.trim() === seat.name.trim()
+              );
+              if (member?.phone?.trim()) return member.phone.trim();
+            }
+            return activeSession.playerPhones?.[idx]?.trim() ?? '';
+          })}
           visualTheme={preferences.cardVisualTheme}
           isDark={preferences.themeMode !== 'light'}
           hapticEnabled={preferences.hapticFeedbackEnabled}
@@ -646,6 +855,20 @@ export default function App() {
               prev ? { ...prev, distributionStarted: true } : prev
             );
             setScreen('reveal');
+          }}
+          onCompleteSmsDistribution={() => {
+            moveScenarioToTop(activeSession.scenarioId);
+            setActiveSession((prev) =>
+              prev
+                ? {
+                    ...prev,
+                    distributionStarted: true,
+                    distributionCompleted: true,
+                    revealedCount: prev.deck.length,
+                  }
+                : prev
+            );
+            setScreen('complete');
           }}
           onReshuffle={handleReshuffleSession}
           onOpenRules={openSessionRules}
@@ -730,9 +953,10 @@ export default function App() {
           onAddMember={handleAddCafeMember}
           onUpdateMember={handleUpdateCafeMember}
           onDeleteMember={handleDeleteCafeMember}
+          onImportMembers={handleImportCafeMembers}
           onToggleLobbyMember={handleToggleLobbyMember}
           onAddAllToLobby={handleAddAllCafeMembersToLobby}
-          onClearLobby={() => setHomeLobbyPlayers([])}
+          onClearLobby={() => setHomeLobbyPlayers(createDefaultLobbySeats(DEFAULT_SEAT_COUNT))}
           onBack={() => setScreen('home')}
           onStartScenarioSetup={() => setScreen('scenarios')}
         />
@@ -740,6 +964,7 @@ export default function App() {
         <HomeScreen
           activeSession={activeSession}
           lobbyPlayers={homeLobbyPlayers}
+          cafeMembers={cafeMembers}
           orderColumns={cafeOrderColumns}
           hapticEnabled={preferences.hapticFeedbackEnabled}
           onStartSelectScenario={() => setScreen('scenarios')}
@@ -770,13 +995,15 @@ export default function App() {
           }}
           onOpenCustomization={() => setShowCustomizationModal(true)}
           onOpenCafeAbout={() => setScreen('cafe-about')}
-          onAddQuickLobbyPlayer={handleAddQuickLobbyPlayer}
-          onRemoveLobbyPlayer={(playerId) =>
-            setHomeLobbyPlayers((prev) => prev.filter((p) => p.id !== playerId))
+          onAddExtraSeat={handleAddExtraSeat}
+          onAssignSeatMember={handleAssignSeatMember}
+          onAssignSeatCustom={handleAssignSeatCustom}
+          onClearOrRemoveSeat={(seatId) =>
+            setHomeLobbyPlayers((prev) => clearOrRemoveSeatInList(prev, (p) => p.id === seatId))
           }
           onToggleLobbyPlayerCheck={handleToggleLobbyPlayerCheck}
           onResetAllChecks={handleResetAllLobbyChecks}
-          onUpdateOrderColumns={setCafeOrderColumns}
+          onReorderLobbyPlayers={handleReorderLobbyPlayers}
         />
       )}
 
@@ -806,7 +1033,14 @@ export default function App() {
       {showCustomizationModal && (
         <CustomizationModal
           preferences={preferences}
+          orderColumns={cafeOrderColumns}
+          scenarios={scenarios}
+          customBankRoles={customBankRoles}
+          cafeMembers={cafeMembers}
+          homeLobbyPlayers={homeLobbyPlayers}
           onUpdatePreferences={setPreferences}
+          onUpdateOrderColumns={setCafeOrderColumns}
+          onRestoreFullBackup={handleRestoreFullBackup}
           onClose={() => setShowCustomizationModal(false)}
         />
       )}

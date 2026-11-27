@@ -1,5 +1,6 @@
 import React from 'react';
 import {
+  Bell,
   BellRing,
   Music,
   Pause,
@@ -16,6 +17,7 @@ import {
   NightTrackId,
 } from '../../types/game';
 import { saveCustomAudioFile, deleteCustomAudioFile } from '../../utils/audioStorage';
+import { triggerHaptic } from '../../utils/haptics';
 import { generateLocalId, toPersianDigits } from '../../utils/persian';
 import {
   playLastWordsAlarm,
@@ -405,7 +407,7 @@ export const TimerAndAudioTab: React.FC<TimerAndAudioTabProps> = ({
           })}
         </div>
 
-        {/* 4. Last Words + Icon-only Timer Mute Bar */}
+        {/* 4. Last Words + Manual Bell + Icon-only Timer Mute Bar */}
         <div className="rounded-2xl border border-slate-200 dark:border-white/14 bg-slate-50 dark:bg-[#0B0E15] p-3 flex items-center justify-between gap-2">
           <button
             type="button"
@@ -418,6 +420,20 @@ export const TimerAndAudioTab: React.FC<TimerAndAudioTabProps> = ({
           >
             <BellRing className="w-4 h-4" />
             <span>{isTickEnabled ? 'کلام آخر : فعال' : 'کلام آخر : غیرفعال'}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              unlockAudioContext();
+              triggerHaptic('tap', preferences.hapticFeedbackEnabled);
+              void playLastWordsAlarm(preferences.lastWordsSoundId);
+            }}
+            className="min-h-[42px] min-w-[42px] rounded-xl border border-amber-500/45 bg-amber-500/12 hover:bg-amber-500/22 active:scale-95 text-amber-700 dark:text-amber-300 flex items-center justify-center cursor-pointer transition-all"
+            aria-label="زنگ دستی"
+            title="زنگ دستی (صدای کلام آخر)"
+          >
+            <Bell className="w-5 h-5" />
           </button>
 
           <button
@@ -458,7 +474,7 @@ export const TimerAndAudioTab: React.FC<TimerAndAudioTabProps> = ({
                 <option value="" disabled className="bg-white dark:bg-[#161B28] text-slate-500">
                   {customTracks.length > 0 || preferences.nightCustomTrackName
                     ? 'یک آهنگ دلخواه انتخاب کنید...'
-                    : 'هنوز آهنگ دلخواهی اضافه نشده است'}
+                    : 'آهنگ پیش‌فرض آفلاین (یا افزودن دلخواه)'}
                 </option>
               )}
 
@@ -510,17 +526,14 @@ export const TimerAndAudioTab: React.FC<TimerAndAudioTabProps> = ({
 
           <button
             type="button"
-            disabled={!isAmbientPlaying && !hasPlayableTrack}
             onClick={() => {
               unlockAudioContext();
               onToggleAmbient();
             }}
-            className={`w-full min-h-[58px] rounded-2xl font-extrabold text-sm sm:text-base flex items-center justify-center gap-2.5 transition-all border ${
-              !isAmbientPlaying && !hasPlayableTrack
-                ? 'bg-slate-100 dark:bg-[#161B28]/60 border-slate-200 dark:border-white/10 text-slate-400 dark:text-slate-500 cursor-not-allowed'
-                : isAmbientPlaying
-                ? 'bg-blue-500/18 dark:bg-blue-500/25 border-blue-500/65 dark:border-blue-400/70 text-blue-900 dark:text-blue-100 hover:bg-blue-500/25 dark:hover:bg-blue-500/30 cursor-pointer'
-                : 'bg-slate-100 dark:bg-[#161B28] border-slate-300 dark:border-white/20 text-slate-900 dark:text-white hover:bg-slate-200 dark:hover:bg-white/10 cursor-pointer'
+            className={`w-full min-h-[58px] rounded-2xl font-extrabold text-sm sm:text-base flex items-center justify-center gap-2.5 transition-all border cursor-pointer ${
+              isAmbientPlaying
+                ? 'bg-blue-500/18 dark:bg-blue-500/25 border-blue-500/65 dark:border-blue-400/70 text-blue-900 dark:text-blue-100 hover:bg-blue-500/25 dark:hover:bg-blue-500/30'
+                : 'bg-slate-100 dark:bg-[#161B28] border-slate-300 dark:border-white/20 text-slate-900 dark:text-white hover:bg-slate-200 dark:hover:bg-white/10'
             }`}
           >
             {isAmbientPlaying ? (

@@ -35,7 +35,7 @@ import { RoleIcon } from '../RoleIcon';
 interface GameSetupScreenProps {
   scenario: Scenario;
   preferences: AppPreferences;
-  readyPlayerNames?: string[];
+  readySeatNames?: Array<string | null>;
   onOpenCustomization: () => void;
   onBack: () => void;
   onOpenRules: (scenario: Scenario, tierKey: ScenarioTierKey) => void;
@@ -55,7 +55,7 @@ const TIER_KEYS: ScenarioTierKey[] = ['basic', 'advanced', 'expert'];
 export const GameSetupScreen: React.FC<GameSetupScreenProps> = ({
   scenario,
   preferences,
-  readyPlayerNames,
+  readySeatNames,
   onOpenCustomization,
   onBack,
   onOpenRules,
@@ -65,15 +65,12 @@ export const GameSetupScreen: React.FC<GameSetupScreenProps> = ({
   const [workingRoles, setWorkingRoles] = useState<RoleDefinition[]>(() =>
     scenario.tiers.basic.roles.map((r) => ({ ...r }))
   );
-  const [playerCount, setPlayerCount] = useState<number>(() => {
-    if (readyPlayerNames && readyPlayerNames.length >= 2) {
-      return Math.min(40, readyPlayerNames.length);
-    }
-    return Math.max(
+  const [playerCount, setPlayerCount] = useState<number>(() =>
+    Math.max(
       2,
       getTotalRoleCount(scenario.tiers.basic.roles) || scenario.tiers.basic.recommendedPlayers
-    );
-  });
+    )
+  );
   const [customizingRole, setCustomizingRole] = useState<RoleDefinition | null>(null);
 
   const applyTier = (tierKey: ScenarioTierKey) => {
@@ -264,8 +261,9 @@ export const GameSetupScreen: React.FC<GameSetupScreenProps> = ({
     triggerHaptic('confirm', preferences.hapticFeedbackEnabled);
     const activeRoles = workingRoles.filter((r) => r.count > 0);
     const finalNames = Array.from({ length: playerCount }, (_, idx) => {
-      const custom = readyPlayerNames?.[idx]?.trim();
-      return custom || `بازیکن ${toPersianDigits(idx + 1)}`;
+      const seatLabel = `صندلی ${toPersianDigits(idx + 1)}`;
+      const assignedName = readySeatNames?.[idx]?.trim();
+      return assignedName ? `${seatLabel} · ${assignedName}` : seatLabel;
     });
     onStartDistribution(
       scenario,
@@ -369,22 +367,6 @@ export const GameSetupScreen: React.FC<GameSetupScreenProps> = ({
                 </button>
               </div>
 
-              {readyPlayerNames &&
-                readyPlayerNames.length >= 2 &&
-                playerCount !== readyPlayerNames.length && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      triggerHaptic('tap', preferences.hapticFeedbackEnabled);
-                      setPlayerCount(Math.min(40, readyPlayerNames.length));
-                    }}
-                    className="w-full min-h-[42px] rounded-xl border border-emerald-500/35 bg-emerald-500/12 hover:bg-emerald-500/20 px-3.5 py-2 text-xs font-bold text-emerald-800 dark:text-emerald-200 flex items-center justify-center gap-2 cursor-pointer tabular-nums"
-                  >
-                    <span>
-                      تنظیم بر اساس لیست بازیکنان صفحه اصلی ({toPersianDigits(readyPlayerNames.length)} نفر)
-                    </span>
-                  </button>
-                )}
 
               {suggestedTierKey && (
                 <button

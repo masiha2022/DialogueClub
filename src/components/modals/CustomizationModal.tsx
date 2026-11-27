@@ -3,6 +3,10 @@ import {
   Bell,
   BellRing,
   Check,
+  Coffee,
+  Copy,
+  Download,
+  FileUp,
   Image as ImageIcon,
   Moon,
   Music,
@@ -21,12 +25,24 @@ import {
 } from 'lucide-react';
 import {
   AppPreferences,
+  CafeMember,
+  CafeOrderColumn,
   CustomNightTrack,
   HomeBackdropId,
+  HomeLobbyPlayer,
   NightTrackId,
+  RoleBankItem,
+  Scenario,
 } from '../../types/game';
 import { deleteCustomAudioFile, saveCustomAudioFile } from '../../utils/audioStorage';
 import { compressImageFileToDataUrl, HOME_BACKDROP_OPTIONS } from '../../utils/backdrop';
+import {
+  downloadFullCafeBackup,
+  FullCafeBackupData,
+  FullCafeBackupPayload,
+  parseFullCafeBackup,
+  serializeFullCafeBackup,
+} from '../../utils/fullCafeBackup';
 import { triggerHaptic } from '../../utils/haptics';
 import { generateLocalId, hexToRgba, toPersianDigits } from '../../utils/persian';
 import {
@@ -40,23 +56,48 @@ import {
   playLastWordsAlarm,
   playTimerEndAlarm,
 } from '../../utils/soundEngine';
-import { DEFAULT_APP_PREFERENCES } from '../../utils/storage';
+import {
+  DEFAULT_APP_PREFERENCES,
+  DEFAULT_CAFE_ORDER_COLUMNS,
+} from '../../utils/storage';
+import {
+  CAFE_COLUMN_ICON_OPTIONS,
+  CafeColumnIcon,
+} from '../CafeColumnIcon';
 import { HomeBackdropArt } from '../HomeBackdropArt';
 
 interface CustomizationModalProps {
   preferences: AppPreferences;
+  orderColumns: CafeOrderColumn[];
+  scenarios: Scenario[];
+  customBankRoles: RoleBankItem[];
+  cafeMembers: CafeMember[];
+  homeLobbyPlayers: HomeLobbyPlayer[];
   onUpdatePreferences: (next: AppPreferences) => void;
+  onUpdateOrderColumns: (next: CafeOrderColumn[]) => void;
+  onRestoreFullBackup: (data: FullCafeBackupData) => void;
   onClose: () => void;
 }
 
 export const CustomizationModal: React.FC<CustomizationModalProps> = ({
   preferences,
+  orderColumns,
+  scenarios,
+  customBankRoles,
+  cafeMembers,
+  homeLobbyPlayers,
   onUpdatePreferences,
+  onUpdateOrderColumns,
+  onRestoreFullBackup,
   onClose,
 }) => {
   const [previewingNight, setPreviewingNight] = useState(false);
   const [newPresetSec, setNewPresetSec] = useState('120');
   const [audioStatusMsg, setAudioStatusMsg] = useState<string | null>(null);
+  const [editingIconColIndex, setEditingIconColIndex] = useState<number | null>(null);
+  const [pendingBackupRestore, setPendingBackupRestore] = useState<FullCafeBackupPayload | null>(null);
+  const [backupRestoreError, setBackupRestoreError] = useState<string | null>(null);
+  const [copiedFullBackup, setCopiedFullBackup] = useState(false);
 
   useEffect(() => {
     return () => {
@@ -223,6 +264,74 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
     });
   };
 
+  const handleDownloadFullBackup = () => {
+    triggerHaptic('confirm', preferences.hapticFeedbackEnabled);
+    downloadFullCafeBackup({
+      scenarios,
+      customBankRoles,
+      cafeMembers,
+      cafeOrderColumns: orderColumns,
+      homeLobbyPlayers,
+      preferences,
+    });
+    setAudioStatusMsg('فایل بکاپ کامل کافه با موفقیت دانلود شد.');
+  };
+
+  const handleCopyFullBackup = async () => {
+    const json = serializeFullCafeBackup({
+      scenarios,
+      customBankRoles,
+      cafeMembers,
+      cafeOrderColumns: orderColumns,
+      homeLobbyPlayers,
+      preferences,
+    });
+    try {
+      await navigator.clipboard.writeText(json);
+    } catch {
+      const el = document.createElement('textarea');
+      el.value = json;
+      document.body.appendChild(el);
+      el.select();
+      document.execCommand('copy');
+      document.body.removeChild(el);
+    }
+    triggerHaptic('confirm', preferences.hapticFeedbackEnabled);
+    setCopiedFullBackup(true);
+    window.setTimeout(() => setCopiedFullBackup(false), 2000);
+  };
+
+  const handleSelectBackupFile = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const parsed = parseFullCafeBackup(String(reader.result ?? ''));
+        setPendingBackupRestore(parsed);
+        setBackupRestoreError(null);
+      } catch (err) {
+        setPendingBackupRestore(null);
+        setBackupRestoreError(
+          err instanceof Error ? err.message : 'خطا در خواندن فایل بکاپ.'
+        );
+      }
+    };
+    reader.readAsText(file);
+  };
+
+  const handleConfirmRestoreFullBackup = () => {
+    if (!pendingBackupRestore) return;
+    nightAmbient.stop();
+    setPreviewingNight(false);
+    triggerHaptic('confirm', preferences.hapticFeedbackEnabled);
+    onRestoreFullBackup(pendingBackupRestore.data);
+    setPendingBackupRestore(null);
+    setBackupRestoreError(null);
+    setAudioStatusMsg('بکاپ کامل کافه با موفقیت بازیابی و اعمال شد.');
+  };
+
   return (
     <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/70 dark:bg-black/80 backdrop-blur-sm sm:p-4">
       <div className="w-full max-w-2xl max-h-[92dvh] flex flex-col rounded-t-3xl sm:rounded-3xl border border-slate-200 dark:border-white/12 bg-white dark:bg-[#121620] text-slate-900 dark:text-slate-100 shadow-2xl overflow-hidden">
@@ -307,6 +416,88 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
                     <span>تم شب</span>
                   </button>
                 </div>
+              </section>
+
+              {/* Cafe Menu Order Columns */}
+              <section className="space-y-3 pb-4 border-b border-slate-200 dark:border-white/8">
+                <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
+                  <Coffee className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                  <span>ستون‌های منوی کافه (صفحه اصلی)</span>
+                </h3>
+
+                <div className="grid grid-cols-4 gap-2">
+                  {orderColumns.map((col, idx) => {
+                    const isPickingIcon = editingIconColIndex === idx;
+                    return (
+                      <button
+                        key={col.id}
+                        type="button"
+                        onClick={() => {
+                          triggerHaptic('tap', preferences.hapticFeedbackEnabled);
+                          setEditingIconColIndex(isPickingIcon ? null : idx);
+                        }}
+                        className={`min-h-[48px] rounded-xl border flex items-center justify-center transition-colors cursor-pointer ${
+                          isPickingIcon
+                            ? 'border-amber-500 bg-amber-500 text-slate-950 shadow-sm'
+                            : 'border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#090B10] text-amber-600 dark:text-amber-400 hover:border-amber-500/50'
+                        }`}
+                        aria-label={`ستون ${toPersianDigits(idx + 1)}: تغییر آیکون`}
+                        title={`تغییر آیکون ستون ${toPersianDigits(idx + 1)}`}
+                      >
+                        <CafeColumnIcon icon={col.icon} className="w-5 h-5" />
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {editingIconColIndex !== null && orderColumns[editingIconColIndex] && (
+                  <div className="rounded-xl border border-amber-500/35 bg-amber-500/8 p-3 space-y-2">
+                    <div className="flex items-center justify-between gap-2 text-xs font-bold text-slate-800 dark:text-slate-200">
+                      <span>
+                        انتخاب آیکون ستون {toPersianDigits(editingIconColIndex + 1)}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setEditingIconColIndex(null)}
+                        className="text-slate-500 hover:text-slate-900 dark:hover:text-white cursor-pointer"
+                        aria-label="بستن انتخاب آیکون"
+                      >
+                        <X className="w-4 h-4" />
+                      </button>
+                    </div>
+                    <div className="grid grid-cols-8 gap-1.5">
+                      {CAFE_COLUMN_ICON_OPTIONS.map((opt) => {
+                        const selected = orderColumns[editingIconColIndex].icon === opt.id;
+                        return (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            onClick={() => {
+                              triggerHaptic('tap', preferences.hapticFeedbackEnabled);
+                              onUpdateOrderColumns(
+                                orderColumns.map((c, i) =>
+                                  i === editingIconColIndex
+                                    ? { ...c, icon: opt.id, label: opt.label }
+                                    : c
+                                )
+                              );
+                              setEditingIconColIndex(null);
+                            }}
+                            title={opt.label}
+                            aria-label={opt.label}
+                            className={`min-h-[38px] rounded-lg border flex items-center justify-center transition-colors cursor-pointer ${
+                              selected
+                                ? 'border-amber-500 bg-amber-500 text-slate-950'
+                                : 'border-slate-200 dark:border-white/10 bg-white dark:bg-[#121620] text-slate-700 dark:text-slate-300 hover:border-amber-500/45'
+                            }`}
+                          >
+                            <CafeColumnIcon icon={opt.id} className="w-4 h-4" />
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
               </section>
 
               {/* Night Cover Music Track Selection */}
@@ -964,6 +1155,97 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
                 )}
               </div>
             </section>
+
+            {/* Full Cafe Backup & Restore */}
+            <section className="space-y-3 pt-4 border-t border-slate-200 dark:border-white/8">
+              <div className="rounded-2xl border border-slate-200 dark:border-white/8 bg-slate-50 dark:bg-[#090B10] p-4 space-y-3.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100 flex items-center gap-1.5">
+                      <Download className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                      <span>بکاپ کامل کافه</span>
+                    </h3>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 tabular-nums">
+                      {toPersianDigits(scenarios.length)} سناریو ·{' '}
+                      {toPersianDigits(cafeMembers.length)} عضو ·{' '}
+                      {toPersianDigits(customBankRoles.length)} نقش سفارشی و تنظیمات
+                    </p>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => void handleCopyFullBackup()}
+                    className="min-h-[36px] px-2.5 rounded-xl border border-slate-300 dark:border-white/12 bg-white dark:bg-[#121620] hover:bg-slate-100 dark:hover:bg-white/5 text-[11px] font-bold text-slate-700 dark:text-slate-200 inline-flex items-center gap-1.5 cursor-pointer"
+                  >
+                    {copiedFullBackup ? (
+                      <>
+                        <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                        <span>کپی شد</span>
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
+                        <span>کپی JSON</span>
+                      </>
+                    )}
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <button
+                    type="button"
+                    onClick={handleDownloadFullBackup}
+                    className="min-h-[44px] px-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-xs sm:text-sm inline-flex items-center justify-center gap-2 cursor-pointer shadow-xs"
+                  >
+                    <Download className="w-4 h-4" />
+                    <span>دانلود بکاپ کامل (.json)</span>
+                  </button>
+
+                  <label className="min-h-[44px] px-3.5 rounded-xl border border-blue-500/40 bg-blue-500/12 hover:bg-blue-500/20 text-blue-800 dark:text-blue-200 font-extrabold text-xs sm:text-sm inline-flex items-center justify-center gap-2 cursor-pointer">
+                    <FileUp className="w-4 h-4" />
+                    <span>بازیابی از فایل (.json)</span>
+                    <input
+                      type="file"
+                      accept=".json,application/json,text/plain"
+                      onChange={handleSelectBackupFile}
+                      className="hidden"
+                    />
+                  </label>
+                </div>
+
+                {backupRestoreError && (
+                  <div className="rounded-xl border border-red-500/35 bg-red-500/10 px-3 py-2 text-xs font-bold text-red-700 dark:text-red-200">
+                    {backupRestoreError}
+                  </div>
+                )}
+
+                {pendingBackupRestore && (
+                  <div className="rounded-xl border border-amber-500/45 bg-amber-500/12 p-3 space-y-2.5">
+                    <p className="text-xs font-bold text-amber-900 dark:text-amber-200 leading-relaxed tabular-nums">
+                      فایل بکاپ شناسایی شد ({toPersianDigits(pendingBackupRestore.data.scenarios.length)}{' '}
+                      سناریو و {toPersianDigits(pendingBackupRestore.data.cafeMembers.length)} عضو).
+                      تمام اطلاعات فعلی با این بکاپ جایگزین شود؟
+                    </p>
+                    <div className="flex items-center justify-end gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setPendingBackupRestore(null)}
+                        className="min-h-[36px] px-3 rounded-lg border border-slate-300 dark:border-white/15 bg-white dark:bg-[#121620] text-xs font-bold text-slate-700 dark:text-slate-200 cursor-pointer"
+                      >
+                        انصراف
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleConfirmRestoreFullBackup}
+                        className="min-h-[36px] px-4 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-xs cursor-pointer"
+                      >
+                        تایید و بازیابی کامل
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            </section>
         </div>
 
         {/* Footer */}
@@ -974,6 +1256,7 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
               nightAmbient.stop();
               setPreviewingNight(false);
               onUpdatePreferences(DEFAULT_APP_PREFERENCES);
+              onUpdateOrderColumns(DEFAULT_CAFE_ORDER_COLUMNS);
               setAudioStatusMsg('تمام تنظیمات به حالت استاندارد کارخانه بازگشت.');
             }}
             className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 dark:text-slate-400 hover:text-amber-600 dark:hover:text-amber-300 cursor-pointer min-h-[40px]"

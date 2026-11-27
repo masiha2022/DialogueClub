@@ -394,10 +394,9 @@ class NightAmbientEngine {
     if (this.active) return true;
 
     const customSlot = this.resolveCustomSlot(this.currentTrackId);
-    if (!customSlot) return false;
-
-    const url = await getCustomAudioUrl(customSlot);
-    if (!url) return false;
+    const customUrl = customSlot ? await getCustomAudioUrl(customSlot) : null;
+    const url = customUrl ?? '/assets/audio/night-ambient.wav';
+    const isBlobUrl = Boolean(customUrl);
 
     try {
       const audio = new Audio(url);
@@ -405,11 +404,13 @@ class NightAmbientEngine {
       audio.volume = this.volume;
       await audio.play();
       this.customAudioEl = audio;
-      this.customObjectUrl = url;
+      this.customObjectUrl = isBlobUrl ? url : null;
       this.active = true;
       return true;
     } catch {
-      URL.revokeObjectURL(url);
+      if (isBlobUrl) {
+        URL.revokeObjectURL(url);
+      }
       return false;
     }
   }

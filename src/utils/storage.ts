@@ -1,8 +1,10 @@
+import { DEFAULT_CAFE_MEMBERS } from '../data/defaultCafeMembers';
 import { DEFAULT_SCENARIOS } from '../data/defaultScenarios';
 import { DEFAULT_LAST_MOVE_CARDS, DEFAULT_ROSTERS } from '../data/lastMoveCards';
 import {
   ActiveGameSession,
   AppPreferences,
+  CafeColumnIconName,
   CafeMember,
   CafeOrderColumn,
   HomeLobbyPlayer,
@@ -13,6 +15,7 @@ import {
   SavedRoster,
   Scenario,
 } from '../types/game';
+import { generateLocalId, toPersianDigits } from './persian';
 
 const STORAGE_KEY_V2 = 'ravi_naghsh_scenarios_v2';
 const LEGACY_STORAGE_KEY_V1 = 'ravi_naghsh_scenarios_v1';
@@ -329,25 +332,73 @@ export function saveCustomRoleBank(items: RoleBankItem[]): void {
   }
 }
 
-const CAFE_MEMBERS_KEY = 'dialogue_cafe_members_v1';
+const CAFE_MEMBERS_KEY = 'dialogue_cafe_members_v2';
+const LEGACY_CAFE_MEMBERS_KEY = 'dialogue_cafe_members_v1';
 const CAFE_ORDER_COLUMNS_KEY = 'dialogue_cafe_order_columns_v1';
-const HOME_LOBBY_PLAYERS_KEY = 'dialogue_home_lobby_players_v1';
+const HOME_LOBBY_PLAYERS_KEY = 'dialogue_home_lobby_players_v2';
+const LEGACY_HOME_LOBBY_PLAYERS_KEY = 'dialogue_home_lobby_players_v1';
+
+export const DEFAULT_SEAT_COUNT = 12;
+
+export function createDefaultSeat(index: number, uniqueId = false): HomeLobbyPlayer {
+  return {
+    id: uniqueId ? generateLocalId('seat') : `seat-${index + 1}`,
+    name: `سیت ${toPersianDigits(index + 1)}`,
+    isSeatPlaceholder: true,
+    checks: [false, false, false, false],
+  };
+}
+
+export function createDefaultLobbySeats(count = DEFAULT_SEAT_COUNT): HomeLobbyPlayer[] {
+  return Array.from({ length: count }, (_, idx) => createDefaultSeat(idx));
+}
 
 export const DEFAULT_CAFE_ORDER_COLUMNS: CafeOrderColumn[] = [
-  { id: 'col-1', label: 'چای', price: 0 },
-  { id: 'col-2', label: 'آب', price: 0 },
-  { id: 'col-3', label: 'غذا', price: 0 },
-  { id: 'col-4', label: 'سایر', price: 0 },
+  { id: 'col-1', label: 'چای', icon: 'coffee' },
+  { id: 'col-2', label: 'آب', icon: 'glass-water' },
+  { id: 'col-3', label: 'غذا', icon: 'utensils' },
+  { id: 'col-4', label: 'سایر', icon: 'sparkles' },
 ];
+
+const VALID_CAFE_ICONS = new Set<CafeColumnIconName>([
+  'coffee',
+  'glass-water',
+  'cup-soda',
+  'utensils',
+  'pizza',
+  'sandwich',
+  'cookie',
+  'cake-slice',
+  'soup',
+  'ice-cream',
+  'flame',
+  'cigarette',
+  'sparkles',
+  'shopping-bag',
+  'star',
+  'package',
+]);
 
 export function loadCafeMembers(): CafeMember[] {
   try {
     const raw = window.localStorage.getItem(CAFE_MEMBERS_KEY);
-    if (!raw) return [];
+    if (!raw) {
+      const legacyRaw = window.localStorage.getItem(LEGACY_CAFE_MEMBERS_KEY);
+      if (legacyRaw) {
+        const legacyParsed = JSON.parse(legacyRaw);
+        window.localStorage.removeItem(LEGACY_CAFE_MEMBERS_KEY);
+        if (Array.isArray(legacyParsed) && legacyParsed.length > 0) {
+          saveCafeMembers(legacyParsed as CafeMember[]);
+          return legacyParsed as CafeMember[];
+        }
+      }
+      saveCafeMembers(DEFAULT_CAFE_MEMBERS);
+      return DEFAULT_CAFE_MEMBERS;
+    }
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? (parsed as CafeMember[]) : [];
+    return Array.isArray(parsed) ? (parsed as CafeMember[]) : DEFAULT_CAFE_MEMBERS;
   } catch {
-    return [];
+    return DEFAULT_CAFE_MEMBERS;
   }
 }
 
@@ -371,7 +422,9 @@ export function loadCafeOrderColumns(): CafeOrderColumn[] {
         typeof col?.label === 'string' && col.label.trim()
           ? col.label
           : DEFAULT_CAFE_ORDER_COLUMNS[idx].label,
-      price: typeof col?.price === 'number' && col.price >= 0 ? col.price : 0,
+      icon: VALID_CAFE_ICONS.has(col?.icon)
+        ? (col.icon as CafeColumnIconName)
+        : DEFAULT_CAFE_ORDER_COLUMNS[idx].icon,
     }));
   } catch {
     return DEFAULT_CAFE_ORDER_COLUMNS;
@@ -388,22 +441,49 @@ export function saveCafeOrderColumns(columns: CafeOrderColumn[]): void {
 
 export function loadHomeLobbyPlayers(): HomeLobbyPlayer[] {
   try {
-    const raw = window.localStorage.getItem(HOME_LOBBY_PLAYERS_KEY);
-    if (!raw) return [];
+    let raw = window.localStorage.getItem(HOME_LOBBY_PLAYERS_KEY);
+    if (!raw) {
+      const legacyRaw = window.localStorage.getItem(LEGACY_HOME_LOBBY_PLAYERS_KEY);
+      if (legacyRaw) {
+        window.localStorage.removeItem(LEGACY_HOME_LOBBY_PLAYERS_KEY);
+        raw = legacyRaw;
+      }
+    }
+    if (!raw) {
+      const defaults = createDefaultLobbySeats(DEFAULT_SEAT_COUNT);
+      saveHomeLobbyPlayers(defaults);
+      return defaults;
+    }
     const parsed = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return [];
-    return parsed.map((p, idx) => ({
-      id: typeof p?.id === 'string' ? p.id : `lobby-${idx}`,
-      memberId: typeof p?.memberId === 'string' ? p.memberId : undefined,
-      name: typeof p?.name === 'string' ? p.name : `بازیکن ${idx + 1}`,
-      phone: typeof p?.phone === 'string' ? p.phone : undefined,
-      checks:
-        Array.isArray(p?.checks) && p.checks.length === 4
-          ? [Boolean(p.checks[0]), Boolean(p.checks[1]), Boolean(p.checks[2]), Boolean(p.checks[3])]
-          : [false, false, false, false],
-    }));
+    if (!Array.isArray(parsed) || parsed.length === 0) {
+      const defaults = createDefaultLobbySeats(DEFAULT_SEAT_COUNT);
+      saveHomeLobbyPlayers(defaults);
+      return defaults;
+    }
+    const normalized: HomeLobbyPlayer[] = parsed.map((p, idx) => {
+      const rawName = typeof p?.name === 'string' && p.name.trim() ? p.name.trim() : `سیت ${toPersianDigits(idx + 1)}`;
+      const isPlaceholder =
+        typeof p?.isSeatPlaceholder === 'boolean'
+          ? p.isSeatPlaceholder
+          : !p?.memberId && /^سیت\s+[۰-۹0-9]+$/.test(rawName);
+      return {
+        id: typeof p?.id === 'string' ? p.id : `seat-${idx + 1}`,
+        memberId: typeof p?.memberId === 'string' ? p.memberId : undefined,
+        name: rawName,
+        phone: typeof p?.phone === 'string' ? p.phone : undefined,
+        isSeatPlaceholder: isPlaceholder,
+        checks:
+          Array.isArray(p?.checks) && p.checks.length === 4
+            ? [Boolean(p.checks[0]), Boolean(p.checks[1]), Boolean(p.checks[2]), Boolean(p.checks[3])]
+            : [false, false, false, false],
+      };
+    });
+    while (normalized.length < DEFAULT_SEAT_COUNT) {
+      normalized.push(createDefaultSeat(normalized.length));
+    }
+    return normalized;
   } catch {
-    return [];
+    return createDefaultLobbySeats(DEFAULT_SEAT_COUNT);
   }
 }
 
