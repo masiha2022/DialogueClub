@@ -138,6 +138,7 @@ export interface AppPreferences {
   homeBackdropId: HomeBackdropId;
   homeBackdropCustomDataUrl: string;
   cardVisualTheme: ScenarioVisualThemeId;
+  uiScale: number;
 }
 
 export interface RoleDefinition {
@@ -195,6 +196,7 @@ export interface SavedRoster {
   id: string;
   name: string;
   players: string[];
+  memberIds?: string[];
   updatedAt: number;
 }
 
@@ -273,10 +275,14 @@ export interface ModeratorMatchState {
   pickedStarter: number | null;
 }
 
+export type MemberGender = 'male' | 'female';
+
 export interface CafeMember {
   id: string;
   name: string;
   phone: string;
+  gender?: MemberGender;
+  birthDate?: string;
   avatarUrl?: string;
   notes?: string;
   createdAt: number;

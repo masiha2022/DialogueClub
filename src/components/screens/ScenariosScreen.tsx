@@ -96,7 +96,7 @@ export const ScenariosScreen: React.FC<ScenariosScreenProps> = ({
                 triggerHaptic('tap', hapticEnabled);
                 onBackHome();
               }}
-              className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl border border-slate-300 dark:border-white/15 bg-slate-100 dark:bg-[#161B28] text-slate-800 dark:text-white hover:bg-slate-200 dark:hover:bg-white/10 transition-colors cursor-pointer shrink-0"
+              className="min-h-11 min-w-11 flex items-center justify-center rounded-xl border border-slate-300 dark:border-white/15 bg-slate-100 dark:bg-[#161B28] text-slate-800 dark:text-white hover:bg-slate-200 dark:hover:bg-white/10 transition-colors cursor-pointer shrink-0"
               aria-label="بازگشت به خانه"
             >
               <ArrowRight className="w-5 h-5" />
@@ -119,7 +119,7 @@ export const ScenariosScreen: React.FC<ScenariosScreenProps> = ({
                 aria-pressed={isReorderMode}
                 aria-label={isReorderMode ? 'اتمام چیدمان' : 'چیدمان سناریو'}
                 title={isReorderMode ? 'اتمام چیدمان' : 'چیدمان'}
-                className={`inline-flex items-center justify-center rounded-xl border min-w-[44px] min-h-[44px] px-2.5 transition-colors shrink-0 cursor-pointer ${
+                className={`inline-flex items-center justify-center rounded-xl border min-w-11 min-h-11 px-2.5 transition-colors shrink-0 cursor-pointer ${
                   isReorderMode
                     ? 'border-amber-500 bg-amber-500 text-slate-950 font-extrabold shadow-sm'
                     : 'border-slate-300 dark:border-white/18 bg-slate-100 dark:bg-[#161B28] hover:bg-slate-200 dark:hover:bg-white/10 text-slate-800 dark:text-slate-100'
@@ -128,7 +128,7 @@ export const ScenariosScreen: React.FC<ScenariosScreenProps> = ({
                 {isReorderMode ? (
                   <Check className="w-5 h-5" strokeWidth={2.5} />
                 ) : (
-                  <ArrowUpDown className="w-[18px] h-[18px] text-amber-600 dark:text-amber-400" />
+                  <ArrowUpDown className="w-4 h-4 text-amber-600 dark:text-amber-400" />
                 )}
               </button>
             )}
@@ -141,7 +141,7 @@ export const ScenariosScreen: React.FC<ScenariosScreenProps> = ({
               }}
               aria-label="افزودن سناریو"
               title="افزودن سناریو"
-              className="inline-flex items-center justify-center rounded-xl bg-[#C4161C] hover:bg-[#AD1217] dark:bg-amber-500 dark:hover:bg-amber-400 active:scale-[0.98] text-white dark:text-slate-950 min-w-[44px] min-h-[44px] px-2.5 transition-all shrink-0 cursor-pointer"
+              className="inline-flex items-center justify-center rounded-xl bg-[#C4161C] hover:bg-[#AD1217] dark:bg-amber-500 dark:hover:bg-amber-400 active:scale-[0.98] text-white dark:text-slate-950 min-w-11 min-h-11 px-2.5 transition-all shrink-0 cursor-pointer"
             >
               <Plus className="w-5 h-5" strokeWidth={2.5} />
             </button>
@@ -149,26 +149,26 @@ export const ScenariosScreen: React.FC<ScenariosScreenProps> = ({
         </div>
       </header>
 
-      <main className="w-full max-w-6xl mx-auto px-4 sm:px-6 pt-5 sm:pt-7 flex-1 space-y-4">
+      <main className="w-full max-w-6xl mx-auto px-3.5 sm:px-6 pt-3.5 sm:pt-6 flex-1 space-y-3">
 
         {scenarios.length === 0 ? (
-          <div className="rounded-3xl border border-dashed border-slate-300 dark:border-white/15 bg-white dark:bg-[#121620] p-10 text-center max-w-lg mx-auto my-8">
-            <h3 className="text-lg font-bold text-slate-900 dark:text-slate-100 mb-2">
+          <div className="rounded-3xl border border-dashed border-slate-300 dark:border-white/15 bg-white dark:bg-[#121620] p-6 sm:p-10 text-center max-w-lg mx-auto my-6">
+            <h3 className="text-base sm:text-lg font-bold text-slate-900 dark:text-slate-100 mb-1.5">
               سناریویی ثبت نشده است
             </h3>
-            <p className="text-sm text-slate-600 dark:text-slate-400 mb-6 leading-relaxed">
-              یک سناریو جدید اضافه کنید یا سناریوهای استاندارد کتابخانه را بازیابی نمایید.
+            <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-400 mb-5 leading-relaxed">
+              سناریو بسازید یا سناریوهای پیش‌فرض را بازیابی کنید.
             </p>
-            <div className="flex flex-col sm:flex-row items-center justify-center gap-3">
+            <div className="grid grid-cols-2 gap-2">
               <button
                 type="button"
                 onClick={() => {
                   triggerHaptic('confirm', hapticEnabled);
                   onCreateScenario();
                 }}
-                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-2xl bg-[#C4161C] hover:bg-[#AD1217] dark:bg-amber-500 dark:hover:bg-amber-400 text-white dark:text-slate-950 font-extrabold text-sm px-6 py-3.5 min-h-[48px] cursor-pointer"
+                className="inline-flex items-center justify-center gap-1.5 rounded-2xl bg-[#C4161C] hover:bg-[#AD1217] dark:bg-amber-500 dark:hover:bg-amber-400 text-white dark:text-slate-950 font-extrabold text-xs sm:text-sm px-3 min-h-12 cursor-pointer whitespace-nowrap"
               >
-                <Plus className="w-5 h-5" />
+                <Plus className="w-4 h-4 shrink-0" />
                 <span>افزودن سناریو</span>
               </button>
               <button
@@ -177,15 +177,15 @@ export const ScenariosScreen: React.FC<ScenariosScreenProps> = ({
                   triggerHaptic('tap', hapticEnabled);
                   onRestoreLibrary();
                 }}
-                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-2xl border border-slate-300 dark:border-white/15 bg-slate-100 dark:bg-white/5 text-slate-800 dark:text-slate-200 font-semibold text-sm px-5 py-3.5 min-h-[48px] cursor-pointer"
+                className="inline-flex items-center justify-center gap-1.5 rounded-2xl border border-slate-300 dark:border-white/15 bg-slate-100 dark:bg-white/5 text-slate-800 dark:text-slate-200 font-semibold text-xs sm:text-sm px-3 min-h-12 cursor-pointer whitespace-nowrap"
               >
-                <RotateCcw className="w-4 h-4" />
+                <RotateCcw className="w-4 h-4 shrink-0" />
                 <span>بازیابی کتابخانه</span>
               </button>
             </div>
           </div>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2.5 sm:gap-3.5">
             {scenarios.map((scenario, index) => {
               const isDragged = draggedId === scenario.id;
               const isDropTarget = dragOverId === scenario.id && draggedId !== scenario.id;
@@ -221,7 +221,7 @@ export const ScenariosScreen: React.FC<ScenariosScreenProps> = ({
                     setDraggedId(null);
                     setDragOverId(null);
                   }}
-                  className={`rounded-2xl border bg-white dark:bg-[#121620] p-3 sm:p-3.5 shadow-sm dark:shadow-none transition-all ${
+                  className={`rounded-2xl border bg-white dark:bg-[#121620] p-2.5 sm:p-3.5 shadow-sm dark:shadow-none transition-all ${
                     isDropTarget
                       ? 'border-amber-500 ring-2 ring-amber-500/35 scale-[1.01]'
                       : isReorderMode
@@ -230,7 +230,7 @@ export const ScenariosScreen: React.FC<ScenariosScreenProps> = ({
                   } ${isDragged ? 'opacity-50' : 'opacity-100'}`}
                 >
                   {isReorderMode ? (
-                    <div className="flex items-center gap-2 min-h-[56px]">
+                    <div className="flex items-center gap-2 min-h-12">
                       <div className="flex items-center gap-1.5 shrink-0 text-slate-400 dark:text-slate-500">
                         <GripVertical className="w-5 h-5" />
                         <span className="w-5 text-center text-xs font-extrabold tabular-nums text-amber-600 dark:text-amber-400">
@@ -250,7 +250,7 @@ export const ScenariosScreen: React.FC<ScenariosScreenProps> = ({
                           disabled={index === 0}
                           onClick={() => handleMoveByOffset(index, -1)}
                           aria-label={`انتقال ${scenario.name} به جایگاه بالاتر`}
-                          className="min-w-[44px] min-h-[44px] rounded-xl border border-slate-200 dark:border-white/14 bg-slate-100 dark:bg-[#171D2B] text-slate-800 dark:text-slate-100 hover:bg-amber-500/15 hover:border-amber-500/40 disabled:opacity-30 disabled:pointer-events-none flex items-center justify-center transition-colors cursor-pointer"
+                          className="min-w-11 min-h-11 rounded-xl border border-slate-200 dark:border-white/14 bg-slate-100 dark:bg-[#171D2B] text-slate-800 dark:text-slate-100 hover:bg-amber-500/15 hover:border-amber-500/40 disabled:opacity-30 disabled:pointer-events-none flex items-center justify-center transition-colors cursor-pointer"
                         >
                           <ChevronUp className="w-5 h-5" />
                         </button>
@@ -259,7 +259,7 @@ export const ScenariosScreen: React.FC<ScenariosScreenProps> = ({
                           disabled={index === scenarios.length - 1}
                           onClick={() => handleMoveByOffset(index, 1)}
                           aria-label={`انتقال ${scenario.name} به جایگاه پایین‌تر`}
-                          className="min-w-[44px] min-h-[44px] rounded-xl border border-slate-200 dark:border-white/14 bg-slate-100 dark:bg-[#171D2B] text-slate-800 dark:text-slate-100 hover:bg-amber-500/15 hover:border-amber-500/40 disabled:opacity-30 disabled:pointer-events-none flex items-center justify-center transition-colors cursor-pointer"
+                          className="min-w-11 min-h-11 rounded-xl border border-slate-200 dark:border-white/14 bg-slate-100 dark:bg-[#171D2B] text-slate-800 dark:text-slate-100 hover:bg-amber-500/15 hover:border-amber-500/40 disabled:opacity-30 disabled:pointer-events-none flex items-center justify-center transition-colors cursor-pointer"
                         >
                           <ChevronDown className="w-5 h-5" />
                         </button>
@@ -273,10 +273,10 @@ export const ScenariosScreen: React.FC<ScenariosScreenProps> = ({
                           triggerHaptic('confirm', hapticEnabled);
                           onStartGame(scenario);
                         }}
-                        className="flex-1 min-w-0 min-h-[56px] px-3.5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 active:scale-[0.98] text-slate-950 font-extrabold text-sm sm:text-base flex items-center justify-start gap-2.5 transition-all cursor-pointer shadow-sm text-right"
+                        className="flex-1 min-w-0 min-h-13 px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 active:scale-[0.98] text-slate-950 font-extrabold text-sm sm:text-base flex items-center justify-start gap-2.5 transition-all cursor-pointer shadow-sm text-right"
                       >
                         <Play className="w-5 h-5 fill-slate-950 shrink-0" />
-                        <span className="leading-snug">{scenario.name}</span>
+                        <span className="leading-snug truncate">{scenario.name}</span>
                       </button>
 
                       <button
@@ -285,7 +285,7 @@ export const ScenariosScreen: React.FC<ScenariosScreenProps> = ({
                           triggerHaptic('tap', hapticEnabled);
                           onOpenRules(scenario);
                         }}
-                        className="min-w-[48px] min-h-[56px] px-2.5 py-2 flex items-center justify-center rounded-xl border border-blue-500/30 bg-blue-500/10 hover:bg-blue-500/20 text-blue-800 dark:text-blue-200 transition-colors cursor-pointer shrink-0"
+                        className="min-w-11 min-h-13 px-2 py-2 flex items-center justify-center rounded-xl border border-blue-500/30 bg-blue-500/10 hover:bg-blue-500/20 text-blue-800 dark:text-blue-200 transition-colors cursor-pointer shrink-0"
                         aria-label={`قوانین و راهنمای ${scenario.name}`}
                         title={`قوانین ${scenario.name}`}
                       >
@@ -298,7 +298,7 @@ export const ScenariosScreen: React.FC<ScenariosScreenProps> = ({
                           triggerHaptic('tap', hapticEnabled);
                           onEditScenario(scenario);
                         }}
-                        className="min-w-[48px] min-h-[56px] px-2.5 py-2 flex items-center justify-center rounded-xl border border-slate-200 dark:border-white/14 bg-slate-100 dark:bg-[#171D2B] text-slate-700 dark:text-slate-100 hover:text-amber-600 dark:hover:text-amber-300 hover:bg-slate-200 dark:hover:bg-white/10 transition-colors cursor-pointer shrink-0"
+                        className="min-w-11 min-h-13 px-2 py-2 flex items-center justify-center rounded-xl border border-slate-200 dark:border-white/14 bg-slate-100 dark:bg-[#171D2B] text-slate-700 dark:text-slate-100 hover:text-amber-600 dark:hover:text-amber-300 hover:bg-slate-200 dark:hover:bg-white/10 transition-colors cursor-pointer shrink-0"
                         aria-label={`ویرایش سناریو ${scenario.name}`}
                         title={`ویرایش ${scenario.name}`}
                       >
@@ -318,18 +318,18 @@ export const ScenariosScreen: React.FC<ScenariosScreenProps> = ({
             triggerHaptic('tap', hapticEnabled);
             onOpenRoleBank();
           }}
-          className="w-full rounded-2xl border border-amber-500/30 bg-white dark:bg-[#121620] hover:border-amber-500/55 px-4 py-3.5 min-h-[60px] flex items-center justify-between gap-3 shadow-sm dark:shadow-none transition-colors cursor-pointer text-right"
+          className="w-full rounded-2xl border border-amber-500/30 bg-white dark:bg-[#121620] hover:border-amber-500/55 px-3.5 py-2.5 min-h-14 flex items-center justify-between gap-3 shadow-sm dark:shadow-none transition-colors cursor-pointer text-right"
         >
           <div className="flex items-center gap-3 min-w-0">
-            <div className="w-11 h-11 rounded-xl border border-amber-500/35 bg-amber-500/12 flex items-center justify-center shrink-0">
+            <div className="w-10 h-10 rounded-xl border border-amber-500/35 bg-amber-500/12 flex items-center justify-center shrink-0">
               <BookMarked className="w-5 h-5 text-amber-600 dark:text-amber-400" />
             </div>
             <div className="min-w-0">
               <div className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white leading-snug">
                 بانک نقش
               </div>
-              <div className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
-                ویرایش یکجای نقش‌ها، نکات بازی و آیکون‌ها
+              <div className="text-xs text-slate-500 dark:text-slate-400">
+                ویرایش نقش‌ها و نکات
               </div>
             </div>
           </div>
@@ -349,7 +349,7 @@ export const ScenariosScreen: React.FC<ScenariosScreenProps> = ({
               triggerHaptic('tap', hapticEnabled);
               onBackHome();
             }}
-            className="min-h-[54px] rounded-xl flex flex-col items-center justify-center gap-1 text-slate-700 dark:text-slate-100 bg-slate-100 dark:bg-[#151A26] border border-slate-200 dark:border-white/10 hover:bg-slate-200 dark:hover:bg-white/10 font-bold cursor-pointer"
+            className="min-h-13 rounded-xl flex flex-col items-center justify-center gap-1 text-slate-700 dark:text-slate-100 bg-slate-100 dark:bg-[#151A26] border border-slate-200 dark:border-white/10 hover:bg-slate-200 dark:hover:bg-white/10 font-bold cursor-pointer"
           >
             <Home className="w-5 h-5" />
             <span className="text-xs">خانه</span>
@@ -358,7 +358,7 @@ export const ScenariosScreen: React.FC<ScenariosScreenProps> = ({
           <button
             type="button"
             onClick={() => triggerHaptic('tap', hapticEnabled)}
-            className="min-h-[54px] rounded-xl flex flex-col items-center justify-center gap-1 text-[#C4161C] dark:text-amber-300 bg-red-500/10 dark:bg-amber-500/18 border border-red-500/30 dark:border-amber-400/35 font-extrabold cursor-pointer"
+            className="min-h-13 rounded-xl flex flex-col items-center justify-center gap-1 text-[#C4161C] dark:text-amber-300 bg-red-500/10 dark:bg-amber-500/18 border border-red-500/30 dark:border-amber-400/35 font-extrabold cursor-pointer"
           >
             <Layers className="w-5 h-5" />
             <span className="text-xs">سناریو</span>
@@ -370,7 +370,7 @@ export const ScenariosScreen: React.FC<ScenariosScreenProps> = ({
               triggerHaptic('tap', hapticEnabled);
               onOpenTools();
             }}
-            className="min-h-[54px] rounded-xl flex flex-col items-center justify-center gap-1 text-slate-700 dark:text-slate-100 bg-slate-100 dark:bg-[#151A26] border border-slate-200 dark:border-white/10 hover:bg-slate-200 dark:hover:bg-white/10 font-bold cursor-pointer"
+            className="min-h-13 rounded-xl flex flex-col items-center justify-center gap-1 text-slate-700 dark:text-slate-100 bg-slate-100 dark:bg-[#151A26] border border-slate-200 dark:border-white/10 hover:bg-slate-200 dark:hover:bg-white/10 font-bold cursor-pointer"
           >
             <Timer className="w-5 h-5 text-amber-600 dark:text-amber-300" />
             <span className="text-xs">ابزار</span>
@@ -382,7 +382,7 @@ export const ScenariosScreen: React.FC<ScenariosScreenProps> = ({
               triggerHaptic('tap', hapticEnabled);
               onOpenCustomization();
             }}
-            className="min-h-[54px] rounded-xl flex flex-col items-center justify-center gap-1 text-slate-700 dark:text-slate-100 bg-slate-100 dark:bg-[#151A26] border border-slate-200 dark:border-white/10 hover:bg-slate-200 dark:hover:bg-white/10 font-bold cursor-pointer"
+            className="min-h-13 rounded-xl flex flex-col items-center justify-center gap-1 text-slate-700 dark:text-slate-100 bg-slate-100 dark:bg-[#151A26] border border-slate-200 dark:border-white/10 hover:bg-slate-200 dark:hover:bg-white/10 font-bold cursor-pointer"
           >
             <SlidersHorizontal className="w-5 h-5 text-emerald-600 dark:text-emerald-300" />
             <span className="text-xs">شخصی‌سازی</span>

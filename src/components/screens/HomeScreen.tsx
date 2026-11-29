@@ -1,6 +1,7 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   ArrowUpDown,
+  Calendar,
   Check,
   ChevronDown,
   ChevronUp,
@@ -24,6 +25,7 @@ import {
   HomeLobbyPlayer,
 } from '../../types/game';
 import { triggerHaptic } from '../../utils/haptics';
+import { getTodayJalaliInIran } from '../../utils/jalali';
 import { toPersianDigits } from '../../utils/persian';
 import { BrandLogo } from '../BrandLogo';
 import { CafeColumnIcon } from '../CafeColumnIcon';
@@ -89,6 +91,14 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   const [selectedMoveId, setSelectedMoveId] = useState<string | null>(null);
   const [draggedId, setDraggedId] = useState<string | null>(null);
   const [dragOverId, setDragOverId] = useState<string | null>(null);
+  const [todayDate, setTodayDate] = useState(() => getTodayJalaliInIran());
+
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      setTodayDate(getTodayJalaliInIran());
+    }, 60_000);
+    return () => window.clearInterval(id);
+  }, []);
 
   const handleOpenScenarios = () => {
     triggerHaptic('confirm', hapticEnabled);
@@ -235,13 +245,23 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
       {/* Compact Top Bar */}
       <header className="sticky top-0 z-30 pt-safe bg-white/75 dark:bg-[#090B10]/75 backdrop-blur-md border-b border-slate-200/80 dark:border-white/10 px-3 sm:px-6">
         <div className="w-full max-w-6xl mx-auto h-12 sm:h-14 flex items-center justify-between gap-2 sm:gap-4">
-          <div className="flex items-center gap-2 min-h-[40px] shrink-0">
+          <div className="flex items-center gap-1.5 sm:gap-2 min-h-[40px] shrink-0">
             <BrandLogo size="sm" className="p-0" />
             <span
-              className="text-[17px] sm:text-[19px] font-extrabold tracking-wide text-[#C4161C] dark:text-red-500 whitespace-nowrap"
+              className="text-[16px] sm:text-[19px] font-extrabold tracking-wide text-[#C4161C] dark:text-red-500 whitespace-nowrap"
               dir="ltr"
             >
               Dialogue
+            </span>
+          </div>
+
+          <div
+            className="min-w-0 flex-1 flex items-center justify-center gap-1 px-1"
+            title={todayDate.formattedFull}
+          >
+            <Calendar className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0 hidden sm:block" />
+            <span className="text-[0.6875rem] sm:text-xs font-extrabold text-slate-700 dark:text-slate-200 tabular-nums truncate">
+              {todayDate.formattedFull}
             </span>
           </div>
 
@@ -314,11 +334,11 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
           </section>
         )}
 
-        {/* Left-to-Right Action Row: Start, Timer, Cafe, Dialogue */}
+        {/* Left-to-Right Action Row: Primary Start emphasized + minimal secondary buttons */}
         <div className="pt-0.5 pb-1 sm:pt-1 sm:pb-2 flex flex-col items-center">
           <div
             dir="ltr"
-            className="w-full max-w-[360px] sm:max-w-[460px] grid grid-cols-4 place-items-center gap-2 sm:gap-6"
+            className="w-full max-w-[22.5rem] sm:max-w-[28.75rem] grid grid-cols-4 place-items-center gap-2 sm:gap-6"
           >
             <button
               type="button"
@@ -327,10 +347,10 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
               title="شروع"
               className="group flex flex-col items-center gap-1 sm:gap-2 cursor-pointer select-none focus-visible:outline-none"
             >
-              <span className="w-[52px] h-[52px] sm:w-[74px] sm:h-[74px] rounded-full bg-amber-500 hover:bg-amber-400 group-active:scale-[0.95] text-slate-950 flex items-center justify-center shadow-lg shadow-amber-500/30 ring-3 sm:ring-4 ring-amber-500/25 transition-all">
-                <Play className="w-5 h-5 sm:w-7 sm:h-7 fill-current transition-transform group-hover:scale-105" />
+              <span className="w-[3.625rem] h-[3.625rem] sm:w-[4.75rem] sm:h-[4.75rem] rounded-full bg-amber-500 hover:bg-amber-400 group-active:scale-[0.95] text-slate-950 flex items-center justify-center shadow-lg shadow-amber-500/30 ring-3 sm:ring-4 ring-amber-500/25 transition-all">
+                <Play className="w-6 h-6 sm:w-8 sm:h-8 fill-current transition-transform group-hover:scale-105" />
               </span>
-              <span className="text-[11px] sm:text-sm font-extrabold text-slate-900 dark:text-white whitespace-nowrap drop-shadow-[0_1px_2px_rgba(255,255,255,0.8)] dark:drop-shadow-[0_1px_3px_rgba(0,0,0,0.85)]">
+              <span className="text-xs sm:text-sm font-extrabold text-slate-900 dark:text-white whitespace-nowrap drop-shadow-[0_1px_2px_rgba(255,255,255,0.8)] dark:drop-shadow-[0_1px_3px_rgba(0,0,0,0.85)]">
                 شروع
               </span>
             </button>
@@ -345,10 +365,10 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
               title="تایمر"
               className="group flex flex-col items-center gap-1 sm:gap-2 cursor-pointer select-none focus-visible:outline-none"
             >
-              <span className="w-[52px] h-[52px] sm:w-[74px] sm:h-[74px] rounded-full bg-blue-600 hover:bg-blue-500 dark:bg-blue-500 dark:hover:bg-blue-400 group-active:scale-[0.95] text-white flex items-center justify-center shadow-lg shadow-blue-500/25 ring-3 sm:ring-4 ring-blue-500/20 transition-all">
-                <Timer className="w-5 h-5 sm:w-7 sm:h-7 transition-transform group-hover:scale-105" />
+              <span className="w-12 h-12 sm:w-[4.25rem] sm:h-[4.25rem] rounded-full bg-blue-600 hover:bg-blue-500 dark:bg-blue-500 dark:hover:bg-blue-400 group-active:scale-[0.95] text-white flex items-center justify-center shadow-md shadow-blue-500/25 ring-2 sm:ring-3 ring-blue-500/20 transition-all">
+                <Timer className="w-5 h-5 sm:w-6 sm:h-6 transition-transform group-hover:scale-105" />
               </span>
-              <span className="text-[11px] sm:text-sm font-bold text-slate-800 dark:text-slate-100 whitespace-nowrap drop-shadow-[0_1px_2px_rgba(255,255,255,0.8)] dark:drop-shadow-[0_1px_3px_rgba(0,0,0,0.85)]">
+              <span className="text-[0.6875rem] sm:text-sm font-bold text-slate-800 dark:text-slate-100 whitespace-nowrap drop-shadow-[0_1px_2px_rgba(255,255,255,0.8)] dark:drop-shadow-[0_1px_3px_rgba(0,0,0,0.85)]">
                 تایمر
               </span>
             </button>
@@ -363,10 +383,10 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
               title="اعضای کافه"
               className="group flex flex-col items-center gap-1 sm:gap-2 cursor-pointer select-none focus-visible:outline-none"
             >
-              <span className="w-[52px] h-[52px] sm:w-[74px] sm:h-[74px] rounded-full bg-emerald-600 hover:bg-emerald-500 dark:bg-emerald-500 dark:hover:bg-emerald-400 group-active:scale-[0.95] text-white flex items-center justify-center shadow-lg shadow-emerald-500/25 ring-3 sm:ring-4 ring-emerald-500/20 transition-all">
-                <Coffee className="w-5 h-5 sm:w-7 sm:h-7 transition-transform group-hover:scale-105" />
+              <span className="w-12 h-12 sm:w-[4.25rem] sm:h-[4.25rem] rounded-full bg-emerald-600 hover:bg-emerald-500 dark:bg-emerald-500 dark:hover:bg-emerald-400 group-active:scale-[0.95] text-white flex items-center justify-center shadow-md shadow-emerald-500/25 ring-2 sm:ring-3 ring-emerald-500/20 transition-all">
+                <Coffee className="w-5 h-5 sm:w-6 sm:h-6 transition-transform group-hover:scale-105" />
               </span>
-              <span className="text-[11px] sm:text-sm font-bold text-slate-800 dark:text-slate-100 whitespace-nowrap drop-shadow-[0_1px_2px_rgba(255,255,255,0.8)] dark:drop-shadow-[0_1px_3px_rgba(0,0,0,0.85)]">
+              <span className="text-[0.6875rem] sm:text-sm font-bold text-slate-800 dark:text-slate-100 whitespace-nowrap drop-shadow-[0_1px_2px_rgba(255,255,255,0.8)] dark:drop-shadow-[0_1px_3px_rgba(0,0,0,0.85)]">
                 کافه
               </span>
             </button>
@@ -381,13 +401,13 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
               title="معرفی کافه دیالوگ"
               className="group flex flex-col items-center gap-1 sm:gap-2 cursor-pointer select-none focus-visible:outline-none"
             >
-              <span className="w-[52px] h-[52px] sm:w-[74px] sm:h-[74px] rounded-full bg-white border-2 border-[#C4161C]/65 group-active:scale-[0.95] flex items-center justify-center shadow-lg shadow-[#C4161C]/25 ring-3 sm:ring-4 ring-[#C4161C]/20 overflow-hidden transition-all p-1 sm:p-2">
+              <span className="w-12 h-12 sm:w-[4.25rem] sm:h-[4.25rem] rounded-full bg-white border-2 border-[#C4161C]/65 group-active:scale-[0.95] flex items-center justify-center shadow-md shadow-[#C4161C]/25 ring-2 sm:ring-3 ring-[#C4161C]/20 overflow-hidden transition-all p-1 sm:p-1.5">
                 <BrandLogo
                   size="md"
                   className="w-full h-full rounded-full border-0 shadow-none p-0 bg-transparent transition-transform group-hover:scale-105"
                 />
               </span>
-              <span className="text-[11px] sm:text-sm font-bold text-[#C4161C] dark:text-red-400 whitespace-nowrap drop-shadow-[0_1px_2px_rgba(255,255,255,0.8)] dark:drop-shadow-[0_1px_3px_rgba(0,0,0,0.85)]">
+              <span className="text-[0.6875rem] sm:text-sm font-bold text-[#C4161C] dark:text-red-400 whitespace-nowrap drop-shadow-[0_1px_2px_rgba(255,255,255,0.8)] dark:drop-shadow-[0_1px_3px_rgba(0,0,0,0.85)]">
                 دیالوگ
               </span>
             </button>
@@ -397,7 +417,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         {/* Minimal 12-Row Players & 4-Checkbox Cafe List (fits mobile viewport without scrolling) */}
         <section className="rounded-2xl border border-slate-200/90 dark:border-white/12 bg-white/92 dark:bg-[#121620]/92 backdrop-blur-md p-2.5 sm:p-4 shadow-sm dark:shadow-none space-y-1.5 sm:space-y-2">
           {/* Column Headers with Custom Icons + Attached Totals */}
-          <div className="grid grid-cols-[minmax(0,1fr)_repeat(4,40px)] sm:grid-cols-[minmax(0,1fr)_repeat(4,60px)] items-center gap-1 sm:gap-2 pb-1.5 border-b border-slate-200 dark:border-white/10">
+          <div className="grid grid-cols-[minmax(0,1fr)_repeat(4,2.5rem)] sm:grid-cols-[minmax(0,1fr)_repeat(4,3.75rem)] items-center gap-1 sm:gap-2 pb-1.5 border-b border-slate-200 dark:border-white/10">
             <div className="flex items-center gap-1 pr-1 min-w-0">
               <button
                 type="button"
@@ -460,7 +480,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                     className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-amber-600 dark:text-amber-400 shrink-0"
                   />
                   <span
-                    className={`text-[10px] sm:text-xs font-extrabold tabular-nums leading-none ${
+                    className={`text-[0.625rem] sm:text-xs font-extrabold tabular-nums leading-none ${
                       count > 0
                         ? 'text-amber-600 dark:text-amber-400'
                         : 'text-slate-400 dark:text-slate-500'
@@ -504,7 +524,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                     setDraggedId(null);
                     setDragOverId(null);
                   }}
-                  className={`grid grid-cols-[minmax(0,1fr)_repeat(4,40px)] sm:grid-cols-[minmax(0,1fr)_repeat(4,60px)] items-center gap-1 sm:gap-2 py-[2.5px] sm:py-1 transition-colors ${
+                  className={`grid grid-cols-[minmax(0,1fr)_repeat(4,2.5rem)] sm:grid-cols-[minmax(0,1fr)_repeat(4,3.75rem)] items-center gap-1 sm:gap-2 py-[0.15rem] sm:py-1 transition-colors ${
                     isSelectedForMove
                       ? 'bg-amber-500/14 rounded-md'
                       : isDragTarget
@@ -521,15 +541,20 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                         onClick={() => handleSeatReorderTap(player.id, idx)}
                         className={`min-w-0 flex-1 text-right flex items-center gap-1.5 py-0.5 px-1 rounded-md transition-colors cursor-pointer ${
                           isSelectedForMove
-                            ? 'text-[11px] sm:text-xs font-extrabold text-amber-700 dark:text-amber-300'
+                            ? 'text-[0.6875rem] sm:text-xs font-extrabold text-amber-700 dark:text-amber-300'
                             : player.isSeatPlaceholder
-                            ? 'text-[11px] sm:text-xs font-medium text-slate-400 dark:text-slate-500 hover:bg-amber-500/10'
-                            : 'text-[11px] sm:text-xs font-bold text-slate-900 dark:text-slate-100 hover:bg-amber-500/10'
+                            ? 'text-[0.6875rem] sm:text-xs font-medium text-slate-400 dark:text-slate-500 hover:bg-amber-500/10'
+                            : 'text-[0.6875rem] sm:text-xs font-bold text-slate-900 dark:text-slate-100 hover:bg-amber-500/10'
                         }`}
                         aria-label={`انتخاب ${player.name} برای جابه‌جایی`}
                       >
                         <GripVertical className="w-3.5 h-3.5 text-amber-500 shrink-0" />
-                        <span className="truncate">{player.name}</span>
+                        <span className="min-w-[1.25rem] text-center font-extrabold tabular-nums text-amber-600 dark:text-amber-400 shrink-0">
+                          {toPersianDigits(idx + 1)}
+                        </span>
+                        <span className="truncate">
+                          {player.isSeatPlaceholder ? 'انتخاب بازیکن' : player.name}
+                        </span>
                       </button>
                     ) : (
                       <>
@@ -540,24 +565,37 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                               triggerHaptic('tap', hapticEnabled);
                               onClearOrRemoveSeat(player.id);
                             }}
-                            className="w-5 h-5 rounded text-slate-400 hover:text-red-500 hover:bg-red-500/10 flex items-center justify-center shrink-0 cursor-pointer"
-                            aria-label={`پاک کردن ${player.name}`}
-                            title="خالی کردن"
+                            className="w-7 h-7 sm:w-8 sm:h-8 rounded-lg border border-red-500/25 bg-red-500/10 hover:bg-red-500/20 text-red-600 dark:text-red-400 flex items-center justify-center shrink-0 cursor-pointer transition-colors"
+                            aria-label={`حذف ${player.name}`}
+                            title="حذف / خالی کردن صندلی"
                           >
-                            <X className="w-3 h-3" />
+                            <X className="w-4 h-4" strokeWidth={2.4} />
                           </button>
                         )}
 
                         <button
                           type="button"
                           onClick={() => openSeatPicker(idx)}
-                          className={`min-w-0 flex-1 text-right flex items-center gap-1.5 py-0.5 px-1 rounded-md hover:bg-amber-500/10 transition-colors cursor-pointer ${
-                            player.isSeatPlaceholder
-                              ? 'text-[11px] sm:text-xs font-medium text-slate-400 dark:text-slate-500'
-                              : 'text-[11px] sm:text-xs font-bold text-slate-900 dark:text-slate-100'
-                          }`}
+                          className="min-w-0 flex-1 text-right flex items-center gap-1.5 py-0.5 px-1 rounded-lg hover:bg-amber-500/10 transition-colors cursor-pointer"
                         >
-                          <span className="truncate">{player.name}</span>
+                          <span
+                            className={`min-w-[1.375rem] h-6 px-1 rounded-md text-[0.6875rem] sm:text-xs font-extrabold tabular-nums flex items-center justify-center shrink-0 ${
+                              player.isSeatPlaceholder
+                                ? 'bg-slate-100 dark:bg-white/6 text-slate-500 dark:text-slate-400'
+                                : 'bg-amber-500/15 text-amber-700 dark:text-amber-300'
+                            }`}
+                          >
+                            {toPersianDigits(idx + 1)}
+                          </span>
+                          <span
+                            className={`truncate text-[0.6875rem] sm:text-xs ${
+                              player.isSeatPlaceholder
+                                ? 'font-medium text-slate-400 dark:text-slate-500'
+                                : 'font-bold text-slate-900 dark:text-slate-100'
+                            }`}
+                          >
+                            {player.isSeatPlaceholder ? 'انتخاب بازیکن' : player.name}
+                          </span>
                         </button>
                       </>
                     )}

@@ -15,6 +15,7 @@ import {
   SavedRoster,
   Scenario,
 } from '../types/game';
+import { normalizeBirthDate } from './jalali';
 import { generateLocalId, toPersianDigits } from './persian';
 
 const STORAGE_KEY_V2 = 'ravi_naghsh_scenarios_v2';
@@ -54,7 +55,20 @@ export const DEFAULT_APP_PREFERENCES: AppPreferences = {
   homeBackdropId: 'logo',
   homeBackdropCustomDataUrl: '',
   cardVisualTheme: 'auto',
+  uiScale: 100,
 };
+
+export const MIN_UI_SCALE = 75;
+export const MAX_UI_SCALE = 125;
+export const UI_SCALE_STEP = 5;
+
+export function clampUiScale(value: unknown): number {
+  if (typeof value !== 'number' || !Number.isFinite(value)) {
+    return DEFAULT_APP_PREFERENCES.uiScale;
+  }
+  const snapped = Math.round(value / UI_SCALE_STEP) * UI_SCALE_STEP;
+  return Math.min(MAX_UI_SCALE, Math.max(MIN_UI_SCALE, snapped));
+}
 
 const VALID_ALARM_SOUNDS = new Set<AppPreferences['alarmSoundId']>([
   'bell',
@@ -116,6 +130,7 @@ export function loadAppPreferences(): AppPreferences {
           ? parsed.customTimerPresets
           : DEFAULT_APP_PREFERENCES.customTimerPresets,
       cardVisualTheme: parsed.cardVisualTheme ?? DEFAULT_APP_PREFERENCES.cardVisualTheme,
+      uiScale: clampUiScale(parsed.uiScale),
     };
   } catch {
     return DEFAULT_APP_PREFERENCES;
@@ -379,6 +394,30 @@ const VALID_CAFE_ICONS = new Set<CafeColumnIconName>([
   'package',
 ]);
 
+const DEFAULT_MEMBER_GENDER_BY_ID = new Map(
+  DEFAULT_CAFE_MEMBERS.map((m) => [m.id, m.gender])
+);
+
+const DEFAULT_MEMBER_BIRTHDATE_BY_ID = new Map(
+  DEFAULT_CAFE_MEMBERS.map((m) => [m.id, m.birthDate])
+);
+
+function normalizeLoadedCafeMembers(list: CafeMember[]): CafeMember[] {
+  return list.map((m) => {
+    const validGender =
+      m.gender === 'male' || m.gender === 'female'
+        ? m.gender
+        : DEFAULT_MEMBER_GENDER_BY_ID.get(m.id);
+    const validBirthDate =
+      normalizeBirthDate(m.birthDate) ?? DEFAULT_MEMBER_BIRTHDATE_BY_ID.get(m.id);
+    return {
+      ...m,
+      ...(validGender ? { gender: validGender } : {}),
+      ...(validBirthDate ? { birthDate: validBirthDate } : { birthDate: undefined }),
+    };
+  });
+}
+
 export function loadCafeMembers(): CafeMember[] {
   try {
     const raw = window.localStorage.getItem(CAFE_MEMBERS_KEY);
@@ -388,15 +427,18 @@ export function loadCafeMembers(): CafeMember[] {
         const legacyParsed = JSON.parse(legacyRaw);
         window.localStorage.removeItem(LEGACY_CAFE_MEMBERS_KEY);
         if (Array.isArray(legacyParsed) && legacyParsed.length > 0) {
-          saveCafeMembers(legacyParsed as CafeMember[]);
-          return legacyParsed as CafeMember[];
+          const normalized = normalizeLoadedCafeMembers(legacyParsed as CafeMember[]);
+          saveCafeMembers(normalized);
+          return normalized;
         }
       }
       saveCafeMembers(DEFAULT_CAFE_MEMBERS);
       return DEFAULT_CAFE_MEMBERS;
     }
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? (parsed as CafeMember[]) : DEFAULT_CAFE_MEMBERS;
+    return Array.isArray(parsed)
+      ? normalizeLoadedCafeMembers(parsed as CafeMember[])
+      : DEFAULT_CAFE_MEMBERS;
   } catch {
     return DEFAULT_CAFE_MEMBERS;
   }

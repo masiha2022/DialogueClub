@@ -28,9 +28,11 @@ import {
   CafeMember,
   CafeOrderColumn,
   HomeLobbyPlayer,
+  MemberGender,
   RevealMode,
   RoleBankItem,
   RoleDefinition,
+  SavedRoster,
   Scenario,
   ScenarioTierKey,
 } from './types/game';
@@ -38,6 +40,7 @@ import { mergeCafeMembers } from './utils/cafeMembersBackup';
 import { FullCafeBackupData } from './utils/fullCafeBackup';
 import { buildShuffledDeck, generateLocalId, toPersianDigits } from './utils/persian';
 import {
+  clampUiScale,
   createDefaultLobbySeats,
   createDefaultSeat,
   DEFAULT_SEAT_COUNT,
@@ -47,6 +50,7 @@ import {
   loadCafeOrderColumns,
   loadCustomRoleBank,
   loadHomeLobbyPlayers,
+  loadRosters,
   loadScenarios,
   mergeDefaultLibrary,
   saveActiveSession,
@@ -82,6 +86,7 @@ export default function App() {
   const [homeLobbyPlayers, setHomeLobbyPlayers] = useState<HomeLobbyPlayer[]>(() =>
     loadHomeLobbyPlayers()
   );
+  const [savedRosters, setSavedRosters] = useState<SavedRoster[]>(() => loadRosters());
 
   // Modals state
   const [rulesModalTarget, setRulesModalTarget] = useState<{
@@ -119,6 +124,10 @@ export default function App() {
   }, [homeLobbyPlayers]);
 
   useEffect(() => {
+    saveRosters(savedRosters);
+  }, [savedRosters]);
+
+  useEffect(() => {
     const isDark = preferences.themeMode !== 'light';
     document.documentElement.classList.toggle('dark', isDark);
     document.documentElement.style.colorScheme = isDark ? 'dark' : 'light';
@@ -127,6 +136,11 @@ export default function App() {
       metaTheme.setAttribute('content', isDark ? '#090B10' : '#F4F5F7');
     }
   }, [preferences.themeMode]);
+
+  useEffect(() => {
+    const scale = clampUiScale(preferences.uiScale);
+    document.documentElement.style.fontSize = `${(16 * scale) / 100}px`;
+  }, [preferences.uiScale]);
 
   useEffect(() => {
     saveActiveSession(activeSession);
@@ -217,9 +231,19 @@ export default function App() {
     phone: string,
     alsoAddToLobby: boolean,
     avatarUrl?: string,
-    notes?: string
+    notes?: string,
+    gender?: MemberGender,
+    birthDate?: string
   ) => {
-    const nextMember = createCafeMember(name, phone, avatarUrl, cafeMembers.length, notes);
+    const nextMember = createCafeMember(
+      name,
+      phone,
+      avatarUrl,
+      cafeMembers.length,
+      notes,
+      gender,
+      birthDate
+    );
     setCafeMembers((prev) => [nextMember, ...prev]);
     if (alsoAddToLobby) {
       setHomeLobbyPlayers((prev) => assignMemberToNextFreeSeat(prev, nextMember));
@@ -260,6 +284,111 @@ export default function App() {
       }
       return next;
     });
+  };
+
+  const handleToggleMembersBatch = (membersSubset: CafeMember[], shouldAdd: boolean) => {
+    const subsetIds = new Set(membersSubset.map((m) => m.id));
+    if (shouldAdd) {
+      setHomeLobbyPlayers((prev) => {
+        let next = [...prev];
+        for (const member of membersSubset) {
+          next = assignMemberToNextFreeSeat(next, member);
+        }
+        return next;
+      });
+    } else {
+      setHomeLobbyPlayers((prev) =>
+        clearOrRemoveSeatInList(prev, (p) => Boolean(p.memberId && subsetIds.has(p.memberId)))
+      );
+    }
+  };
+
+  const handleSaveRoster = (name: string, targetMembers: CafeMember[]) => {
+    const cleanName = name.trim();
+    if (!cleanName || targetMembers.length === 0) return;
+    const nextRoster: SavedRoster = {
+      id: generateLocalId('roster'),
+      name: cleanName,
+      players: targetMembers.map((m) => m.name),
+      memberIds: targetMembers.map((m) => m.id),
+      updatedAt: Date.now(),
+    };
+    setSavedRosters((prev) => [nextRoster, ...prev]);
+  };
+
+  const handleApplyRoster = (roster: SavedRoster, mode: 'replace' | 'add'): number => {
+    const matchedMembers: Array<{ member?: CafeMember; fallbackName: string }> = [];
+    const seenIds = new Set<string>();
+
+    if (Array.isArray(roster.memberIds) && roster.memberIds.length > 0) {
+      roster.memberIds.forEach((id, idx) => {
+        const found = cafeMembers.find((m) => m.id === id);
+        if (found && !seenIds.has(found.id)) {
+          seenIds.add(found.id);
+          matchedMembers.push({ member: found, fallbackName: found.name });
+        } else if (roster.players[idx]) {
+          matchedMembers.push({ fallbackName: roster.players[idx] });
+        }
+      });
+    } else {
+      for (const rawName of roster.players) {
+        const clean = rawName.trim();
+        if (!clean) continue;
+        const found =
+          cafeMembers.find((m) => m.name.trim() === clean) ??
+          cafeMembers.find((m) => m.name.trim().startsWith(`${clean} `));
+        if (found && !seenIds.has(found.id)) {
+          seenIds.add(found.id);
+          matchedMembers.push({ member: found, fallbackName: found.name });
+        } else {
+          matchedMembers.push({ fallbackName: clean });
+        }
+      }
+    }
+
+    if (matchedMembers.length === 0) return 0;
+
+    setHomeLobbyPlayers((prev) => {
+      let next =
+        mode === 'replace' ? createDefaultLobbySeats(DEFAULT_SEAT_COUNT) : [...prev];
+
+      for (const entry of matchedMembers) {
+        if (entry.member) {
+          next = assignMemberToNextFreeSeat(next, entry.member);
+        } else {
+          const alreadyByName = next.some(
+            (p) => !p.isSeatPlaceholder && p.name.trim() === entry.fallbackName
+          );
+          if (alreadyByName) continue;
+          const freeIdx = next.findIndex((p) => p.isSeatPlaceholder);
+          if (freeIdx !== -1) {
+            next = next.map((p, idx) =>
+              idx === freeIdx
+                ? { ...p, memberId: undefined, name: entry.fallbackName, isSeatPlaceholder: false }
+                : p
+            );
+          } else {
+            next = [
+              ...next,
+              {
+                id: generateLocalId('seat'),
+                name: entry.fallbackName,
+                isSeatPlaceholder: false,
+                checks: [false, false, false, false],
+              },
+            ];
+          }
+        }
+      }
+
+      return normalizeSeatPlaceholders(next);
+    });
+
+    return matchedMembers.length;
+  };
+
+  const handleDeleteRoster = (rosterId: string) => {
+    setSavedRosters((prev) => prev.filter((r) => r.id !== rosterId));
   };
 
   const handleAddExtraSeat = () => {
@@ -730,7 +859,7 @@ export default function App() {
       saveLastMoveCards(data.lastMoveCards);
     }
     if (data.rosters) {
-      saveRosters(data.rosters);
+      setSavedRosters(data.rosters);
     }
     setActiveSession(null);
     saveModeratorMatchState(null);
@@ -949,14 +1078,18 @@ export default function App() {
         <CafeMembersScreen
           members={cafeMembers}
           lobbyPlayers={homeLobbyPlayers}
+          savedRosters={savedRosters}
           hapticEnabled={preferences.hapticFeedbackEnabled}
           onAddMember={handleAddCafeMember}
           onUpdateMember={handleUpdateCafeMember}
           onDeleteMember={handleDeleteCafeMember}
-          onImportMembers={handleImportCafeMembers}
           onToggleLobbyMember={handleToggleLobbyMember}
+          onToggleMembersBatch={handleToggleMembersBatch}
           onAddAllToLobby={handleAddAllCafeMembersToLobby}
           onClearLobby={() => setHomeLobbyPlayers(createDefaultLobbySeats(DEFAULT_SEAT_COUNT))}
+          onSaveRoster={handleSaveRoster}
+          onApplyRoster={handleApplyRoster}
+          onDeleteRoster={handleDeleteRoster}
           onBack={() => setScreen('home')}
           onStartScenarioSetup={() => setScreen('scenarios')}
         />
@@ -1040,6 +1173,7 @@ export default function App() {
           homeLobbyPlayers={homeLobbyPlayers}
           onUpdatePreferences={setPreferences}
           onUpdateOrderColumns={setCafeOrderColumns}
+          onImportCafeMembers={handleImportCafeMembers}
           onRestoreFullBackup={handleRestoreFullBackup}
           onClose={() => setShowCustomizationModal(false)}
         />

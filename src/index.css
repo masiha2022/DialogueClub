@@ -43,20 +43,22 @@
   }
 }
 
-.tabular-nums {
-  font-variant-numeric: tabular-nums;
-}
+@layer utilities {
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
 
-.pt-safe {
-  padding-top: env(safe-area-inset-top);
-}
+  .pt-safe {
+    padding-top: env(safe-area-inset-top);
+  }
 
-.pt-safe-page {
-  padding-top: max(1.25rem, env(safe-area-inset-top));
-}
+  .pt-safe-page {
+    padding-top: max(1.25rem, env(safe-area-inset-top));
+  }
 
-.pb-safe {
-  padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
+  .pb-safe {
+    padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
+  }
 }
 
 /* Custom subtle scrollbar */

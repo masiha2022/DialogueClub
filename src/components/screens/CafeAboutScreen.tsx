@@ -74,13 +74,13 @@ export const CafeAboutScreen: React.FC<CafeAboutScreenProps> = ({
         </div>
       </header>
 
-      <main className="w-full max-w-3xl mx-auto px-4 sm:px-6 pt-5 sm:pt-7 flex-1 flex flex-col gap-4">
+      <main className="w-full max-w-3xl mx-auto px-3.5 sm:px-6 pt-3.5 sm:pt-6 flex-1 flex flex-col gap-3">
         {/* Hero Brand Card */}
-        <section className="rounded-3xl border border-slate-200 dark:border-white/14 bg-white/95 dark:bg-[#121620]/95 p-5 sm:p-6 shadow-sm dark:shadow-none">
-          <div className="flex items-center gap-4">
+        <section className="rounded-3xl border border-slate-200 dark:border-white/14 bg-white/95 dark:bg-[#121620]/95 p-4 sm:p-5 shadow-sm dark:shadow-none">
+          <div className="flex items-center gap-3.5">
             <BrandLogo size="lg" />
             <div className="min-w-0">
-              <h2 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white">
+              <h2 className="text-lg sm:text-2xl font-black text-slate-900 dark:text-white">
                 کافه بازی دیالوگ
               </h2>
               <p
@@ -92,56 +92,53 @@ export const CafeAboutScreen: React.FC<CafeAboutScreenProps> = ({
             </div>
           </div>
 
-          <p className="mt-4 text-sm sm:text-[15px] text-slate-700 dark:text-slate-300 leading-relaxed">
-            کافه دیالوگ پاتوق تخصصی بازی‌های گروهی، رویدادهای حرفه‌ای مافیا، بردگیم و دورهمی‌های
-            دوستانه در تهران است؛ فضایی مجهز و دنج برای اجرای سناریوهای شبانه و رقابت‌های گروهی.
+          <p className="mt-3 text-xs sm:text-sm text-slate-700 dark:text-slate-300 leading-relaxed">
+            پاتوق تخصصی رویدادهای حرفه‌ای مافیا، بردگیم و دورهمی‌های دوستانه در تهران.
           </p>
 
-          <div className="mt-4 grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-            <div className="rounded-2xl border border-slate-200 dark:border-white/12 bg-slate-50 dark:bg-[#0D1018] p-3 flex items-center gap-2.5">
-              <Users className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
-              <span className="text-xs font-bold text-slate-800 dark:text-slate-200">
-                ایونت‌های مافیا و سناریو
+          <div className="mt-3 grid grid-cols-3 gap-1.5">
+            <div className="rounded-xl border border-slate-200 dark:border-white/12 bg-slate-50 dark:bg-[#0D1018] px-2 py-2 flex items-center justify-center gap-1.5">
+              <Users className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
+              <span className="text-[0.6875rem] sm:text-xs font-bold text-slate-800 dark:text-slate-200 whitespace-nowrap">
+                مافیا
               </span>
             </div>
-            <div className="rounded-2xl border border-slate-200 dark:border-white/12 bg-slate-50 dark:bg-[#0D1018] p-3 flex items-center gap-2.5">
-              <Dices className="w-4 h-4 text-blue-600 dark:text-blue-400 shrink-0" />
-              <span className="text-xs font-bold text-slate-800 dark:text-slate-200">
-                بردگیم و بازی‌های فکری
+            <div className="rounded-xl border border-slate-200 dark:border-white/12 bg-slate-50 dark:bg-[#0D1018] px-2 py-2 flex items-center justify-center gap-1.5">
+              <Dices className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400 shrink-0" />
+              <span className="text-[0.6875rem] sm:text-xs font-bold text-slate-800 dark:text-slate-200 whitespace-nowrap">
+                بردگیم
               </span>
             </div>
-            <div className="rounded-2xl border border-slate-200 dark:border-white/12 bg-slate-50 dark:bg-[#0D1018] p-3 flex items-center gap-2.5">
-              <Film className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
-              <span className="text-xs font-bold text-slate-800 dark:text-slate-200">
-                نمایش و نقد فیلم
+            <div className="rounded-xl border border-slate-200 dark:border-white/12 bg-slate-50 dark:bg-[#0D1018] px-2 py-2 flex items-center justify-center gap-1.5">
+              <Film className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+              <span className="text-[0.6875rem] sm:text-xs font-bold text-slate-800 dark:text-slate-200 whitespace-nowrap">
+                فیلم
               </span>
             </div>
           </div>
         </section>
 
         {/* Phone Contact Card */}
-        <section className="rounded-3xl border border-slate-200 dark:border-white/14 bg-white/95 dark:bg-[#121620]/95 p-5 shadow-sm dark:shadow-none">
-          <div className="flex items-center justify-between gap-3 mb-3">
-            <div className="flex items-center gap-2.5">
-              <div className="w-10 h-10 rounded-xl bg-emerald-500/15 border border-emerald-500/35 flex items-center justify-center shrink-0">
-                <Phone className="w-5 h-5 text-emerald-600 dark:text-emerald-400" />
-              </div>
-              <div>
-                <h3 className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white">
-                  شماره تماس و رزرو
-                </h3>
-                <p className="text-xs text-slate-600 dark:text-slate-400">
-                  برای هماهنگی میز و شرکت در سانس‌های مافیا
-                </p>
-              </div>
+        <section className="rounded-3xl border border-slate-200 dark:border-white/14 bg-white/95 dark:bg-[#121620]/95 p-4 sm:p-5 shadow-sm dark:shadow-none">
+          <div className="flex items-center gap-2.5 mb-2.5">
+            <div className="w-9 h-9 rounded-xl bg-emerald-500/15 border border-emerald-500/35 flex items-center justify-center shrink-0">
+              <Phone className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+            </div>
+            <div>
+              <h3 className="text-sm font-extrabold text-slate-900 dark:text-white">
+                تماس و رزرو میز
+              </h3>
+              <p className="text-[0.6875rem] text-slate-600 dark:text-slate-400">
+                هماهنگی سانس‌های مافیا و بازی
+              </p>
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5">
+          <div className="flex items-center gap-2">
             <a
               href={`tel:${CAFE_PHONE_RAW}`}
               onClick={() => triggerHaptic('confirm', hapticEnabled)}
-              className="flex-1 min-w-[200px] min-h-[48px] px-4 rounded-2xl bg-emerald-600 hover:bg-emerald-500 dark:bg-emerald-500 dark:hover:bg-emerald-400 active:scale-[0.98] text-white dark:text-slate-950 font-extrabold text-base flex items-center justify-center gap-2 transition-all whitespace-nowrap"
+              className="flex-1 min-h-12 px-3 rounded-2xl bg-emerald-600 hover:bg-emerald-500 dark:bg-emerald-500 dark:hover:bg-emerald-400 active:scale-[0.98] text-white dark:text-slate-950 font-extrabold text-base flex items-center justify-center gap-2 transition-all whitespace-nowrap"
             >
               <Phone className="w-4 h-4 shrink-0" />
               <span className="tabular-nums" dir="ltr">
@@ -152,7 +149,7 @@ export const CafeAboutScreen: React.FC<CafeAboutScreenProps> = ({
             <button
               type="button"
               onClick={() => handleCopy(CAFE_PHONE_RAW, 'phone')}
-              className="min-h-[48px] px-4 rounded-2xl border border-slate-300 dark:border-white/15 bg-slate-100 dark:bg-[#171D2B] hover:bg-slate-200 dark:hover:bg-white/10 text-slate-800 dark:text-slate-100 font-bold text-xs sm:text-sm inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
+              className="min-h-12 px-3 rounded-2xl border border-slate-300 dark:border-white/15 bg-slate-100 dark:bg-[#171D2B] hover:bg-slate-200 dark:hover:bg-white/10 text-slate-800 dark:text-slate-100 font-bold text-xs inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
             >
               {copiedField === 'phone' ? (
                 <>
@@ -162,7 +159,7 @@ export const CafeAboutScreen: React.FC<CafeAboutScreenProps> = ({
               ) : (
                 <>
                   <Copy className="w-4 h-4" />
-                  <span>کپی شماره</span>
+                  <span>کپی</span>
                 </>
               )}
             </button>
@@ -170,18 +167,18 @@ export const CafeAboutScreen: React.FC<CafeAboutScreenProps> = ({
         </section>
 
         {/* Address & Location Navigation Card */}
-        <section className="rounded-3xl border border-slate-200 dark:border-white/14 bg-white/95 dark:bg-[#121620]/95 p-5 shadow-sm dark:shadow-none space-y-4">
-          <div className="flex items-start justify-between gap-3">
-            <div className="flex items-start gap-2.5">
-              <div className="w-10 h-10 rounded-xl bg-amber-500/15 border border-amber-500/35 flex items-center justify-center shrink-0">
-                <MapPin className="w-5 h-5 text-amber-600 dark:text-amber-400" />
+        <section className="rounded-3xl border border-slate-200 dark:border-white/14 bg-white/95 dark:bg-[#121620]/95 p-4 sm:p-5 shadow-sm dark:shadow-none space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="w-9 h-9 rounded-xl bg-amber-500/15 border border-amber-500/35 flex items-center justify-center shrink-0">
+                <MapPin className="w-4 h-4 text-amber-600 dark:text-amber-400" />
               </div>
-              <div>
-                <h3 className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white">
+              <div className="min-w-0">
+                <h3 className="text-sm font-extrabold text-slate-900 dark:text-white">
                   آدرس و لوکیشن
                 </h3>
-                <p className="text-xs text-slate-600 dark:text-slate-400">
-                  محدوده میدان توحید · اسکندری شمالی
+                <p className="text-[0.6875rem] text-slate-600 dark:text-slate-400 truncate">
+                  میدان توحید · اسکندری شمالی
                 </p>
               </div>
             </div>
@@ -189,7 +186,7 @@ export const CafeAboutScreen: React.FC<CafeAboutScreenProps> = ({
             <button
               type="button"
               onClick={() => handleCopy(CAFE_ADDRESS, 'address')}
-              className="min-h-[40px] px-3 rounded-xl border border-slate-300 dark:border-white/15 bg-slate-100 dark:bg-[#171D2B] hover:bg-slate-200 dark:hover:bg-white/10 text-slate-800 dark:text-slate-100 font-bold text-xs inline-flex items-center gap-1.5 cursor-pointer shrink-0 whitespace-nowrap"
+              className="min-h-10 px-2.5 rounded-xl border border-slate-300 dark:border-white/15 bg-slate-100 dark:bg-[#171D2B] hover:bg-slate-200 dark:hover:bg-white/10 text-slate-800 dark:text-slate-100 font-bold text-xs inline-flex items-center gap-1 cursor-pointer shrink-0 whitespace-nowrap"
             >
               {copiedField === 'address' ? (
                 <>
@@ -199,59 +196,51 @@ export const CafeAboutScreen: React.FC<CafeAboutScreenProps> = ({
               ) : (
                 <>
                   <Copy className="w-3.5 h-3.5" />
-                  <span>کپی آدرس</span>
+                  <span>کپی</span>
                 </>
               )}
             </button>
           </div>
 
-          <p className="rounded-2xl border border-slate-200 dark:border-white/12 bg-slate-50 dark:bg-[#0D1018] p-3.5 text-sm text-slate-800 dark:text-slate-200 leading-relaxed">
+          <p className="rounded-2xl border border-slate-200 dark:border-white/12 bg-slate-50 dark:bg-[#0D1018] p-3 text-xs sm:text-sm text-slate-800 dark:text-slate-200 leading-relaxed">
             {CAFE_ADDRESS}
           </p>
 
-          <div className="space-y-2">
-            <div className="text-xs font-bold text-slate-600 dark:text-slate-400 flex items-center gap-1.5">
-              <Navigation className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
-              <span>مسیریابی روی نقشه:</span>
-            </div>
+          <div className="grid grid-cols-3 gap-1.5">
+            <a
+              href={GOOGLE_MAPS_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={() => triggerHaptic('tap', hapticEnabled)}
+              className="min-h-11 px-2 rounded-xl bg-amber-500 hover:bg-amber-400 active:scale-[0.98] text-slate-950 font-extrabold text-[0.6875rem] sm:text-xs inline-flex items-center justify-center gap-1 transition-all whitespace-nowrap"
+            >
+              <MapPin className="w-3.5 h-3.5 shrink-0" />
+              <span>گوگل مپس</span>
+            </a>
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-              <a
-                href={GOOGLE_MAPS_URL}
-                target="_blank"
-                rel="noopener noreferrer"
-                onClick={() => triggerHaptic('tap', hapticEnabled)}
-                className="min-h-[46px] px-3.5 rounded-2xl bg-amber-500 hover:bg-amber-400 active:scale-[0.98] text-slate-950 font-extrabold text-xs sm:text-sm inline-flex items-center justify-center gap-1.5 transition-all whitespace-nowrap"
-              >
-                <MapPin className="w-4 h-4 shrink-0" />
-                <span>گوگل مپس</span>
-                <ExternalLink className="w-3.5 h-3.5 shrink-0" />
-              </a>
+            <a
+              href={NESHAN_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={() => triggerHaptic('tap', hapticEnabled)}
+              className="min-h-11 px-2 rounded-xl border border-blue-500/35 bg-blue-500/12 hover:bg-blue-500/20 text-blue-800 dark:text-blue-200 font-bold text-[0.6875rem] sm:text-xs inline-flex items-center justify-center gap-1 transition-colors whitespace-nowrap"
+            >
+              <Navigation className="w-3.5 h-3.5 shrink-0" />
+              <span>نشان</span>
+              <ExternalLink className="w-3 h-3 shrink-0 opacity-75" />
+            </a>
 
-              <a
-                href={NESHAN_URL}
-                target="_blank"
-                rel="noopener noreferrer"
-                onClick={() => triggerHaptic('tap', hapticEnabled)}
-                className="min-h-[46px] px-3.5 rounded-2xl border border-blue-500/35 bg-blue-500/12 hover:bg-blue-500/20 text-blue-800 dark:text-blue-200 font-extrabold text-xs sm:text-sm inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap"
-              >
-                <Navigation className="w-4 h-4 shrink-0" />
-                <span>مسیریاب نشان</span>
-                <ExternalLink className="w-3.5 h-3.5 shrink-0" />
-              </a>
-
-              <a
-                href={BALAD_URL}
-                target="_blank"
-                rel="noopener noreferrer"
-                onClick={() => triggerHaptic('tap', hapticEnabled)}
-                className="min-h-[46px] px-3.5 rounded-2xl border border-emerald-500/35 bg-emerald-500/12 hover:bg-emerald-500/20 text-emerald-800 dark:text-emerald-200 font-extrabold text-xs sm:text-sm inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap"
-              >
-                <Navigation className="w-4 h-4 shrink-0" />
-                <span>مسیریاب بلد</span>
-                <ExternalLink className="w-3.5 h-3.5 shrink-0" />
-              </a>
-            </div>
+            <a
+              href={BALAD_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={() => triggerHaptic('tap', hapticEnabled)}
+              className="min-h-11 px-2 rounded-xl border border-emerald-500/35 bg-emerald-500/12 hover:bg-emerald-500/20 text-emerald-800 dark:text-emerald-200 font-bold text-[0.6875rem] sm:text-xs inline-flex items-center justify-center gap-1 transition-colors whitespace-nowrap"
+            >
+              <Navigation className="w-3.5 h-3.5 shrink-0" />
+              <span>بلد</span>
+              <ExternalLink className="w-3 h-3 shrink-0 opacity-75" />
+            </a>
           </div>
         </section>
       </main>

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Bell,
   BellRing,
@@ -7,7 +7,10 @@ import {
   Copy,
   Download,
   FileUp,
+  GitMerge,
   Image as ImageIcon,
+  Maximize2,
+  Minus,
   Moon,
   Music,
   Palette,
@@ -20,6 +23,7 @@ import {
   Timer,
   Trash2,
   Upload,
+  Users,
   Volume2,
   X,
 } from 'lucide-react';
@@ -36,6 +40,11 @@ import {
 } from '../../types/game';
 import { deleteCustomAudioFile, saveCustomAudioFile } from '../../utils/audioStorage';
 import { compressImageFileToDataUrl, HOME_BACKDROP_OPTIONS } from '../../utils/backdrop';
+import {
+  downloadCafeMembersBackup,
+  parseCafeMembersImport,
+  serializeCafeMembersBackup,
+} from '../../utils/cafeMembersBackup';
 import {
   downloadFullCafeBackup,
   FullCafeBackupData,
@@ -57,8 +66,12 @@ import {
   playTimerEndAlarm,
 } from '../../utils/soundEngine';
 import {
+  clampUiScale,
   DEFAULT_APP_PREFERENCES,
   DEFAULT_CAFE_ORDER_COLUMNS,
+  MAX_UI_SCALE,
+  MIN_UI_SCALE,
+  UI_SCALE_STEP,
 } from '../../utils/storage';
 import {
   CAFE_COLUMN_ICON_OPTIONS,
@@ -75,6 +88,10 @@ interface CustomizationModalProps {
   homeLobbyPlayers: HomeLobbyPlayer[];
   onUpdatePreferences: (next: AppPreferences) => void;
   onUpdateOrderColumns: (next: CafeOrderColumn[]) => void;
+  onImportCafeMembers: (
+    incoming: CafeMember[],
+    mode: 'merge' | 'replace'
+  ) => { addedCount: number; updatedCount: number; totalCount: number };
   onRestoreFullBackup: (data: FullCafeBackupData) => void;
   onClose: () => void;
 }
@@ -88,6 +105,7 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
   homeLobbyPlayers,
   onUpdatePreferences,
   onUpdateOrderColumns,
+  onImportCafeMembers,
   onRestoreFullBackup,
   onClose,
 }) => {
@@ -98,6 +116,14 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
   const [pendingBackupRestore, setPendingBackupRestore] = useState<FullCafeBackupPayload | null>(null);
   const [backupRestoreError, setBackupRestoreError] = useState<string | null>(null);
   const [copiedFullBackup, setCopiedFullBackup] = useState(false);
+
+  // Cafe members export / import / merge state
+  const [showMembersImportPanel, setShowMembersImportPanel] = useState(false);
+  const [copiedMembersJson, setCopiedMembersJson] = useState(false);
+  const [membersImportText, setMembersImportText] = useState('');
+  const [membersImportMode, setMembersImportMode] = useState<'merge' | 'replace'>('merge');
+  const [membersImportError, setMembersImportError] = useState<string | null>(null);
+  const membersImportFileInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     return () => {
@@ -332,6 +358,71 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
     setAudioStatusMsg('بکاپ کامل کافه با موفقیت بازیابی و اعمال شد.');
   };
 
+  const parsedMembersImportPreview = useMemo(() => {
+    if (!membersImportText.trim()) return null;
+    try {
+      return { members: parseCafeMembersImport(membersImportText), error: null };
+    } catch (err) {
+      return {
+        members: null,
+        error: err instanceof Error ? err.message : 'فایل معتبر نیست',
+      };
+    }
+  }, [membersImportText]);
+
+  const handleCopyMembersBackup = async () => {
+    const json = serializeCafeMembersBackup(cafeMembers);
+    try {
+      await navigator.clipboard.writeText(json);
+    } catch {
+      const el = document.createElement('textarea');
+      el.value = json;
+      document.body.appendChild(el);
+      el.select();
+      document.execCommand('copy');
+      document.body.removeChild(el);
+    }
+    triggerHaptic('confirm', preferences.hapticFeedbackEnabled);
+    setCopiedMembersJson(true);
+    window.setTimeout(() => setCopiedMembersJson(false), 2000);
+  };
+
+  const handleSelectMembersImportFile = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      setMembersImportText(String(reader.result ?? ''));
+      setMembersImportError(null);
+    };
+    reader.readAsText(file);
+  };
+
+  const handleApplyMembersImport = () => {
+    try {
+      const incoming = parseCafeMembersImport(membersImportText);
+      const summary = onImportCafeMembers(incoming, membersImportMode);
+      triggerHaptic('confirm', preferences.hapticFeedbackEnabled);
+      setShowMembersImportPanel(false);
+      setMembersImportText('');
+      setMembersImportError(null);
+      if (membersImportMode === 'merge') {
+        setAudioStatusMsg(
+          `مرج اعضا انجام شد: ${toPersianDigits(summary.addedCount)} عضو جدید اضافه و ${toPersianDigits(summary.updatedCount)} عضو به‌روزرسانی شد.`
+        );
+      } else {
+        setAudioStatusMsg(
+          `بانک اعضا با ${toPersianDigits(summary.totalCount)} عضو جایگزین شد.`
+        );
+      }
+    } catch (err) {
+      setMembersImportError(
+        err instanceof Error ? err.message : 'خطا در پردازش فایل پشتیبان اعضا'
+      );
+    }
+  };
+
   return (
     <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/70 dark:bg-black/80 backdrop-blur-sm sm:p-4">
       <div className="w-full max-w-2xl max-h-[92dvh] flex flex-col rounded-t-3xl sm:rounded-3xl border border-slate-200 dark:border-white/12 bg-white dark:bg-[#121620] text-slate-900 dark:text-slate-100 shadow-2xl overflow-hidden">
@@ -416,6 +507,102 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
                     <span>تم شب</span>
                   </button>
                 </div>
+              </section>
+
+              {/* Global App Zoom / UI Scale */}
+              <section className="space-y-3 pb-4 border-b border-slate-200 dark:border-white/8">
+                {(() => {
+                  const uiScale = clampUiScale(preferences.uiScale);
+                  return (
+                    <>
+                      <div className="flex items-center justify-between gap-2">
+                        <div>
+                          <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
+                            <Maximize2 className="w-4 h-4 text-amber-600 dark:text-amber-400" />
+                            <span>بزرگنمایی و مقیاس برنامه</span>
+                          </h3>
+                          <p className="text-[0.6875rem] text-slate-500 dark:text-slate-400 mt-0.5">
+                            تنظیم اندازه همه اجزا برای تناسب با صفحه موبایل
+                          </p>
+                        </div>
+
+                        {uiScale !== 100 && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              triggerHaptic('tap', preferences.hapticFeedbackEnabled);
+                              update({ uiScale: 100 });
+                            }}
+                            className="min-h-8 px-2.5 rounded-lg border border-slate-300 dark:border-white/12 bg-slate-100 dark:bg-[#161B28] text-[0.6875rem] font-bold text-slate-700 dark:text-slate-200 cursor-pointer shrink-0"
+                          >
+                            بازنشانی ۱۰۰٪
+                          </button>
+                        )}
+                      </div>
+
+                      <div className="flex items-center justify-between gap-2 p-2 rounded-2xl border border-slate-200 dark:border-white/8 bg-slate-50 dark:bg-[#090B10]">
+                        <button
+                          type="button"
+                          disabled={uiScale <= MIN_UI_SCALE}
+                          onClick={() => {
+                            triggerHaptic('tap', preferences.hapticFeedbackEnabled);
+                            update({
+                              uiScale: Math.max(MIN_UI_SCALE, uiScale - UI_SCALE_STEP),
+                            });
+                          }}
+                          className="w-11 h-10 rounded-xl bg-white dark:bg-[#121620] border border-slate-300 dark:border-white/10 hover:border-amber-500/60 disabled:opacity-35 text-slate-800 dark:text-slate-200 flex items-center justify-center cursor-pointer disabled:cursor-not-allowed shrink-0"
+                          aria-label="کوچک‌نمایی"
+                          title="کوچک‌نمایی"
+                        >
+                          <Minus className="w-4 h-4" />
+                        </button>
+
+                        <div className="flex-1 grid grid-cols-3 gap-1.5 px-1">
+                          {([85, 100, 115] as const).map((preset) => {
+                            const isActive = uiScale === preset;
+                            return (
+                              <button
+                                key={preset}
+                                type="button"
+                                onClick={() => {
+                                  triggerHaptic('tap', preferences.hapticFeedbackEnabled);
+                                  update({ uiScale: preset });
+                                }}
+                                className={`min-h-10 rounded-xl text-xs font-extrabold tabular-nums transition-colors cursor-pointer ${
+                                  isActive
+                                    ? 'bg-amber-500 text-slate-950 shadow-xs'
+                                    : 'bg-white dark:bg-[#121620] border border-slate-200 dark:border-white/10 text-slate-700 dark:text-slate-300 hover:border-amber-500/45'
+                                }`}
+                              >
+                                {toPersianDigits(preset)}٪
+                              </button>
+                            );
+                          })}
+                        </div>
+
+                        <button
+                          type="button"
+                          disabled={uiScale >= MAX_UI_SCALE}
+                          onClick={() => {
+                            triggerHaptic('tap', preferences.hapticFeedbackEnabled);
+                            update({
+                              uiScale: Math.min(MAX_UI_SCALE, uiScale + UI_SCALE_STEP),
+                            });
+                          }}
+                          className="w-11 h-10 rounded-xl bg-white dark:bg-[#121620] border border-slate-300 dark:border-white/10 hover:border-amber-500/60 disabled:opacity-35 text-slate-800 dark:text-slate-200 flex items-center justify-center cursor-pointer disabled:cursor-not-allowed shrink-0"
+                          aria-label="بزرگنمایی"
+                          title="بزرگنمایی"
+                        >
+                          <Plus className="w-4 h-4" />
+                        </button>
+                      </div>
+
+                      <div className="text-center text-xs font-extrabold text-amber-600 dark:text-amber-400 tabular-nums">
+                        مقیاس فعلی: {toPersianDigits(uiScale)}٪
+                      </div>
+                    </>
+                  );
+                })()}
               </section>
 
               {/* Cafe Menu Order Columns */}
@@ -1156,6 +1343,171 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
               </div>
             </section>
 
+            {/* Cafe Members Export & Import / Merge */}
+            <section className="space-y-3 pt-4 border-t border-slate-200 dark:border-white/8">
+              <div className="rounded-2xl border border-slate-200 dark:border-white/8 bg-slate-50 dark:bg-[#090B10] p-4 space-y-3.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100 flex items-center gap-1.5">
+                      <Users className="w-4 h-4 text-blue-600 dark:text-blue-400" />
+                      <span>بانک اعضای کافه (اکسپورت و ایمپورت)</span>
+                    </h3>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 tabular-nums">
+                      {toPersianDigits(cafeMembers.length)} عضو ثبت‌شده آماده انتقال یا مرج
+                    </p>
+                  </div>
+
+                  <button
+                    type="button"
+                    disabled={cafeMembers.length === 0}
+                    onClick={() => void handleCopyMembersBackup()}
+                    className="min-h-[36px] px-2.5 rounded-xl border border-slate-300 dark:border-white/12 bg-white dark:bg-[#121620] hover:bg-slate-100 dark:hover:bg-white/5 disabled:opacity-45 text-[11px] font-bold text-slate-700 dark:text-slate-200 inline-flex items-center gap-1.5 cursor-pointer"
+                  >
+                    {copiedMembersJson ? (
+                      <>
+                        <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                        <span>کپی شد</span>
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
+                        <span>کپی JSON</span>
+                      </>
+                    )}
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    disabled={cafeMembers.length === 0}
+                    onClick={() => {
+                      triggerHaptic('confirm', preferences.hapticFeedbackEnabled);
+                      downloadCafeMembersBackup(cafeMembers);
+                      setAudioStatusMsg('فایل پشتیبان بانک اعضا با موفقیت دانلود شد.');
+                    }}
+                    className="min-h-11 px-3 rounded-xl bg-blue-600 hover:bg-blue-500 disabled:opacity-45 text-white font-extrabold text-xs sm:text-sm inline-flex items-center justify-center gap-1.5 cursor-pointer shadow-xs whitespace-nowrap"
+                  >
+                    <Download className="w-4 h-4 shrink-0" />
+                    <span>اکسپورت اعضا</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      triggerHaptic('tap', preferences.hapticFeedbackEnabled);
+                      setMembersImportError(null);
+                      setShowMembersImportPanel((prev) => !prev);
+                    }}
+                    className={`min-h-11 px-3 rounded-xl border font-extrabold text-xs sm:text-sm inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors ${
+                      showMembersImportPanel
+                        ? 'border-emerald-500 bg-emerald-600 text-white shadow-xs'
+                        : 'border-emerald-500/40 bg-emerald-500/12 hover:bg-emerald-500/20 text-emerald-800 dark:text-emerald-200'
+                    }`}
+                  >
+                    <FileUp className="w-4 h-4 shrink-0" />
+                    <span>ایمپورت / مرج</span>
+                  </button>
+                </div>
+
+                {showMembersImportPanel && (
+                  <div className="rounded-xl border border-emerald-500/35 bg-white dark:bg-[#121620] p-3.5 space-y-3">
+                    <input
+                      ref={membersImportFileInputRef}
+                      type="file"
+                      accept=".json,application/json,text/plain"
+                      onChange={handleSelectMembersImportFile}
+                      className="hidden"
+                    />
+
+                    <button
+                      type="button"
+                      onClick={() => membersImportFileInputRef.current?.click()}
+                      className="w-full min-h-10 rounded-xl border border-emerald-500/40 bg-emerald-500/12 hover:bg-emerald-500/20 text-emerald-800 dark:text-emerald-200 font-extrabold text-xs inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                    >
+                      <FileUp className="w-4 h-4" />
+                      <span>انتخاب فایل پشتیبان اعضا (.json)</span>
+                    </button>
+
+                    <textarea
+                      rows={3}
+                      dir="ltr"
+                      value={membersImportText}
+                      onChange={(e) => {
+                        setMembersImportText(e.target.value);
+                        if (membersImportError) setMembersImportError(null);
+                      }}
+                      placeholder="یا متن JSON فایل پشتیبان اعضا را اینجا Paste کنید..."
+                      className="w-full rounded-xl border border-slate-300 dark:border-white/12 bg-slate-50 dark:bg-[#090B10] p-2.5 text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 text-left focus:outline-none focus:border-amber-500 resize-y"
+                    />
+
+                    {parsedMembersImportPreview?.members && (
+                      <div className="rounded-xl border border-emerald-500/35 bg-emerald-500/10 px-3 py-2 text-xs font-bold text-emerald-800 dark:text-emerald-200 tabular-nums">
+                        {toPersianDigits(parsedMembersImportPreview.members.length)} عضو آماده درون‌ریزی شناسایی شد.
+                      </div>
+                    )}
+
+                    {(membersImportError ||
+                      (membersImportText.trim() && parsedMembersImportPreview?.error)) && (
+                      <div className="rounded-xl border border-red-500/35 bg-red-500/10 px-3 py-2 text-xs font-bold text-red-700 dark:text-red-200">
+                        {membersImportError || parsedMembersImportPreview?.error}
+                      </div>
+                    )}
+
+                    <div className="grid grid-cols-2 gap-2 p-1 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#090B10]">
+                      <button
+                        type="button"
+                        onClick={() => setMembersImportMode('merge')}
+                        className={`min-h-10 rounded-lg text-xs font-extrabold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
+                          membersImportMode === 'merge'
+                            ? 'bg-emerald-600 text-white shadow-xs'
+                            : 'text-slate-600 dark:text-slate-300 hover:bg-white dark:hover:bg-white/5'
+                        }`}
+                      >
+                        <GitMerge className="w-3.5 h-3.5" />
+                        <span>مرج با لیست فعلی</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => setMembersImportMode('replace')}
+                        className={`min-h-10 rounded-lg text-xs font-extrabold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
+                          membersImportMode === 'replace'
+                            ? 'bg-amber-500 text-slate-950 shadow-xs'
+                            : 'text-slate-600 dark:text-slate-300 hover:bg-white dark:hover:bg-white/5'
+                        }`}
+                      >
+                        <RotateCcw className="w-3.5 h-3.5" />
+                        <span>جایگزینی کامل</span>
+                      </button>
+                    </div>
+
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setShowMembersImportPanel(false);
+                          setMembersImportText('');
+                          setMembersImportError(null);
+                        }}
+                        className="min-h-10 px-3.5 rounded-xl border border-slate-300 dark:border-white/15 text-xs font-bold text-slate-700 dark:text-slate-200 cursor-pointer"
+                      >
+                        انصراف
+                      </button>
+                      <button
+                        type="button"
+                        disabled={!parsedMembersImportPreview?.members}
+                        onClick={handleApplyMembersImport}
+                        className="flex-1 min-h-10 px-4 rounded-xl bg-amber-500 hover:bg-amber-400 disabled:bg-slate-200 dark:disabled:bg-slate-800 disabled:text-slate-400 text-slate-950 font-extrabold text-xs cursor-pointer disabled:cursor-not-allowed"
+                      >
+                        {membersImportMode === 'merge' ? 'مرج اعضا' : 'جایگزینی اعضا'}
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            </section>
+
             {/* Full Cafe Backup & Restore */}
             <section className="space-y-3 pt-4 border-t border-slate-200 dark:border-white/8">
               <div className="rounded-2xl border border-slate-200 dark:border-white/8 bg-slate-50 dark:bg-[#090B10] p-4 space-y-3.5">
@@ -1191,19 +1543,19 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
                   </button>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <div className="grid grid-cols-2 gap-2">
                   <button
                     type="button"
                     onClick={handleDownloadFullBackup}
-                    className="min-h-[44px] px-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-xs sm:text-sm inline-flex items-center justify-center gap-2 cursor-pointer shadow-xs"
+                    className="min-h-11 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-xs sm:text-sm inline-flex items-center justify-center gap-1.5 cursor-pointer shadow-xs whitespace-nowrap"
                   >
-                    <Download className="w-4 h-4" />
-                    <span>دانلود بکاپ کامل (.json)</span>
+                    <Download className="w-4 h-4 shrink-0" />
+                    <span>دانلود بکاپ</span>
                   </button>
 
-                  <label className="min-h-[44px] px-3.5 rounded-xl border border-blue-500/40 bg-blue-500/12 hover:bg-blue-500/20 text-blue-800 dark:text-blue-200 font-extrabold text-xs sm:text-sm inline-flex items-center justify-center gap-2 cursor-pointer">
-                    <FileUp className="w-4 h-4" />
-                    <span>بازیابی از فایل (.json)</span>
+                  <label className="min-h-11 px-3 rounded-xl border border-blue-500/40 bg-blue-500/12 hover:bg-blue-500/20 text-blue-800 dark:text-blue-200 font-extrabold text-xs sm:text-sm inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap">
+                    <FileUp className="w-4 h-4 shrink-0" />
+                    <span>بازیابی فایل</span>
                     <input
                       type="file"
                       accept=".json,application/json,text/plain"

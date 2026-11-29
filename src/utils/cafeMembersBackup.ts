@@ -1,5 +1,6 @@
 import { buildPortraitAvatarDataUrl } from '../data/defaultCafeMembers';
 import { CafeMember } from '../types/game';
+import { normalizeBirthDate } from './jalali';
 import { generateLocalId, normalizePhoneForMatch } from './persian';
 
 interface CafeMembersBackupPayload {
@@ -67,6 +68,9 @@ export function parseCafeMembersImport(rawText: string): CafeMember[] {
 
     const phone = typeof obj.phone === 'string' ? obj.phone.trim() : '';
     const notes = typeof obj.notes === 'string' && obj.notes.trim() ? obj.notes.trim() : undefined;
+    const gender =
+      obj.gender === 'male' || obj.gender === 'female' ? obj.gender : undefined;
+    const birthDate = normalizeBirthDate(obj.birthDate);
     const avatarUrl =
       typeof obj.avatarUrl === 'string' && obj.avatarUrl.trim()
         ? obj.avatarUrl.trim()
@@ -84,6 +88,8 @@ export function parseCafeMembersImport(rawText: string): CafeMember[] {
       id,
       name,
       phone,
+      gender,
+      birthDate,
       avatarUrl,
       notes,
       createdAt,
@@ -130,17 +136,23 @@ export function mergeCafeMembers(
         item.avatarUrl && !item.avatarUrl.startsWith('data:image/svg+xml')
           ? item.avatarUrl
           : cur.avatarUrl || item.avatarUrl;
+      const nextGender = item.gender ?? cur.gender;
+      const nextBirthDate = item.birthDate ?? cur.birthDate;
 
       const updated: CafeMember = {
         ...cur,
         name: item.name.trim() || cur.name,
         phone: item.phone.trim() || cur.phone,
+        gender: nextGender,
+        birthDate: nextBirthDate,
         notes: nextNotes,
         avatarUrl: nextAvatar,
       };
       const changed =
         updated.name !== cur.name ||
         updated.phone !== cur.phone ||
+        updated.gender !== cur.gender ||
+        updated.birthDate !== cur.birthDate ||
         updated.notes !== cur.notes ||
         updated.avatarUrl !== cur.avatarUrl;
       if (changed) {

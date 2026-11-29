@@ -10,8 +10,10 @@ import {
   SavedRoster,
   Scenario,
 } from '../types/game';
+import { normalizeBirthDate } from './jalali';
 import { generateLocalId, toPersianDigits } from './persian';
 import {
+  clampUiScale,
   createDefaultLobbySeats,
   createDefaultSeat,
   DEFAULT_APP_PREFERENCES,
@@ -179,6 +181,9 @@ export function parseFullCafeBackup(rawText: string): FullCafeBackupPayload {
               : generateLocalId('member'),
           name: typeof m.name === 'string' && m.name.trim() ? m.name.trim() : `عضو ${toPersianDigits(idx + 1)}`,
           phone: typeof m.phone === 'string' ? m.phone.trim() : '',
+          gender:
+            m.gender === 'male' || m.gender === 'female' ? m.gender : undefined,
+          birthDate: normalizeBirthDate(m.birthDate),
           avatarUrl:
             typeof m.avatarUrl === 'string' && m.avatarUrl.trim()
               ? m.avatarUrl.trim()
@@ -259,6 +264,7 @@ export function parseFullCafeBackup(rawText: string): FullCafeBackupPayload {
       Array.isArray(rawPrefs.customTimerPresets) && rawPrefs.customTimerPresets.length > 0
         ? rawPrefs.customTimerPresets
         : DEFAULT_APP_PREFERENCES.customTimerPresets,
+    uiScale: clampUiScale(rawPrefs.uiScale),
   };
 
   const lastMoveCards = Array.isArray(rawData.lastMoveCards)

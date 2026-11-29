@@ -247,13 +247,13 @@ export const RoleRevealScreen: React.FC<RoleRevealScreenProps> = ({
       style={{ background: stageBackground }}
     >
       {/* Top quiet header */}
-      <header className="w-full max-w-xl mx-auto flex items-center justify-between gap-2.5">
-        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs sm:text-sm text-slate-600 dark:text-slate-300 tabular-nums min-w-0">
+      <header className="w-full max-w-xl mx-auto flex items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs sm:text-sm text-slate-600 dark:text-slate-300 tabular-nums min-w-0">
           <span className="font-semibold text-slate-900 dark:text-white whitespace-nowrap">
             نفر {toPersianDigits(currentIndex + 1)} از {toPersianDigits(totalPlayers)}
           </span>
           <span aria-hidden="true" className="text-slate-400 dark:text-slate-500">·</span>
-          <span className="font-medium leading-snug" style={{ color: themeAccent }}>
+          <span className="font-medium leading-snug truncate" style={{ color: themeAccent }}>
             {scenarioName} ({tierLabel})
           </span>
         </div>
@@ -264,7 +264,7 @@ export const RoleRevealScreen: React.FC<RoleRevealScreenProps> = ({
           onPointerUp={cancelHoldAbort}
           onPointerLeave={cancelHoldAbort}
           onPointerCancel={cancelHoldAbort}
-          className="relative overflow-hidden inline-flex items-center gap-1.5 rounded-xl border border-slate-300 dark:border-white/15 bg-white/85 dark:bg-black/35 backdrop-blur-sm px-3 py-2 min-h-[44px] text-xs font-medium text-slate-700 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+          className="relative overflow-hidden inline-flex items-center gap-1 rounded-xl border border-slate-300 dark:border-white/15 bg-white/85 dark:bg-black/35 backdrop-blur-sm px-2.5 py-1.5 min-h-10 text-xs font-medium text-slate-700 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           title="برای لغو توزیع، ۱.۲ ثانیه نگه دارید"
         >
           <span
@@ -279,7 +279,7 @@ export const RoleRevealScreen: React.FC<RoleRevealScreenProps> = ({
       </header>
 
       {/* Main Focal Stage: 3D Flip on Reveal (instant switch without fade-out) */}
-      <main className="w-full max-w-xl mx-auto flex-1 flex flex-col justify-center gap-3.5 sm:gap-4 py-4">
+      <main className="w-full max-w-xl mx-auto flex-1 flex flex-col justify-center gap-3 py-2.5 sm:py-4">
         <div style={{ perspective: '1200px' }} className="w-full">
           <div
             key={`card-slot-${currentIndex}`}
@@ -307,7 +307,7 @@ export const RoleRevealScreen: React.FC<RoleRevealScreenProps> = ({
                   disabled={isRevealed}
                   tabIndex={isRevealed ? -1 : 0}
                   aria-hidden={isRevealed}
-                  className="col-start-1 row-start-1 relative overflow-hidden group w-full min-h-[370px] sm:min-h-[420px] rounded-3xl p-7 sm:p-8 flex flex-col items-center justify-center text-center cursor-pointer active:scale-[0.985] transition-transform focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
+                  className="col-start-1 row-start-1 relative overflow-hidden group w-full min-h-[19.5rem] sm:min-h-[25rem] rounded-3xl p-5 sm:p-8 flex flex-col items-center justify-center text-center cursor-pointer active:scale-[0.985] transition-transform focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
                   style={{
                     backfaceVisibility: 'hidden',
                     WebkitBackfaceVisibility: 'hidden',
@@ -361,15 +361,15 @@ export const RoleRevealScreen: React.FC<RoleRevealScreenProps> = ({
                   )}
 
                   <div
-                    className="relative z-10 text-sm font-extrabold mb-2 tabular-nums"
+                    className="relative z-10 text-sm font-extrabold mb-1.5 tabular-nums"
                     style={{ color: themeAccent }}
                   >
                     نوبت «{displayName}»
                   </div>
 
                   <h1
-                    className={`relative z-10 font-extrabold text-slate-900 dark:text-white leading-snug text-balance mb-5 ${
-                      preferences.largeRevealFont ? 'text-3xl sm:text-4xl' : 'text-2xl sm:text-3xl'
+                    className={`relative z-10 font-extrabold text-slate-900 dark:text-white leading-snug text-balance mb-3.5 ${
+                      preferences.largeRevealFont ? 'text-2xl sm:text-4xl' : 'text-xl sm:text-3xl'
                     }`}
                   >
                     {revealMode === 'hold'
@@ -377,9 +377,9 @@ export const RoleRevealScreen: React.FC<RoleRevealScreenProps> = ({
                       : 'صفحه را لمس کن'}
                   </h1>
 
-                  <div className="relative z-10 mb-5 flex items-center justify-center">
+                  <div className="relative z-10 mb-3.5 flex items-center justify-center">
                     <div
-                      className="w-24 h-24 rounded-full flex items-center justify-center transition-transform group-hover:scale-105"
+                      className="w-20 h-20 sm:w-24 sm:h-24 rounded-full flex items-center justify-center transition-transform group-hover:scale-105"
                       style={{
                         background: `radial-gradient(circle, ${themeGlowSoft} 0%, ${hexToRgba(themeConfig.secondaryHex, 0.14)} 100%)`,
                         border: `2px solid ${themeBorderTint}`,
@@ -388,13 +388,13 @@ export const RoleRevealScreen: React.FC<RoleRevealScreenProps> = ({
                     >
                       {revealMode === 'hold' ? (
                         <ShieldCheck
-                          className="w-11 h-11"
+                          className="w-10 h-10 sm:w-11 sm:h-11"
                           style={{ color: themeAccent }}
                           strokeWidth={1.75}
                         />
                       ) : (
                         <Fingerprint
-                          className="w-11 h-11"
+                          className="w-10 h-10 sm:w-11 sm:h-11"
                           style={{ color: themeAccent }}
                           strokeWidth={1.75}
                         />
@@ -402,19 +402,19 @@ export const RoleRevealScreen: React.FC<RoleRevealScreenProps> = ({
                     </div>
                   </div>
 
-                  <p className="relative z-10 text-sm sm:text-base text-slate-700 dark:text-slate-300 max-w-xs leading-relaxed">
+                  <p className="relative z-10 text-xs sm:text-sm text-slate-700 dark:text-slate-300 max-w-xs leading-relaxed">
                     {revealMode === 'hold'
-                      ? `مطمئن شو کسی صفحه را نمی‌بیند؛ حدود ${toPersianDigits((holdDurationMs / 1000).toFixed(1))} ثانیه نگه دار.`
-                      : 'مطمئن شو کسی به صفحه نگاه نمی‌کند، سپس برای دیدن نقشت یک بار لمس کن.'}
+                      ? `در خلوت حدود ${toPersianDigits((holdDurationMs / 1000).toFixed(1))} ثانیه نگه دار.`
+                      : 'در خلوت برای دیدن نقشت لمس کن.'}
                   </p>
 
                   <div
-                    className="relative z-10 mt-6 inline-flex items-center gap-2 text-xs font-bold"
+                    className="relative z-10 mt-4 inline-flex items-center gap-1.5 text-xs font-bold"
                     style={{ color: themeAccent }}
                   >
-                    <EyeOff className="w-4 h-4" />
+                    <EyeOff className="w-3.5 h-3.5" />
                     <span>
-                      {revealMode === 'hold' ? 'حالت امن: نگه‌داشتن انگشت' : 'نمایش محرمانه تک‌نفره'}
+                      {revealMode === 'hold' ? 'حالت امن: نگه‌داشتن' : 'نمایش محرمانه'}
                     </span>
                   </div>
                 </button>
@@ -422,7 +422,7 @@ export const RoleRevealScreen: React.FC<RoleRevealScreenProps> = ({
                 {/* Card Back (Revealed Role Card at 180deg) */}
                 <div
                   aria-hidden={!isRevealed}
-                  className="col-start-1 row-start-1 relative w-full min-h-[370px] sm:min-h-[420px] rounded-3xl p-7 sm:p-9 flex flex-col items-center justify-center text-center overflow-hidden"
+                  className="col-start-1 row-start-1 relative w-full min-h-[19.5rem] sm:min-h-[25rem] rounded-3xl p-5 sm:p-8 flex flex-col items-center justify-center text-center overflow-hidden"
                   style={{
                     backfaceVisibility: 'hidden',
                     WebkitBackfaceVisibility: 'hidden',
@@ -460,23 +460,23 @@ export const RoleRevealScreen: React.FC<RoleRevealScreenProps> = ({
                       />
 
                       {preferences.autoHideAfterSeconds > 0 && autoHideRemaining > 0 && (
-                        <div className="relative z-10 mb-3 inline-flex items-center gap-1.5 text-xs font-semibold text-amber-700 dark:text-amber-300 tabular-nums">
+                        <div className="relative z-10 mb-2 inline-flex items-center gap-1.5 text-xs font-semibold text-amber-700 dark:text-amber-300 tabular-nums">
                           <Timer className="w-3.5 h-3.5" />
                           <span>قفل خودکار تا {toPersianDigits(autoHideRemaining)} ثانیه</span>
                         </div>
                       )}
 
                       {/* 1. شماره صندلی: ساید */}
-                      <p className="relative z-10 text-sm sm:text-base font-bold text-slate-700 dark:text-slate-300 mb-2 tabular-nums">
+                      <p className="relative z-10 text-xs sm:text-sm font-bold text-slate-700 dark:text-slate-300 mb-1.5 tabular-nums">
                         صندلی {toPersianDigits(playerNumber)}: {teamLabel}
                       </p>
 
                       {/* 2. عنوان نقش */}
                       <h1
-                        className={`relative z-10 font-extrabold tracking-tight text-balance mb-5 ${
+                        className={`relative z-10 font-extrabold tracking-tight text-balance mb-3.5 ${
                           preferences.largeRevealFont
-                            ? 'text-4xl sm:text-5xl'
-                            : 'text-3xl sm:text-4xl'
+                            ? 'text-3xl sm:text-5xl'
+                            : 'text-2xl sm:text-4xl'
                         }`}
                         style={{
                           color: readableColor,
@@ -488,7 +488,7 @@ export const RoleRevealScreen: React.FC<RoleRevealScreenProps> = ({
 
                       {/* 3. آیکون */}
                       <div
-                        className="relative z-10 w-22 h-22 rounded-2xl flex items-center justify-center mb-5"
+                        className="relative z-10 w-20 h-20 rounded-2xl flex items-center justify-center mb-3.5"
                         style={{
                           backgroundColor: glowSoft,
                           border: `1.5px solid ${borderTint}`,
@@ -497,7 +497,7 @@ export const RoleRevealScreen: React.FC<RoleRevealScreenProps> = ({
                       >
                         <RoleIcon
                           name={role.icon}
-                          className="w-11 h-11"
+                          className="w-10 h-10"
                           style={{ color: readableColor }}
                           strokeWidth={1.9}
                         />
@@ -506,15 +506,15 @@ export const RoleRevealScreen: React.FC<RoleRevealScreenProps> = ({
                       {/* 4. توضیحات نقش */}
                       <p
                         className={`relative z-10 text-slate-700 dark:text-slate-200 leading-relaxed max-w-md ${
-                          preferences.largeRevealFont ? 'text-lg sm:text-xl' : 'text-base sm:text-lg'
+                          preferences.largeRevealFont ? 'text-base sm:text-xl' : 'text-sm sm:text-lg'
                         }`}
                       >
                         {role.description || 'توضیحی برای این نقش ثبت نشده است.'}
                       </p>
 
                       {role.roleplayTip && (
-                        <div className="relative z-10 mt-4 rounded-2xl border border-amber-500/30 bg-amber-500/10 px-4 py-2.5 max-w-md text-xs sm:text-sm text-amber-900 dark:text-amber-200 leading-relaxed">
-                          <span className="font-extrabold">نکته بازی: </span>
+                        <div className="relative z-10 mt-3 rounded-2xl border border-amber-500/30 bg-amber-500/10 px-3.5 py-2 max-w-md text-xs sm:text-sm text-amber-900 dark:text-amber-200 leading-relaxed">
+                          <span className="font-extrabold">نکته: </span>
                           {role.roleplayTip}
                         </div>
                       )}
@@ -526,13 +526,13 @@ export const RoleRevealScreen: React.FC<RoleRevealScreenProps> = ({
         </div>
 
         {/* Thumb-Zone Confirmation CTA closely paired with card */}
-        <div className="w-full min-h-[60px] flex items-center">
+        <div className="w-full min-h-14 flex items-center">
           {isRevealed ? (
             <button
               key={`confirm-btn-${currentIndex}`}
               type="button"
               onClick={handleConfirmNext}
-              className="w-full min-h-[60px] rounded-2xl bg-amber-500 hover:bg-amber-400 active:scale-[0.98] text-slate-950 font-extrabold text-base sm:text-lg flex items-center justify-center gap-2.5 shadow-lg transition-transform cursor-pointer"
+              className="w-full min-h-14 rounded-2xl bg-amber-500 hover:bg-amber-400 active:scale-[0.98] text-slate-950 font-extrabold text-base sm:text-lg flex items-center justify-center gap-2.5 shadow-lg transition-transform cursor-pointer"
               style={{
                 backgroundColor: isDark ? themeConfig.accentHex : undefined,
                 boxShadow: `0 12px 30px -10px ${themeGlowStrong}`,
@@ -544,9 +544,9 @@ export const RoleRevealScreen: React.FC<RoleRevealScreenProps> = ({
           ) : (
             <div
               key={`hint-text-${currentIndex}`}
-              className="w-full min-h-[44px] flex items-center justify-center text-xs text-slate-600 dark:text-slate-400"
+              className="w-full min-h-11 flex items-center justify-center text-xs text-slate-600 dark:text-slate-400"
             >
-              پس از تایید هر نفر، امکان بازگشت به نقش قبلی وجود ندارد
+              پس از تایید، بازگشت به نفر قبل ممکن نیست
             </div>
           )}
         </div>

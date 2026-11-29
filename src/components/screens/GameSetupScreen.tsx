@@ -285,7 +285,7 @@ export const GameSetupScreen: React.FC<GameSetupScreenProps> = ({
 
   return (
     <div
-      className="relative z-10 min-h-dvh flex flex-col pb-28 sm:pb-10 transition-colors"
+      className="relative z-10 min-h-dvh flex flex-col pb-8 sm:pb-10 transition-colors"
       style={{ background: stageBackground }}
     >
       {/* Compact Sticky Top Bar */}
@@ -328,30 +328,30 @@ export const GameSetupScreen: React.FC<GameSetupScreenProps> = ({
         </div>
       </header>
 
-      <main className="w-full max-w-5xl mx-auto px-4 sm:px-6 pt-6 flex-1 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+      <main className="w-full max-w-5xl mx-auto px-3 sm:px-6 pt-3 sm:pt-4 grid grid-cols-1 lg:grid-cols-12 gap-2.5 sm:gap-4 items-start content-start">
         {/* Column 1: Player Count + Tier Picker */}
-        <div className="lg:col-span-6 space-y-5">
+        <div className="lg:col-span-6 space-y-2.5">
           <section
             aria-label="تعداد بازیکنان و انتخاب سطح سناریو"
-            className="rounded-2xl border border-slate-200 dark:border-white/8 bg-white dark:bg-[#121620] p-5 space-y-4 shadow-xs dark:shadow-none"
+            className="rounded-2xl border border-slate-200 dark:border-white/8 bg-white dark:bg-[#121620] p-3 sm:p-4 space-y-2.5 shadow-xs dark:shadow-none"
           >
-            <div className="space-y-3">
-              <div className="flex items-center justify-between gap-4 bg-slate-100 dark:bg-[#0B0E15] rounded-2xl p-2 border border-slate-200 dark:border-white/6">
+            <div className="space-y-2">
+              <div className="flex items-center justify-between gap-3 bg-slate-100 dark:bg-[#0B0E15] rounded-2xl p-1.5 border border-slate-200 dark:border-white/6">
                 <button
                   type="button"
                   onClick={() => handlePlayerCountStep(-1)}
                   disabled={playerCount <= 2}
-                  className="w-14 h-14 rounded-xl bg-white dark:bg-[#161B28] hover:bg-slate-200 dark:hover:bg-[#1E2536] border border-slate-200 dark:border-transparent disabled:opacity-40 text-slate-900 dark:text-slate-100 flex items-center justify-center active:scale-95 transition-all cursor-pointer"
+                  className="w-11 h-11 sm:w-12 sm:h-12 rounded-xl bg-white dark:bg-[#161B28] hover:bg-slate-200 dark:hover:bg-[#1E2536] border border-slate-200 dark:border-transparent disabled:opacity-40 text-slate-900 dark:text-slate-100 flex items-center justify-center active:scale-95 transition-all cursor-pointer"
                   aria-label="کاهش تعداد بازیکن"
                 >
-                  <Minus className="w-6 h-6" />
+                  <Minus className="w-5 h-5" />
                 </button>
 
                 <div className="text-center">
-                  <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 mb-0.5">
+                  <div className="text-[0.6875rem] font-semibold text-slate-500 dark:text-slate-400">
                     تعداد بازیکنان
                   </div>
-                  <div className="text-2xl font-extrabold text-amber-600 dark:text-amber-400 tabular-nums leading-none">
+                  <div className="text-xl sm:text-2xl font-extrabold text-amber-600 dark:text-amber-400 tabular-nums leading-tight">
                     {toPersianDigits(playerCount)} نفر
                   </div>
                 </div>
@@ -360,30 +360,29 @@ export const GameSetupScreen: React.FC<GameSetupScreenProps> = ({
                   type="button"
                   onClick={() => handlePlayerCountStep(1)}
                   disabled={playerCount >= 40}
-                  className="w-14 h-14 rounded-xl bg-white dark:bg-[#161B28] hover:bg-slate-200 dark:hover:bg-[#1E2536] border border-slate-200 dark:border-transparent disabled:opacity-40 text-slate-900 dark:text-slate-100 flex items-center justify-center active:scale-95 transition-all cursor-pointer"
+                  className="w-11 h-11 sm:w-12 sm:h-12 rounded-xl bg-white dark:bg-[#161B28] hover:bg-slate-200 dark:hover:bg-[#1E2536] border border-slate-200 dark:border-transparent disabled:opacity-40 text-slate-900 dark:text-slate-100 flex items-center justify-center active:scale-95 transition-all cursor-pointer"
                   aria-label="افزایش تعداد بازیکن"
                 >
-                  <Plus className="w-6 h-6" />
+                  <Plus className="w-5 h-5" />
                 </button>
               </div>
-
 
               {suggestedTierKey && (
                 <button
                   type="button"
                   onClick={() => applyTier(suggestedTierKey)}
-                  className="w-full min-h-[44px] rounded-xl border border-blue-500/30 bg-blue-500/10 hover:bg-blue-500/15 px-3.5 py-2 text-xs font-bold text-blue-700 dark:text-blue-300 flex items-center justify-center gap-2 cursor-pointer tabular-nums"
+                  className="w-full min-h-10 rounded-xl border border-blue-500/30 bg-blue-500/10 hover:bg-blue-500/15 px-3 py-1.5 text-xs font-bold text-blue-700 dark:text-blue-300 flex items-center justify-center gap-1.5 cursor-pointer tabular-nums"
                 >
-                  <Sparkles className="w-3.5 h-3.5" />
+                  <Sparkles className="w-3.5 h-3.5 shrink-0" />
                   <span>
-                    پیشنهاد خودکار: اعمال چیدمان سطح «{scenario.tiers[suggestedTierKey].label}» ({toPersianDigits(playerCount)} نفر)
+                    اعمال سطح «{scenario.tiers[suggestedTierKey].label}» ({toPersianDigits(playerCount)} نفر)
                   </span>
                 </button>
               )}
             </div>
 
-            <div className="pt-4 border-t border-slate-200 dark:border-white/8 space-y-3">
-              <div className="grid grid-cols-3 gap-2 p-1 rounded-xl bg-slate-100 dark:bg-[#090B10] border border-slate-200 dark:border-white/8">
+            <div className="pt-2.5 border-t border-slate-200 dark:border-white/8 space-y-2">
+              <div className="grid grid-cols-3 gap-1.5 p-1 rounded-xl bg-slate-100 dark:bg-[#090B10] border border-slate-200 dark:border-white/8">
                 {TIER_KEYS.map((key) => {
                   const tier = scenario.tiers[key];
                   const isActive = selectedTierKey === key;
@@ -392,7 +391,7 @@ export const GameSetupScreen: React.FC<GameSetupScreenProps> = ({
                       key={key}
                       type="button"
                       onClick={() => applyTier(key)}
-                      className={`min-h-[54px] rounded-lg px-2 py-2 flex flex-col items-center justify-center transition-all cursor-pointer tabular-nums ${
+                      className={`min-h-11 rounded-lg px-2 py-1.5 flex flex-col items-center justify-center transition-all cursor-pointer tabular-nums ${
                         isActive
                           ? 'bg-amber-500 text-slate-950 font-extrabold shadow-sm'
                           : 'text-slate-700 dark:text-slate-300 hover:bg-white/70 dark:hover:bg-white/5 font-semibold'
@@ -400,7 +399,7 @@ export const GameSetupScreen: React.FC<GameSetupScreenProps> = ({
                     >
                       <span className="text-xs sm:text-sm">{tier.label}</span>
                       <span
-                        className={`text-[11px] mt-0.5 ${
+                        className={`text-[0.6875rem] ${
                           isActive ? 'text-slate-900 font-bold' : 'text-slate-500 dark:text-slate-400'
                         }`}
                       >
@@ -423,25 +422,38 @@ export const GameSetupScreen: React.FC<GameSetupScreenProps> = ({
         {/* Column 2: Role Distribution Summary */}
         <section
           aria-label="فهرست نقش‌ها"
-          className="lg:col-span-6 rounded-2xl border border-slate-200 dark:border-white/8 bg-white dark:bg-[#121620] p-5 space-y-4 shadow-xs dark:shadow-none"
+          className="lg:col-span-6 rounded-2xl border border-slate-200 dark:border-white/8 bg-white dark:bg-[#121620] p-3 sm:p-4 space-y-2.5 shadow-xs dark:shadow-none"
         >
-          <div className="flex items-center justify-end gap-2">
-            <span className="text-xs font-bold text-slate-600 dark:text-slate-300 tabular-nums">
+          <button
+            type="button"
+            onClick={handleSubmit}
+            disabled={!isValidSetup}
+            className="w-full min-h-13 rounded-2xl bg-amber-500 hover:bg-amber-400 disabled:bg-slate-200 dark:disabled:bg-slate-800 disabled:text-slate-400 dark:disabled:text-slate-500 active:scale-[0.98] text-slate-950 font-extrabold text-base flex items-center justify-center gap-2 shadow-sm transition-all cursor-pointer disabled:cursor-not-allowed"
+          >
+            <Shuffle className="w-5 h-5" />
+            <span>توزیع نقش‌ها و شروع بازی</span>
+          </button>
+
+          <div className="flex items-center justify-between gap-2 pt-0.5">
+            <span className="text-xs font-bold text-slate-500 dark:text-slate-400">
+              ترکیب نقش‌ها
+            </span>
+            <span className="text-xs font-extrabold text-slate-700 dark:text-slate-200 tabular-nums">
               {toPersianDigits(totalAssignedRoles)} از {toPersianDigits(playerCount)}
             </span>
           </div>
 
           {diff !== 0 && (
-            <div className="rounded-xl border border-amber-500/35 bg-amber-500/12 p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <p className="text-xs sm:text-sm text-amber-900 dark:text-amber-200 leading-relaxed tabular-nums font-medium">
+            <div className="rounded-xl border border-amber-500/35 bg-amber-500/12 px-3 py-2 flex items-center justify-between gap-2">
+              <p className="text-xs text-amber-900 dark:text-amber-200 tabular-nums font-semibold truncate">
                 {diff > 0
-                  ? `${toPersianDigits(diff)} بازیکن هنوز نقشی ندارد.`
-                  : `${toPersianDigits(Math.abs(diff))} نقش بیشتر از تعداد بازیکنان است.`}
+                  ? `${toPersianDigits(diff)} نفر بدون نقش`
+                  : `${toPersianDigits(Math.abs(diff))} نقش اضافه`}
               </p>
               <button
                 type="button"
                 onClick={handleAutoBalance}
-                className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs px-3.5 py-2 min-h-[40px] whitespace-nowrap shrink-0 cursor-pointer"
+                className="inline-flex items-center justify-center gap-1 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-xs px-3 py-1.5 min-h-9 whitespace-nowrap shrink-0 cursor-pointer"
               >
                 <Sparkles className="w-3.5 h-3.5" />
                 <span>تنظیم خودکار</span>
@@ -455,23 +467,23 @@ export const GameSetupScreen: React.FC<GameSetupScreenProps> = ({
               return (
                 <div
                   key={role.id}
-                  className="py-3 first:pt-1 last:pb-1 flex items-center justify-between gap-2.5"
+                  className="py-2 first:pt-0.5 last:pb-0.5 flex items-center justify-between gap-2"
                 >
-                  <div className="flex items-center gap-3 min-w-0">
+                  <div className="flex items-center gap-2.5 min-w-0">
                     <button
                       type="button"
                       onClick={() => setCustomizingRole(role)}
-                      className="w-10 h-10 rounded-xl shrink-0 flex items-center justify-center cursor-pointer hover:scale-105 transition-transform"
+                      className="w-9 h-9 rounded-xl shrink-0 flex items-center justify-center cursor-pointer hover:scale-105 transition-transform"
                       style={{
                         backgroundColor: hexToRgba(role.color, isDark ? 0.14 : 0.16),
                         border: `1px solid ${hexToRgba(readableColor, 0.35)}`,
                       }}
-                      title="سفارشی‌سازی آیکون، رنگ و توضیح نقش"
+                      title="سفارشی‌سازی نقش"
                     >
                       <RoleIcon name={role.icon} className="w-4 h-4" style={{ color: readableColor }} />
                     </button>
                     <div className="min-w-0">
-                      <div className="text-sm font-semibold text-slate-900 dark:text-slate-100 leading-snug flex items-center gap-1.5 flex-wrap">
+                      <div className="text-xs sm:text-sm font-semibold text-slate-900 dark:text-slate-100 leading-snug flex items-center gap-1.5 flex-wrap">
                         <span>{role.name}</span>
                         <button
                           type="button"
@@ -486,58 +498,34 @@ export const GameSetupScreen: React.FC<GameSetupScreenProps> = ({
                     </div>
                   </div>
 
-                  <div className="w-[80px] flex items-center gap-1.5 shrink-0">
+                  <div className="flex items-center gap-1 shrink-0">
                     <button
                       type="button"
                       onClick={() => updateRoleCount(role.id, -1)}
                       disabled={role.count <= 0}
-                      className="w-10 h-10 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-100 dark:bg-[#0B0E15] hover:bg-slate-200 dark:hover:bg-white/10 disabled:opacity-35 flex items-center justify-center text-slate-800 dark:text-slate-200 cursor-pointer"
+                      className="w-9 h-9 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-100 dark:bg-[#0B0E15] hover:bg-slate-200 dark:hover:bg-white/10 disabled:opacity-35 flex items-center justify-center text-slate-800 dark:text-slate-200 cursor-pointer"
                       aria-label={`کاهش تعداد ${role.name}`}
                     >
-                      <Minus className="w-4 h-4" />
+                      <Minus className="w-3.5 h-3.5" />
                     </button>
-                    <span className="w-[20px] text-center text-sm font-bold text-slate-900 dark:text-slate-100 tabular-nums">
+                    <span className="w-6 text-center text-sm font-bold text-slate-900 dark:text-slate-100 tabular-nums">
                       {toPersianDigits(role.count)}
                     </span>
                     <button
                       type="button"
                       onClick={() => updateRoleCount(role.id, 1)}
-                      className="w-10 h-10 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-100 dark:bg-[#0B0E15] hover:bg-slate-200 dark:hover:bg-white/10 flex items-center justify-center text-slate-800 dark:text-slate-200 cursor-pointer"
+                      className="w-9 h-9 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-100 dark:bg-[#0B0E15] hover:bg-slate-200 dark:hover:bg-white/10 flex items-center justify-center text-slate-800 dark:text-slate-200 cursor-pointer"
                       aria-label={`افزایش تعداد ${role.name}`}
                     >
-                      <Plus className="w-4 h-4" />
+                      <Plus className="w-3.5 h-3.5" />
                     </button>
                   </div>
                 </div>
               );
             })}
           </div>
-
-          <div className="hidden sm:block pt-3">
-            <button
-              type="button"
-              onClick={handleSubmit}
-              disabled={!isValidSetup}
-              className="w-full min-h-[56px] rounded-2xl bg-amber-500 hover:bg-amber-400 disabled:bg-slate-200 dark:disabled:bg-slate-800 disabled:text-slate-400 dark:disabled:text-slate-500 active:scale-[0.98] text-slate-950 font-extrabold text-base flex items-center justify-center gap-2 transition-all cursor-pointer disabled:cursor-not-allowed"
-            >
-              <Shuffle className="w-5 h-5" />
-              <span>توزیع نقش‌ها و شروع</span>
-            </button>
-          </div>
         </section>
       </main>
-
-      <div className="sm:hidden fixed bottom-0 left-0 right-0 z-30 px-4 pt-4 pb-safe bg-gradient-to-t from-[#F4F5F7] via-[#F4F5F7]/95 dark:from-[#090B10] dark:via-[#090B10]/95 to-transparent">
-        <button
-          type="button"
-          onClick={handleSubmit}
-          disabled={!isValidSetup}
-          className="w-full min-h-[56px] rounded-2xl bg-amber-500 hover:bg-amber-400 disabled:bg-slate-200 dark:disabled:bg-slate-800 disabled:text-slate-400 dark:disabled:text-slate-500 active:scale-[0.98] text-slate-950 font-extrabold text-base flex items-center justify-center gap-2 shadow-xl transition-all cursor-pointer disabled:cursor-not-allowed"
-        >
-          <Shuffle className="w-5 h-5" />
-          <span>توزیع نقش‌ها و شروع</span>
-        </button>
-      </div>
 
 
       {customizingRole && (

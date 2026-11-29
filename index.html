@@ -22,10 +22,15 @@
       (function () {
         try {
           var raw = localStorage.getItem('ravi_naghsh_prefs_v1');
-          var mode = raw ? (JSON.parse(raw).themeMode || 'dark') : 'dark';
+          var parsed = raw ? JSON.parse(raw) : {};
+          var mode = parsed.themeMode || 'dark';
           var isDark = mode !== 'light';
           document.documentElement.classList.toggle('dark', isDark);
           document.documentElement.style.colorScheme = isDark ? 'dark' : 'light';
+          var scale = typeof parsed.uiScale === 'number' && isFinite(parsed.uiScale)
+            ? Math.min(125, Math.max(75, Math.round(parsed.uiScale / 5) * 5))
+            : 100;
+          document.documentElement.style.fontSize = ((16 * scale) / 100) + 'px';
           var meta = document.querySelector('meta[name="theme-color"]');
           if (meta) meta.setAttribute('content', isDark ? '#090B10' : '#F4F5F7');
         } catch (e) {}

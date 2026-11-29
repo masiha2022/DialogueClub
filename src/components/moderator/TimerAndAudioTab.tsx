@@ -164,10 +164,10 @@ export const TimerAndAudioTab: React.FC<TimerAndAudioTabProps> = ({
   return (
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
       {/* Timer Card */}
-      <section className="lg:col-span-7 rounded-3xl border border-slate-200 dark:border-white/14 bg-white dark:bg-[#121620] p-5 space-y-4 shadow-sm dark:shadow-none">
+      <section className="lg:col-span-7 rounded-3xl border border-slate-200 dark:border-white/14 bg-white dark:bg-[#121620] p-4 sm:p-5 space-y-3 shadow-sm dark:shadow-none">
         {/* 1. Analog Timer with Second Hand */}
         <div
-          className={`rounded-2xl border p-4 sm:p-5 text-center flex flex-col items-center justify-center gap-3 transition-colors ${
+          className={`rounded-2xl border p-3.5 sm:p-5 text-center flex flex-col items-center justify-center gap-2.5 transition-colors ${
             isTimeUp
               ? 'border-red-500/70 bg-red-500/10 dark:bg-red-500/12'
               : isWarningTime
@@ -175,7 +175,7 @@ export const TimerAndAudioTab: React.FC<TimerAndAudioTabProps> = ({
               : 'border-slate-200 dark:border-white/14 bg-slate-50 dark:bg-[#090B10]'
           }`}
         >
-          <div className="relative w-56 h-56 sm:w-64 sm:h-64 select-none" dir="ltr">
+          <div className="relative w-48 h-48 sm:w-60 sm:h-60 select-none" dir="ltr">
             <svg
               viewBox="0 0 240 240"
               className="w-full h-full overflow-visible"
@@ -351,22 +351,22 @@ export const TimerAndAudioTab: React.FC<TimerAndAudioTabProps> = ({
             }`}
           >
             {isTimeUp
-              ? 'زمان صحبت به پایان رسید!'
+              ? 'زمان به پایان رسید!'
               : isWarningTime
-              ? `${toPersianDigits(remainingSeconds)} ثانیه تا پایان وقت — هشدار فعال`
+              ? `${toPersianDigits(remainingSeconds)} ثانیه تا پایان`
               : isRunning
               ? 'در حال شمارش...'
               : 'آماده شروع'}
           </p>
         </div>
 
-        {/* 2. Start/Pause + Reset right below timer */}
-        <div className="flex items-center gap-2.5">
+        {/* 2. Primary Start/Pause + Compact Reset */}
+        <div className="flex items-center gap-2">
           <button
             type="button"
             onClick={onTogglePlayPause}
             aria-label={isRunning ? 'توقف تایمر' : 'شروع تایمر'}
-            className="flex-1 min-h-[56px] rounded-xl bg-amber-500 hover:bg-amber-400 active:scale-[0.98] text-slate-950 font-extrabold flex items-center justify-center transition-all cursor-pointer shadow-lg shadow-amber-500/15"
+            className="flex-1 min-h-14 rounded-xl bg-amber-500 hover:bg-amber-400 active:scale-[0.98] text-slate-950 font-extrabold flex items-center justify-center transition-all cursor-pointer shadow-lg shadow-amber-500/15"
           >
             {isRunning ? (
               <Pause className="w-6 h-6 fill-slate-950" />
@@ -378,7 +378,7 @@ export const TimerAndAudioTab: React.FC<TimerAndAudioTabProps> = ({
           <button
             type="button"
             onClick={onResetTimer}
-            className="min-h-[56px] min-w-[56px] px-4 rounded-xl border border-slate-300 dark:border-white/18 bg-slate-100 dark:bg-[#161B28] hover:bg-slate-200 dark:hover:bg-white/10 flex items-center justify-center text-slate-900 dark:text-white cursor-pointer"
+            className="min-h-14 w-14 rounded-xl border border-slate-300 dark:border-white/18 bg-slate-100 dark:bg-[#161B28] hover:bg-slate-200 dark:hover:bg-white/10 flex items-center justify-center text-slate-900 dark:text-white cursor-pointer shrink-0"
             aria-label="ریست تایمر"
             title="ریست تایمر"
           >
@@ -386,8 +386,14 @@ export const TimerAndAudioTab: React.FC<TimerAndAudioTabProps> = ({
           </button>
         </div>
 
-        {/* 3. Custom Presets */}
-        <div className="flex flex-wrap gap-2">
+        {/* 3. Custom Presets on Single Row */}
+        <div
+          className={
+            preferences.customTimerPresets.length <= 4
+              ? 'grid grid-cols-4 gap-1.5'
+              : 'flex flex-wrap gap-1.5'
+          }
+        >
           {preferences.customTimerPresets.map((secs) => {
             const isSelected = durationSeconds === secs && !isRunning;
             return (
@@ -395,7 +401,9 @@ export const TimerAndAudioTab: React.FC<TimerAndAudioTabProps> = ({
                 key={secs}
                 type="button"
                 onClick={() => onSelectPreset(secs)}
-                className={`flex-1 min-w-[78px] min-h-[48px] rounded-xl px-2.5 text-xs sm:text-sm font-extrabold border transition-colors cursor-pointer tabular-nums ${
+                className={`min-h-11 rounded-xl px-1.5 text-xs sm:text-sm font-extrabold border transition-colors cursor-pointer tabular-nums whitespace-nowrap ${
+                  preferences.customTimerPresets.length > 4 ? 'flex-1 min-w-[4.5rem]' : ''
+                } ${
                   isSelected
                     ? 'border-amber-500 dark:border-amber-400 bg-amber-500/15 dark:bg-amber-500/20 text-amber-800 dark:text-amber-200'
                     : 'border-slate-200 dark:border-white/18 bg-slate-100 dark:bg-[#161B28] text-slate-800 dark:text-slate-100 hover:bg-slate-200 dark:hover:bg-white/10'
@@ -407,19 +415,19 @@ export const TimerAndAudioTab: React.FC<TimerAndAudioTabProps> = ({
           })}
         </div>
 
-        {/* 4. Last Words + Manual Bell + Icon-only Timer Mute Bar */}
-        <div className="rounded-2xl border border-slate-200 dark:border-white/14 bg-slate-50 dark:bg-[#0B0E15] p-3 flex items-center justify-between gap-2">
+        {/* 4. Last Words + Manual Bell + Timer Mute Bar (Single Row) */}
+        <div className="rounded-2xl border border-slate-200 dark:border-white/14 bg-slate-50 dark:bg-[#0B0E15] p-2.5 flex items-center gap-2">
           <button
             type="button"
             onClick={handleToggleLastWords}
-            className={`min-h-[42px] px-3 rounded-xl border text-xs font-extrabold flex items-center gap-2 cursor-pointer transition-colors ${
+            className={`flex-1 min-h-11 px-3 rounded-xl border text-xs font-extrabold flex items-center justify-center gap-1.5 cursor-pointer transition-colors whitespace-nowrap ${
               isTickEnabled
                 ? 'border-amber-500/55 bg-amber-500/15 dark:bg-amber-500/18 text-amber-800 dark:text-amber-200'
-                : 'border-slate-300 dark:border-white/18 bg-white dark:bg-[#161B28] text-slate-700 dark:text-slate-300'
+                : 'border-slate-300 dark:border-white/18 bg-white dark:bg-[#161B28] text-slate-600 dark:text-slate-400'
             }`}
           >
-            <BellRing className="w-4 h-4" />
-            <span>{isTickEnabled ? 'کلام آخر : فعال' : 'کلام آخر : غیرفعال'}</span>
+            <BellRing className="w-4 h-4 shrink-0" />
+            <span>کلام آخر</span>
           </button>
 
           <button
@@ -429,7 +437,7 @@ export const TimerAndAudioTab: React.FC<TimerAndAudioTabProps> = ({
               triggerHaptic('tap', preferences.hapticFeedbackEnabled);
               void playLastWordsAlarm(preferences.lastWordsSoundId);
             }}
-            className="min-h-[42px] min-w-[42px] rounded-xl border border-amber-500/45 bg-amber-500/12 hover:bg-amber-500/22 active:scale-95 text-amber-700 dark:text-amber-300 flex items-center justify-center cursor-pointer transition-all"
+            className="min-h-11 w-11 rounded-xl border border-amber-500/45 bg-amber-500/12 hover:bg-amber-500/22 active:scale-95 text-amber-700 dark:text-amber-300 flex items-center justify-center cursor-pointer transition-all shrink-0"
             aria-label="زنگ دستی"
             title="زنگ دستی (صدای کلام آخر)"
           >
@@ -439,7 +447,7 @@ export const TimerAndAudioTab: React.FC<TimerAndAudioTabProps> = ({
           <button
             type="button"
             onClick={onToggleMute}
-            className={`min-h-[42px] min-w-[42px] rounded-xl border flex items-center justify-center cursor-pointer transition-colors ${
+            className={`min-h-11 w-11 rounded-xl border flex items-center justify-center cursor-pointer transition-colors shrink-0 ${
               isMuted
                 ? 'border-red-500/45 bg-red-500/12 dark:bg-red-500/15 text-red-700 dark:text-red-200'
                 : 'border-amber-500/45 bg-amber-500/12 text-amber-800 dark:text-amber-200'
@@ -453,8 +461,8 @@ export const TimerAndAudioTab: React.FC<TimerAndAudioTabProps> = ({
       </section>
 
       {/* Column 2: Night Audio */}
-      <div className="lg:col-span-5 space-y-5">
-        <section className="rounded-3xl border border-slate-200 dark:border-white/14 bg-white dark:bg-[#121620] p-5 space-y-4 shadow-sm dark:shadow-none">
+      <div className="lg:col-span-5 space-y-4">
+        <section className="rounded-3xl border border-slate-200 dark:border-white/14 bg-white dark:bg-[#121620] p-4 sm:p-5 space-y-3 shadow-sm dark:shadow-none">
           <h2 className="text-base font-extrabold text-slate-900 dark:text-white flex items-center gap-2">
             <Music className="w-5 h-5 text-blue-600 dark:text-blue-400" />
             <span>آهنگ شب</span>
@@ -468,7 +476,7 @@ export const TimerAndAudioTab: React.FC<TimerAndAudioTabProps> = ({
                   onSelectNightTrack(e.target.value as NightTrackId);
                 }
               }}
-              className="w-full min-h-[46px] rounded-xl border border-slate-300 dark:border-white/18 bg-slate-50 dark:bg-[#161B28] px-3 text-xs sm:text-sm font-semibold text-slate-900 dark:text-white focus:outline-none focus:border-blue-500 cursor-pointer"
+              className="w-full min-h-11 rounded-xl border border-slate-300 dark:border-white/18 bg-slate-50 dark:bg-[#161B28] px-3 text-xs sm:text-sm font-semibold text-slate-900 dark:text-white focus:outline-none focus:border-blue-500 cursor-pointer"
             >
               {!hasPlayableTrack && (
                 <option value="" disabled className="bg-white dark:bg-[#161B28] text-slate-500">
@@ -498,9 +506,9 @@ export const TimerAndAudioTab: React.FC<TimerAndAudioTabProps> = ({
             </select>
 
             <div className="flex items-center gap-2">
-              <label className="flex-1 min-h-[42px] px-3 rounded-xl border border-amber-500/40 bg-amber-500/12 hover:bg-amber-500/20 text-xs font-bold text-amber-800 dark:text-amber-200 flex items-center justify-center gap-2 cursor-pointer transition-colors">
+              <label className="flex-1 min-h-10 px-3 rounded-xl border border-amber-500/40 bg-amber-500/12 hover:bg-amber-500/20 text-xs font-bold text-amber-800 dark:text-amber-200 flex items-center justify-center gap-2 cursor-pointer transition-colors">
                 <Upload className="w-4 h-4 shrink-0" />
-                <span>افزودن آهنگ دلخواه از گوشی</span>
+                <span>افزودن آهنگ دلخواه</span>
                 <input
                   type="file"
                   accept="audio/*"
@@ -514,7 +522,7 @@ export const TimerAndAudioTab: React.FC<TimerAndAudioTabProps> = ({
                 <button
                   type="button"
                   onClick={() => void handleDeleteSelectedCustomTrack()}
-                  className="min-h-[42px] min-w-[42px] rounded-xl border border-red-500/30 bg-red-500/10 hover:bg-red-500/20 text-red-600 dark:text-red-300 flex items-center justify-center cursor-pointer"
+                  className="min-h-10 min-w-10 rounded-xl border border-red-500/30 bg-red-500/10 hover:bg-red-500/20 text-red-600 dark:text-red-300 flex items-center justify-center cursor-pointer"
                   aria-label="حذف آهنگ دلخواه انتخاب‌شده"
                   title="حذف آهنگ دلخواه انتخاب‌شده"
                 >
@@ -530,7 +538,7 @@ export const TimerAndAudioTab: React.FC<TimerAndAudioTabProps> = ({
               unlockAudioContext();
               onToggleAmbient();
             }}
-            className={`w-full min-h-[58px] rounded-2xl font-extrabold text-sm sm:text-base flex items-center justify-center gap-2.5 transition-all border cursor-pointer ${
+            className={`w-full min-h-14 rounded-2xl font-extrabold text-sm sm:text-base flex items-center justify-center gap-2.5 transition-all border cursor-pointer ${
               isAmbientPlaying
                 ? 'bg-blue-500/18 dark:bg-blue-500/25 border-blue-500/65 dark:border-blue-400/70 text-blue-900 dark:text-blue-100 hover:bg-blue-500/25 dark:hover:bg-blue-500/30'
                 : 'bg-slate-100 dark:bg-[#161B28] border-slate-300 dark:border-white/20 text-slate-900 dark:text-white hover:bg-slate-200 dark:hover:bg-white/10'
