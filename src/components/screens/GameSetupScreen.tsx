@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   ArrowRight,
   BookOpen,
@@ -8,6 +8,7 @@ import {
   Shuffle,
   SlidersHorizontal,
   Sparkles,
+  Users,
 } from 'lucide-react';
 import {
   AppPreferences,
@@ -61,16 +62,34 @@ export const GameSetupScreen: React.FC<GameSetupScreenProps> = ({
   onOpenRules,
   onStartDistribution,
 }) => {
-  const [selectedTierKey, setSelectedTierKey] = useState<ScenarioTierKey>('basic');
+  const readyPlayersCount = useMemo(
+    () => (readySeatNames ?? []).filter((name) => Boolean(name && name.trim())).length,
+    [readySeatNames]
+  );
+
+  const [initialTierKey] = useState<ScenarioTierKey>(() => {
+    if (readyPlayersCount >= 2) {
+      const matched = TIER_KEYS.find((k) => {
+        const tier = scenario.tiers[k];
+        const tierRolesCount = getTotalRoleCount(tier.roles);
+        return (
+          tier.recommendedPlayers === readyPlayersCount ||
+          tierRolesCount === readyPlayersCount
+        );
+      });
+      if (matched) return matched;
+    }
+    return 'basic';
+  });
+
+  const [selectedTierKey, setSelectedTierKey] = useState<ScenarioTierKey>(initialTierKey);
   const [workingRoles, setWorkingRoles] = useState<RoleDefinition[]>(() =>
-    scenario.tiers.basic.roles.map((r) => ({ ...r }))
+    scenario.tiers[initialTierKey].roles.map((r) => ({ ...r }))
   );
-  const [playerCount, setPlayerCount] = useState<number>(() =>
-    Math.max(
-      2,
-      getTotalRoleCount(scenario.tiers.basic.roles) || scenario.tiers.basic.recommendedPlayers
-    )
-  );
+  const [playerCount, setPlayerCount] = useState<number>(() => {
+    const tier = scenario.tiers[initialTierKey];
+    return Math.max(2, getTotalRoleCount(tier.roles) || tier.recommendedPlayers);
+  });
   const [customizingRole, setCustomizingRole] = useState<RoleDefinition | null>(null);
 
   const applyTier = (tierKey: ScenarioTierKey) => {
@@ -81,6 +100,24 @@ export const GameSetupScreen: React.FC<GameSetupScreenProps> = ({
     setSelectedTierKey(tierKey);
     setWorkingRoles(clonedRoles);
     setPlayerCount(nextCount);
+  };
+
+  const handleSyncWithReadyPlayers = () => {
+    if (readyPlayersCount < 2) return;
+    const clampedCount = Math.max(2, Math.min(40, readyPlayersCount));
+    const exactTier = TIER_KEYS.find((k) => {
+      const tier = scenario.tiers[k];
+      return (
+        tier.recommendedPlayers === clampedCount ||
+        getTotalRoleCount(tier.roles) === clampedCount
+      );
+    });
+    if (exactTier) {
+      applyTier(exactTier);
+      return;
+    }
+    triggerHaptic('tap', preferences.hapticFeedbackEnabled);
+    setPlayerCount(clampedCount);
   };
 
   const activeTier = scenario.tiers[selectedTierKey];
@@ -376,6 +413,19 @@ export const GameSetupScreen: React.FC<GameSetupScreenProps> = ({
                   <Sparkles className="w-3.5 h-3.5 shrink-0" />
                   <span>
                     اعمال سطح «{scenario.tiers[suggestedTierKey].label}» ({toPersianDigits(playerCount)} نفر)
+                  </span>
+                </button>
+              )}
+
+              {readyPlayersCount >= 2 && playerCount !== readyPlayersCount && (
+                <button
+                  type="button"
+                  onClick={handleSyncWithReadyPlayers}
+                  className="w-full min-h-9 rounded-xl border border-emerald-500/35 bg-emerald-500/10 hover:bg-emerald-500/18 px-3 py-1.5 text-xs font-bold text-emerald-700 dark:text-emerald-300 flex items-center justify-center gap-1.5 cursor-pointer tabular-nums"
+                >
+                  <Users className="w-3.5 h-3.5 shrink-0" />
+                  <span>
+                    هماهنگ با {toPersianDigits(readyPlayersCount)} بازیکن آماده
                   </span>
                 </button>
               )}

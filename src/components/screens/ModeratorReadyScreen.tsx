@@ -37,6 +37,7 @@ interface ModeratorReadyScreenProps {
   playerCount: number;
   deck: AssignedPlayerRole[];
   playerPhones?: string[];
+  playerPhoneOptions?: string[][];
   visualTheme?: ScenarioVisualThemeId;
   isDark?: boolean;
   hapticEnabled?: boolean;
@@ -53,6 +54,7 @@ export const ModeratorReadyScreen: React.FC<ModeratorReadyScreenProps> = ({
   playerCount,
   deck,
   playerPhones = [],
+  playerPhoneOptions,
   visualTheme,
   isDark = true,
   hapticEnabled = true,
@@ -66,6 +68,7 @@ export const ModeratorReadyScreen: React.FC<ModeratorReadyScreenProps> = ({
   const [showRoleList, setShowRoleList] = useState(false);
   const [showSmsModal, setShowSmsModal] = useState(false);
   const [sentPlayerNumbers, setSentPlayerNumbers] = useState<number[]>([]);
+  const [selectedPhoneIdxByRow, setSelectedPhoneIdxByRow] = useState<Record<number, number>>({});
 
   const themeConfig = resolveScenarioVisualTheme(visualTheme, scenarioName);
   const themeAccent = isDark ? themeConfig.accentHex : themeConfig.lightAccentHex;
@@ -74,13 +77,31 @@ export const ModeratorReadyScreen: React.FC<ModeratorReadyScreenProps> = ({
   const patternBackground = getThemePatternBackground(themeConfig, isDark);
   const patternSize = getThemePatternSize(themeConfig.pattern);
 
+  const normalizedPhoneOptions = useMemo(
+    () =>
+      deck.map((_, idx) => {
+        const opts = playerPhoneOptions?.[idx];
+        const rawList =
+          Array.isArray(opts) && opts.length > 0
+            ? opts
+            : playerPhones[idx]
+            ? [playerPhones[idx]]
+            : [];
+        return rawList
+          .map((raw) => toEnglishDigits(raw).replace(/[^\d+]/g, '').trim())
+          .filter(Boolean);
+      }),
+    [deck, playerPhones, playerPhoneOptions]
+  );
+
   const normalizedPhones = useMemo(
     () =>
       deck.map((_, idx) => {
-        const raw = playerPhones[idx] ?? '';
-        return toEnglishDigits(raw).replace(/[^\d+]/g, '').trim();
+        const opts = normalizedPhoneOptions[idx] ?? [];
+        const chosenIdx = selectedPhoneIdxByRow[idx] ?? 0;
+        return opts[chosenIdx] ?? opts[0] ?? '';
       }),
-    [deck, playerPhones]
+    [deck, normalizedPhoneOptions, selectedPhoneIdxByRow]
   );
 
   const missingPhoneCount = useMemo(
@@ -352,6 +373,7 @@ export const ModeratorReadyScreen: React.FC<ModeratorReadyScreenProps> = ({
               <div className="divide-y divide-slate-200 dark:divide-white/8 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50/70 dark:bg-[#090B10]/70 overflow-hidden">
                 {deck.map((item, idx) => {
                   const phone = normalizedPhones[idx];
+                  const phoneOptions = normalizedPhoneOptions[idx] ?? [];
                   const isSent = sentSet.has(item.playerNumber);
                   return (
                     <div
@@ -360,16 +382,45 @@ export const ModeratorReadyScreen: React.FC<ModeratorReadyScreenProps> = ({
                         isSent ? 'bg-emerald-500/8' : ''
                       }`}
                     >
-                      <div className="min-w-0 flex-1">
+                      <div className="min-w-0 flex-1 space-y-1">
                         <div className="text-xs sm:text-sm font-bold text-slate-900 dark:text-slate-100 truncate">
                           {item.playerName}
                         </div>
-                        <div
-                          dir="ltr"
-                          className="text-[11px] text-slate-500 dark:text-slate-400 text-right tabular-nums"
-                        >
-                          {toPersianDigits(phone)}
-                        </div>
+                        {phoneOptions.length > 1 ? (
+                          <div className="flex flex-wrap items-center gap-1">
+                            {phoneOptions.map((optPhone, optIdx) => {
+                              const isSelected = optPhone === phone;
+                              return (
+                                <button
+                                  key={`${optPhone}-${optIdx}`}
+                                  type="button"
+                                  dir="ltr"
+                                  onClick={() => {
+                                    triggerHaptic('tap', hapticEnabled);
+                                    setSelectedPhoneIdxByRow((prev) => ({
+                                      ...prev,
+                                      [idx]: optIdx,
+                                    }));
+                                  }}
+                                  className={`px-1.5 py-0.5 rounded-md border text-[0.625rem] font-bold tabular-nums cursor-pointer transition-colors ${
+                                    isSelected
+                                      ? 'border-emerald-500 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                                      : 'border-slate-300 dark:border-white/12 bg-white dark:bg-[#121620] text-slate-500 dark:text-slate-400 hover:border-amber-500/40'
+                                  }`}
+                                >
+                                  {toPersianDigits(optPhone)}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        ) : (
+                          <div
+                            dir="ltr"
+                            className="text-[0.6875rem] text-slate-500 dark:text-slate-400 text-right tabular-nums"
+                          >
+                            {toPersianDigits(phone)}
+                          </div>
+                        )}
                       </div>
 
                       <a

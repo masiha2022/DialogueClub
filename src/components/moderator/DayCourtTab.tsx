@@ -238,9 +238,9 @@ export const DayCourtTab: React.FC<DayCourtTabProps> = ({
                       <div className="min-w-0">
                         <div className="text-xs font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
                           <span>{card.title}</span>
-                          {isUsed && <span className="text-[10px] text-slate-500">(مصرف‌شده)</span>}
+                          {isUsed && <span className="text-[0.625rem] text-slate-500">(مصرف‌شده)</span>}
                         </div>
-                        <p className="text-[11px] text-slate-600 dark:text-slate-400 mt-0.5 leading-relaxed">
+                        <p className="text-[0.6875rem] text-slate-600 dark:text-slate-400 mt-0.5 leading-relaxed">
                           {card.description}
                         </p>
                       </div>

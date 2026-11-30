@@ -1,6 +1,5 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
-  AlertCircle,
   ArrowRight,
   Bookmark,
   BookmarkPlus,
@@ -12,6 +11,9 @@ import {
   Copy,
   FileText,
   Filter,
+  GitMerge,
+  HelpCircle,
+  MessageCircle,
   MessageSquare,
   Pencil,
   Phone,
@@ -27,10 +29,16 @@ import { buildPortraitAvatarDataUrl } from '../../data/defaultCafeMembers';
 import {
   CafeMember,
   HomeLobbyPlayer,
+  MemberContactMethod,
   MemberGender,
   SavedRoster,
 } from '../../types/game';
 import { compressImageFileToDataUrl } from '../../utils/backdrop';
+import {
+  buildMergedMemberFromGroup,
+  findSimilarMemberGroups,
+  MemberMergePlan,
+} from '../../utils/cafeMembersBackup';
 import { triggerHaptic } from '../../utils/haptics';
 import {
   BirthDateFilterValue,
@@ -47,8 +55,15 @@ import {
   parseBirthDate,
 } from '../../utils/jalali';
 import {
+  buildMemberContactHref,
   generateLocalId,
+  getMemberPhones,
+  getMemberPrimaryPhone,
+  memberHasPhone,
+  memberMatchesPhoneQuery,
   normalizePhoneForMatch,
+  parsePhoneListInput,
+  syncMemberPhoneFields,
   toPersianDigits,
 } from '../../utils/persian';
 
@@ -66,6 +81,7 @@ interface CafeMembersScreenProps {
   lobbyPlayers: HomeLobbyPlayer[];
   savedRosters: SavedRoster[];
   hapticEnabled?: boolean;
+  memberContactMethod?: MemberContactMethod;
   onAddMember: (
     name: string,
     phone: string,
@@ -73,10 +89,12 @@ interface CafeMembersScreenProps {
     avatarUrl?: string,
     notes?: string,
     gender?: MemberGender,
-    birthDate?: string
+    birthDate?: string,
+    phones?: string[]
   ) => void;
   onUpdateMember: (member: CafeMember) => void;
   onDeleteMember: (memberId: string) => void;
+  onMergeMembers: (plans: MemberMergePlan[]) => void;
   onToggleLobbyMember: (member: CafeMember) => void;
   onToggleMembersBatch: (membersSubset: CafeMember[], shouldAdd: boolean) => void;
   onAddAllToLobby: () => void;
@@ -93,9 +111,11 @@ export const CafeMembersScreen: React.FC<CafeMembersScreenProps> = ({
   lobbyPlayers,
   savedRosters,
   hapticEnabled = false,
+  memberContactMethod = 'phone',
   onAddMember,
   onUpdateMember,
   onDeleteMember,
+  onMergeMembers,
   onToggleLobbyMember,
   onToggleMembersBatch,
   onAddAllToLobby,
@@ -109,7 +129,7 @@ export const CafeMembersScreen: React.FC<CafeMembersScreenProps> = ({
   // Add Member modal state
   const [showAddModal, setShowAddModal] = useState(false);
   const [nameInput, setNameInput] = useState('');
-  const [phoneInput, setPhoneInput] = useState('');
+  const [phoneInputs, setPhoneInputs] = useState<string[]>(['']);
   const [genderInput, setGenderInput] = useState<MemberGender | undefined>(undefined);
   const [birthDayInput, setBirthDayInput] = useState('');
   const [birthMonthInput, setBirthMonthInput] = useState('');
@@ -126,7 +146,7 @@ export const CafeMembersScreen: React.FC<CafeMembersScreenProps> = ({
   const [showFilterMenu, setShowFilterMenu] = useState(false);
   const [editingMember, setEditingMember] = useState<CafeMember | null>(null);
   const [editName, setEditName] = useState('');
-  const [editPhone, setEditPhone] = useState('');
+  const [editPhoneInputs, setEditPhoneInputs] = useState<string[]>(['']);
   const [editGender, setEditGender] = useState<MemberGender | undefined>(undefined);
   const [editBirthDay, setEditBirthDay] = useState('');
   const [editBirthMonth, setEditBirthMonth] = useState('');
@@ -134,6 +154,12 @@ export const CafeMembersScreen: React.FC<CafeMembersScreenProps> = ({
   const [editNotes, setEditNotes] = useState('');
   const [editAvatar, setEditAvatar] = useState<string>('');
   const [editingFallbackIdx, setEditingFallbackIdx] = useState(0);
+  const [callPickerMember, setCallPickerMember] = useState<CafeMember | null>(null);
+
+  // Merge Similar Profiles modal state
+  const [showMergeModal, setShowMergeModal] = useState(false);
+  const [selectedMergeGroupKeys, setSelectedMergeGroupKeys] = useState<string[]>([]);
+  const [primaryMemberIdByGroup, setPrimaryMemberIdByGroup] = useState<Record<string, string>>({});
 
   // Saved Lists modal state
   const [showSavedListsModal, setShowSavedListsModal] = useState(false);
@@ -147,6 +173,7 @@ export const CafeMembersScreen: React.FC<CafeMembersScreenProps> = ({
     'سلام! امشب دورهمی بازی مافیا در کافه دیالوگ برقراره. برای رزرو صندلی خبر بدید.'
   );
   const [selectedGroupMemberIds, setSelectedGroupMemberIds] = useState<string[]>([]);
+  const [groupPhoneByMemberId, setGroupPhoneByMemberId] = useState<Record<string, string>>({});
   const [copiedGroupPhones, setCopiedGroupPhones] = useState(false);
   const [copiedGroupText, setCopiedGroupText] = useState(false);
 
@@ -185,14 +212,16 @@ export const CafeMembersScreen: React.FC<CafeMembersScreenProps> = ({
     [members, lobbyMemberIds]
   );
 
+  const similarGroups = useMemo(() => findSimilarMemberGroups(members), [members]);
+
   const membersWithPhone = useMemo(
-    () => members.filter((m) => Boolean(normalizePhoneForMatch(m.phone))),
+    () => members.filter((m) => memberHasPhone(m)),
     [members]
   );
 
   const noPhoneCount = useMemo(
-    () => members.filter((m) => !normalizePhoneForMatch(m.phone)).length,
-    [members]
+    () => members.length - membersWithPhone.length,
+    [members.length, membersWithPhone.length]
   );
 
   const noBirthDateCount = useMemo(
@@ -205,8 +234,29 @@ export const CafeMembersScreen: React.FC<CafeMembersScreenProps> = ({
     [members.length, noBirthDateCount]
   );
 
-  const todayJalali = useMemo(() => getTodayJalaliInIran(), []);
-  const currentWeekJalaliDays = useMemo(() => getCurrentIranWeekJalaliDays(), []);
+  const [todayJalali, setTodayJalali] = useState(() => getTodayJalaliInIran());
+
+  useEffect(() => {
+    const refreshToday = () => setTodayJalali(getTodayJalaliInIran());
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        refreshToday();
+      }
+    };
+    const id = window.setInterval(refreshToday, 60_000);
+    window.addEventListener('focus', refreshToday);
+    document.addEventListener('visibilitychange', handleVisibility);
+    return () => {
+      window.clearInterval(id);
+      window.removeEventListener('focus', refreshToday);
+      document.removeEventListener('visibilitychange', handleVisibility);
+    };
+  }, []);
+
+  const currentWeekJalaliDays = useMemo(
+    () => getCurrentIranWeekJalaliDays(),
+    [todayJalali.year, todayJalali.month, todayJalali.day]
+  );
 
   const jalaliYears = useMemo(() => {
     const years: number[] = [];
@@ -233,7 +283,7 @@ export const CafeMembersScreen: React.FC<CafeMembersScreenProps> = ({
       if (wantMale && wantFemale && m.gender !== 'male' && m.gender !== 'female') {
         return false;
       }
-      const hasPhone = Boolean(normalizePhoneForMatch(m.phone));
+      const hasPhone = memberHasPhone(m);
       if (wantNoPhone && !wantHasPhone && hasPhone) return false;
       if (wantHasPhone && !wantNoPhone && !hasPhone) return false;
       const hasBirthDate = Boolean(parseBirthDate(m.birthDate));
@@ -250,11 +300,7 @@ export const CafeMembersScreen: React.FC<CafeMembersScreenProps> = ({
         return false;
       }
       if (!q) return true;
-      return (
-        m.name.toLowerCase().includes(q) ||
-        m.phone.toLowerCase().includes(q) ||
-        toPersianDigits(m.phone).includes(q)
-      );
+      return m.name.toLowerCase().includes(q) || memberMatchesPhoneQuery(m, q);
     });
   }, [
     members,
@@ -315,20 +361,35 @@ export const CafeMembersScreen: React.FC<CafeMembersScreenProps> = ({
     [filteredMembers, lobbyMemberIds]
   );
 
+  const filteredMembersWithPhone = useMemo(
+    () => filteredMembers.filter((m) => memberHasPhone(m)),
+    [filteredMembers]
+  );
+
+  const getSelectedGroupPhone = (member: CafeMember): string => {
+    const all = getMemberPhones(member);
+    const chosen = groupPhoneByMemberId[member.id];
+    if (chosen && all.includes(chosen)) return chosen;
+    return all[0] ?? '';
+  };
+
   const selectedGroupPhones = useMemo(() => {
     const selectedSet = new Set(selectedGroupMemberIds);
     const seen = new Set<string>();
     const phones: string[] = [];
     for (const member of membersWithPhone) {
       if (!selectedSet.has(member.id)) continue;
-      const cleanPhone = normalizePhoneForMatch(member.phone);
+      const chosenRaw = groupPhoneByMemberId[member.id];
+      const all = getMemberPhones(member);
+      const targetRaw = chosenRaw && all.includes(chosenRaw) ? chosenRaw : all[0] ?? '';
+      const cleanPhone = normalizePhoneForMatch(targetRaw);
       if (cleanPhone && !seen.has(cleanPhone)) {
         seen.add(cleanPhone);
         phones.push(cleanPhone);
       }
     }
     return phones;
-  }, [membersWithPhone, selectedGroupMemberIds]);
+  }, [membersWithPhone, selectedGroupMemberIds, groupPhoneByMemberId]);
 
   const groupSmsHref = useMemo(() => {
     if (selectedGroupPhones.length === 0) return '#';
@@ -343,7 +404,12 @@ export const CafeMembersScreen: React.FC<CafeMembersScreenProps> = ({
 
   const openGroupSmsModal = () => {
     triggerHaptic('tap', hapticEnabled);
-    setSelectedGroupMemberIds(membersWithPhone.map((m) => m.id));
+    const defaultRecipients =
+      isFilterActive && filteredMembersWithPhone.length > 0
+        ? filteredMembersWithPhone
+        : membersWithPhone;
+    setSelectedGroupMemberIds(defaultRecipients.map((m) => m.id));
+    setGroupPhoneByMemberId({});
     setCopiedGroupPhones(false);
     setCopiedGroupText(false);
     setShowGroupSmsModal(true);
@@ -381,7 +447,7 @@ export const CafeMembersScreen: React.FC<CafeMembersScreenProps> = ({
   const handleOpenAddModal = () => {
     triggerHaptic('tap', hapticEnabled);
     setNameInput('');
-    setPhoneInput('');
+    setPhoneInputs(['']);
     setGenderInput(undefined);
     setBirthDayInput('');
     setBirthMonthInput('');
@@ -397,6 +463,51 @@ export const CafeMembersScreen: React.FC<CafeMembersScreenProps> = ({
     setRosterNameInput('');
     setSaveListSource(readyMembers.length > 0 ? 'ready' : 'filtered');
     setShowSavedListsModal(true);
+  };
+
+  const handleOpenMergeModal = () => {
+    triggerHaptic('tap', hapticEnabled);
+    setSelectedMergeGroupKeys(similarGroups.map((g) => g.key));
+    const initialPrimary: Record<string, string> = {};
+    for (const g of similarGroups) {
+      initialPrimary[g.key] = g.members[0].id;
+    }
+    setPrimaryMemberIdByGroup(initialPrimary);
+    setShowMergeModal(true);
+  };
+
+  const handleConfirmMergeGroups = (targetKeys: string[]) => {
+    const targetSet = new Set(targetKeys);
+    const plans: MemberMergePlan[] = [];
+    let removedTotal = 0;
+
+    for (const group of similarGroups) {
+      if (!targetSet.has(group.key) || group.members.length < 2) continue;
+      const primaryId = primaryMemberIdByGroup[group.key] ?? group.members[0].id;
+      const mergedMember = buildMergedMemberFromGroup(group.members, primaryId);
+      const removeIds = group.members
+        .map((m) => m.id)
+        .filter((id) => id !== mergedMember.id);
+      if (removeIds.length > 0) {
+        plans.push({
+          keepId: mergedMember.id,
+          removeIds,
+          mergedMember,
+        });
+        removedTotal += removeIds.length;
+      }
+    }
+
+    if (plans.length === 0) return;
+    triggerHaptic('confirm', hapticEnabled);
+    onMergeMembers(plans);
+    setSelectedMergeGroupKeys((prev) => prev.filter((k) => !targetSet.has(k)));
+    if (plans.length >= similarGroups.length || targetKeys.length >= similarGroups.length) {
+      setShowMergeModal(false);
+    }
+    setBackupBanner(
+      `${toPersianDigits(removedTotal)} پروفایل تکراری در ${toPersianDigits(plans.length)} گروه با موفقیت ادغام شد.`
+    );
   };
 
   const handleSaveCurrentRoster = (e: React.FormEvent) => {
@@ -434,7 +545,7 @@ export const CafeMembersScreen: React.FC<CafeMembersScreenProps> = ({
   const handleSubmitNewMember = (e: React.FormEvent) => {
     e.preventDefault();
     const cleanName = nameInput.trim();
-    const cleanPhone = phoneInput.trim();
+    const syncedPhones = syncMemberPhoneFields(phoneInputs);
     const cleanNotes = notesInput.trim();
     if (!cleanName) return;
     const birthDate = buildBirthDateString(
@@ -445,15 +556,16 @@ export const CafeMembersScreen: React.FC<CafeMembersScreenProps> = ({
     triggerHaptic('confirm', hapticEnabled);
     onAddMember(
       cleanName,
-      cleanPhone,
+      syncedPhones.phone,
       addToLobbyOnCreate,
       avatarInput || buildPortraitAvatarDataUrl(members.length),
       cleanNotes || undefined,
       genderInput,
-      birthDate
+      birthDate,
+      syncedPhones.phones
     );
     setNameInput('');
-    setPhoneInput('');
+    setPhoneInputs(['']);
     setGenderInput(undefined);
     setBirthDayInput('');
     setBirthMonthInput('');
@@ -468,7 +580,8 @@ export const CafeMembersScreen: React.FC<CafeMembersScreenProps> = ({
     setEditingMember(member);
     setEditingFallbackIdx(fallbackIndex);
     setEditName(member.name);
-    setEditPhone(member.phone);
+    const memberPhones = getMemberPhones(member);
+    setEditPhoneInputs(memberPhones.length > 0 ? memberPhones : ['']);
     setEditGender(member.gender);
     const parsedBirth = parseBirthDate(member.birthDate);
     setEditBirthDay(parsedBirth ? String(parsedBirth.day) : '');
@@ -483,6 +596,7 @@ export const CafeMembersScreen: React.FC<CafeMembersScreenProps> = ({
     if (!editingMember) return;
     const cleanName = editName.trim();
     if (!cleanName) return;
+    const syncedPhones = syncMemberPhoneFields(editPhoneInputs);
     const birthDate = buildBirthDateString(
       editBirthMonth ? Number(editBirthMonth) : undefined,
       editBirthDay ? Number(editBirthDay) : undefined,
@@ -492,7 +606,8 @@ export const CafeMembersScreen: React.FC<CafeMembersScreenProps> = ({
     onUpdateMember({
       ...editingMember,
       name: cleanName,
-      phone: editPhone.trim(),
+      phone: syncedPhones.phone,
+      phones: syncedPhones.phones,
       gender: editGender,
       birthDate,
       notes: editNotes.trim() || undefined,
@@ -925,6 +1040,26 @@ export const CafeMembersScreen: React.FC<CafeMembersScreenProps> = ({
 
                 <button
                   type="button"
+                  onClick={handleOpenMergeModal}
+                  className={`relative min-h-11 px-2.5 sm:px-3 rounded-xl border text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer transition-colors shrink-0 whitespace-nowrap ${
+                    similarGroups.length > 0
+                      ? 'border-violet-500/45 bg-violet-500/12 hover:bg-violet-500/20 text-violet-800 dark:text-violet-300'
+                      : 'border-slate-300 dark:border-white/12 bg-slate-100 dark:bg-[#161B28] hover:bg-slate-200 dark:hover:bg-white/10 text-slate-600 dark:text-slate-300'
+                  }`}
+                  aria-label="ادغام پروفایل‌های مشابه"
+                  title="ادغام پروفایل‌های مشابه"
+                >
+                  <GitMerge className="w-4 h-4 shrink-0" />
+                  <span>ادغام</span>
+                  {similarGroups.length > 0 && (
+                    <span className="min-w-4 h-4 px-1 rounded-full bg-violet-600 text-white text-[0.625rem] font-extrabold flex items-center justify-center tabular-nums">
+                      {toPersianDigits(similarGroups.length)}
+                    </span>
+                  )}
+                </button>
+
+                <button
+                  type="button"
                   onClick={handleOpenSavedListsModal}
                   className="min-h-11 px-3 rounded-xl border border-amber-500/35 bg-amber-500/12 hover:bg-amber-500/20 text-amber-800 dark:text-amber-300 text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer transition-colors shrink-0 whitespace-nowrap"
                   aria-label="ذخیره و مدیریت لیست‌ها"
@@ -987,6 +1122,7 @@ export const CafeMembersScreen: React.FC<CafeMembersScreenProps> = ({
                 const isInLobby = lobbyMemberIds.has(member.id);
                 const avatarSrc = member.avatarUrl || buildPortraitAvatarDataUrl(idx);
                 const hasValidBirthDate = Boolean(parseBirthDate(member.birthDate));
+                const memberPhones = getMemberPhones(member);
 
                 return (
                   <div
@@ -1032,15 +1168,17 @@ export const CafeMembersScreen: React.FC<CafeMembersScreenProps> = ({
                       >
                         <div className="min-w-0 text-right">
                           <span className="block truncate">{member.name}</span>
-                          {!hasValidBirthDate && (
-                            <span className="inline-flex items-center gap-1 text-[0.625rem] font-semibold text-amber-700/90 dark:text-amber-300/90 leading-tight">
-                              <AlertCircle className="w-2.5 h-2.5 shrink-0" />
-                              <span>بدون تاریخ تولد</span>
-                            </span>
-                          )}
                         </div>
                         <div className="flex items-center gap-1.5 shrink-0">
-                          {isBirthdayTodayInIran(member.birthDate, todayJalali) && (
+                          {!hasValidBirthDate ? (
+                            <span
+                              className="inline-flex items-center justify-center text-amber-600/85 dark:text-amber-400/85"
+                              title="بدون تاریخ تولد"
+                              aria-label="بدون تاریخ تولد"
+                            >
+                              <HelpCircle className="w-4 h-4 shrink-0" />
+                            </span>
+                          ) : isBirthdayTodayInIran(member.birthDate, todayJalali) ? (
                             <span
                               className="inline-flex items-center justify-center text-rose-600 dark:text-rose-400"
                               title="تولد امروز"
@@ -1048,12 +1186,7 @@ export const CafeMembersScreen: React.FC<CafeMembersScreenProps> = ({
                             >
                               <Cake className="w-4 h-4 shrink-0" />
                             </span>
-                          )}
-                          {hasBirthdayFilter && member.birthDate && (
-                            <span className="text-[0.6875rem] font-bold text-slate-500 dark:text-slate-400 tabular-nums">
-                              {formatBirthDateDisplay(member.birthDate)}
-                            </span>
-                          )}
+                          ) : null}
                           {member.gender && (
                             <span
                               className={`text-[0.6875rem] font-bold ${
@@ -1070,17 +1203,89 @@ export const CafeMembersScreen: React.FC<CafeMembersScreenProps> = ({
                     </div>
 
                     <div className="flex items-center gap-1.5 shrink-0">
-                      {member.phone && (
-                        <a
-                          href={`tel:${member.phone}`}
-                          role="button"
-                          aria-label={`تماس با ${member.name}`}
-                          title={`تماس با ${member.name}`}
-                          className="min-h-[44px] min-w-[44px] rounded-xl border border-amber-500/35 bg-amber-500/10 hover:bg-amber-500/20 text-amber-700 dark:text-amber-300 flex items-center justify-center transition-colors shrink-0"
-                        >
-                          <Phone className="w-4 h-4" />
-                        </a>
-                      )}
+                      {(() => {
+                        const contactIcon =
+                          memberContactMethod === 'telegram' ? (
+                            <Send className="w-4 h-4" />
+                          ) : memberContactMethod === 'whatsapp' ? (
+                            <MessageCircle className="w-4 h-4" />
+                          ) : (
+                            <Phone className="w-4 h-4" />
+                          );
+                        const contactActionLabel =
+                          memberContactMethod === 'telegram'
+                            ? 'تلگرام'
+                            : memberContactMethod === 'whatsapp'
+                            ? 'واتساپ'
+                            : 'تماس';
+                        const activeColorClass =
+                          memberContactMethod === 'telegram'
+                            ? 'border-sky-500/35 bg-sky-500/10 hover:bg-sky-500/20 text-sky-700 dark:text-sky-300'
+                            : memberContactMethod === 'whatsapp'
+                            ? 'border-emerald-500/35 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300'
+                            : 'border-amber-500/35 bg-amber-500/10 hover:bg-amber-500/20 text-amber-700 dark:text-amber-300';
+                        const badgeColorClass =
+                          memberContactMethod === 'telegram'
+                            ? 'bg-sky-500 text-white'
+                            : memberContactMethod === 'whatsapp'
+                            ? 'bg-emerald-500 text-white'
+                            : 'bg-amber-500 text-slate-950';
+
+                        if (memberPhones.length === 0) {
+                          return (
+                            <button
+                              type="button"
+                              disabled
+                              aria-label={`شماره تماس برای ${member.name} ثبت نشده`}
+                              title="بدون شماره تماس"
+                              className="min-h-[44px] min-w-[44px] rounded-xl border border-slate-200 dark:border-white/8 bg-slate-100/70 dark:bg-white/[0.03] text-slate-300 dark:text-slate-600 flex items-center justify-center cursor-not-allowed shrink-0"
+                            >
+                              {contactIcon}
+                            </button>
+                          );
+                        }
+
+                        if (memberPhones.length === 1) {
+                          const href = buildMemberContactHref(
+                            memberPhones[0],
+                            memberContactMethod
+                          );
+                          const isExternal = memberContactMethod !== 'phone';
+                          return (
+                            <a
+                              href={href}
+                              target={isExternal ? '_blank' : undefined}
+                              rel={isExternal ? 'noopener noreferrer' : undefined}
+                              role="button"
+                              aria-label={`${contactActionLabel} با ${member.name}`}
+                              title={`${contactActionLabel} با ${member.name}`}
+                              className={`min-h-[44px] min-w-[44px] rounded-xl border flex items-center justify-center transition-colors shrink-0 ${activeColorClass}`}
+                            >
+                              {contactIcon}
+                            </a>
+                          );
+                        }
+
+                        return (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              triggerHaptic('tap', hapticEnabled);
+                              setCallPickerMember(member);
+                            }}
+                            aria-label={`انتخاب شماره ${contactActionLabel} ${member.name}`}
+                            title={`انتخاب از ${toPersianDigits(memberPhones.length)} شماره`}
+                            className={`relative min-h-[44px] min-w-[44px] rounded-xl border flex items-center justify-center transition-colors cursor-pointer shrink-0 ${activeColorClass}`}
+                          >
+                            {contactIcon}
+                            <span
+                              className={`absolute -top-1 -left-1 min-w-4 h-4 px-1 rounded-full text-[0.625rem] font-extrabold flex items-center justify-center tabular-nums ${badgeColorClass}`}
+                            >
+                              {toPersianDigits(memberPhones.length)}
+                            </span>
+                          </button>
+                        );
+                      })()}
 
                       <button
                         type="button"
@@ -1209,18 +1414,59 @@ export const CafeMembersScreen: React.FC<CafeMembersScreenProps> = ({
                   />
                 </div>
 
-                <div>
-                  <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">
-                    شماره موبایل
-                  </label>
-                  <input
-                    type="tel"
-                    dir="ltr"
-                    value={phoneInput}
-                    onChange={(e) => setPhoneInput(e.target.value)}
-                    placeholder="0912..."
-                    className="w-full min-h-11 rounded-xl border border-slate-300 dark:border-white/12 bg-slate-50 dark:bg-[#090B10] px-3.5 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 text-left tabular-nums focus:outline-none focus:border-amber-500"
-                  />
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <label className="text-xs font-bold text-slate-600 dark:text-slate-300">
+                      شماره تماس (امکان ثبت چند شماره)
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        triggerHaptic('tap', hapticEnabled);
+                        setPhoneInputs((prev) => [...prev, '']);
+                      }}
+                      className="text-[0.6875rem] font-bold text-amber-700 dark:text-amber-300 hover:underline inline-flex items-center gap-1 cursor-pointer"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      <span>افزودن شماره دیگر</span>
+                    </button>
+                  </div>
+                  <div className="space-y-1.5">
+                    {phoneInputs.map((val, pIdx) => (
+                      <div key={pIdx} className="flex items-center gap-1.5">
+                        <input
+                          type="tel"
+                          dir="ltr"
+                          value={val}
+                          onChange={(e) => {
+                            const nextVal = e.target.value;
+                            setPhoneInputs((prev) =>
+                              prev.map((item, i) => (i === pIdx ? nextVal : item))
+                            );
+                          }}
+                          placeholder={
+                            pIdx === 0
+                              ? '0912... (شماره اصلی)'
+                              : `شماره ${toPersianDigits(pIdx + 1)}`
+                          }
+                          className="flex-1 min-w-0 min-h-11 rounded-xl border border-slate-300 dark:border-white/12 bg-slate-50 dark:bg-[#090B10] px-3.5 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 text-left tabular-nums focus:outline-none focus:border-amber-500"
+                        />
+                        {phoneInputs.length > 1 && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              triggerHaptic('tap', hapticEnabled);
+                              setPhoneInputs((prev) => prev.filter((_, i) => i !== pIdx));
+                            }}
+                            aria-label={`حذف شماره ${toPersianDigits(pIdx + 1)}`}
+                            className="min-h-11 min-w-11 rounded-xl border border-red-500/25 bg-red-500/10 hover:bg-red-500/20 text-red-600 dark:text-red-300 flex items-center justify-center cursor-pointer shrink-0"
+                          >
+                            <X className="w-4 h-4" />
+                          </button>
+                        )}
+                      </div>
+                    ))}
+                  </div>
                 </div>
 
                 <div>
@@ -1484,18 +1730,59 @@ export const CafeMembersScreen: React.FC<CafeMembersScreenProps> = ({
                   />
                 </div>
 
-                <div>
-                  <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">
-                    شماره موبایل
-                  </label>
-                  <input
-                    type="tel"
-                    dir="ltr"
-                    value={editPhone}
-                    onChange={(e) => setEditPhone(e.target.value)}
-                    placeholder="0912..."
-                    className="w-full min-h-11 rounded-xl border border-slate-300 dark:border-white/12 bg-slate-50 dark:bg-[#090B10] px-3.5 text-sm text-slate-900 dark:text-slate-100 text-left tabular-nums focus:outline-none focus:border-amber-500"
-                  />
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <label className="text-xs font-bold text-slate-600 dark:text-slate-300">
+                      شماره تماس (امکان ثبت چند شماره)
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        triggerHaptic('tap', hapticEnabled);
+                        setEditPhoneInputs((prev) => [...prev, '']);
+                      }}
+                      className="text-[0.6875rem] font-bold text-amber-700 dark:text-amber-300 hover:underline inline-flex items-center gap-1 cursor-pointer"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      <span>افزودن شماره دیگر</span>
+                    </button>
+                  </div>
+                  <div className="space-y-1.5">
+                    {editPhoneInputs.map((val, pIdx) => (
+                      <div key={pIdx} className="flex items-center gap-1.5">
+                        <input
+                          type="tel"
+                          dir="ltr"
+                          value={val}
+                          onChange={(e) => {
+                            const nextVal = e.target.value;
+                            setEditPhoneInputs((prev) =>
+                              prev.map((item, i) => (i === pIdx ? nextVal : item))
+                            );
+                          }}
+                          placeholder={
+                            pIdx === 0
+                              ? '0912... (شماره اصلی)'
+                              : `شماره ${toPersianDigits(pIdx + 1)}`
+                          }
+                          className="flex-1 min-w-0 min-h-11 rounded-xl border border-slate-300 dark:border-white/12 bg-slate-50 dark:bg-[#090B10] px-3.5 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 text-left tabular-nums focus:outline-none focus:border-amber-500"
+                        />
+                        {editPhoneInputs.length > 1 && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              triggerHaptic('tap', hapticEnabled);
+                              setEditPhoneInputs((prev) => prev.filter((_, i) => i !== pIdx));
+                            }}
+                            aria-label={`حذف شماره ${toPersianDigits(pIdx + 1)}`}
+                            className="min-h-11 min-w-11 rounded-xl border border-red-500/25 bg-red-500/10 hover:bg-red-500/20 text-red-600 dark:text-red-300 flex items-center justify-center cursor-pointer shrink-0"
+                          >
+                            <X className="w-4 h-4" />
+                          </button>
+                        )}
+                      </div>
+                    ))}
+                  </div>
                 </div>
 
                 <div>
@@ -1727,7 +2014,7 @@ export const CafeMembersScreen: React.FC<CafeMembersScreenProps> = ({
                       'سلام! امشب دورهمی بازی مافیا در کافه دیالوگ برقراره. برای رزرو صندلی خبر بدید.'
                     )
                   }
-                  className="min-h-[32px] px-2.5 rounded-lg border border-slate-200 dark:border-white/12 bg-slate-50 dark:bg-[#090B10] hover:border-amber-500/50 text-[11px] font-bold text-slate-700 dark:text-slate-200 cursor-pointer"
+                  className="min-h-[32px] px-2.5 rounded-lg border border-slate-200 dark:border-white/12 bg-slate-50 dark:bg-[#090B10] hover:border-amber-500/50 text-[0.6875rem] font-bold text-slate-700 dark:text-slate-200 cursor-pointer"
                 >
                   دعوت سانس امشب
                 </button>
@@ -1738,7 +2025,7 @@ export const CafeMembersScreen: React.FC<CafeMembersScreenProps> = ({
                       'سلام! سانس جدید بازی مافیا تا دقایقی دیگر شروع می‌شود. لطفاً سر میز حاضر باشید.'
                     )
                   }
-                  className="min-h-[32px] px-2.5 rounded-lg border border-slate-200 dark:border-white/12 bg-slate-50 dark:bg-[#090B10] hover:border-amber-500/50 text-[11px] font-bold text-slate-700 dark:text-slate-200 cursor-pointer"
+                  className="min-h-[32px] px-2.5 rounded-lg border border-slate-200 dark:border-white/12 bg-slate-50 dark:bg-[#090B10] hover:border-amber-500/50 text-[0.6875rem] font-bold text-slate-700 dark:text-slate-200 cursor-pointer"
                 >
                   شروع سانس جدید
                 </button>
@@ -1765,13 +2052,24 @@ export const CafeMembersScreen: React.FC<CafeMembersScreenProps> = ({
                     گیرندگان ({toPersianDigits(selectedGroupPhones.length)} از{' '}
                     {toPersianDigits(membersWithPhone.length)} عضو شماره‌دار)
                   </span>
-                  <div className="flex items-center gap-1.5">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {isFilterActive && filteredMembersWithPhone.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setSelectedGroupMemberIds(filteredMembersWithPhone.map((m) => m.id))
+                        }
+                        className="min-h-[30px] px-2 rounded-lg border border-blue-500/35 bg-blue-500/10 text-[0.6875rem] font-bold text-blue-700 dark:text-blue-300 cursor-pointer tabular-nums"
+                      >
+                        فیلتر فعلی ({toPersianDigits(filteredMembersWithPhone.length)})
+                      </button>
+                    )}
                     <button
                       type="button"
                       onClick={() =>
                         setSelectedGroupMemberIds(membersWithPhone.map((m) => m.id))
                       }
-                      className="min-h-[30px] px-2 rounded-lg border border-emerald-500/35 bg-emerald-500/10 text-[11px] font-bold text-emerald-700 dark:text-emerald-300 cursor-pointer"
+                      className="min-h-[30px] px-2 rounded-lg border border-emerald-500/35 bg-emerald-500/10 text-[0.6875rem] font-bold text-emerald-700 dark:text-emerald-300 cursor-pointer"
                     >
                       همه ({toPersianDigits(membersWithPhone.length)})
                     </button>
@@ -1784,14 +2082,14 @@ export const CafeMembersScreen: React.FC<CafeMembersScreenProps> = ({
                             .map((m) => m.id)
                         )
                       }
-                      className="min-h-[30px] px-2 rounded-lg border border-amber-500/35 bg-amber-500/10 text-[11px] font-bold text-amber-700 dark:text-amber-300 cursor-pointer"
+                      className="min-h-[30px] px-2 rounded-lg border border-amber-500/35 bg-amber-500/10 text-[0.6875rem] font-bold text-amber-700 dark:text-amber-300 cursor-pointer"
                     >
                       آماده بازی
                     </button>
                     <button
                       type="button"
                       onClick={() => setSelectedGroupMemberIds([])}
-                      className="min-h-[30px] px-2 rounded-lg border border-slate-200 dark:border-white/12 text-[11px] font-bold text-slate-500 dark:text-slate-400 cursor-pointer"
+                      className="min-h-[30px] px-2 rounded-lg border border-slate-200 dark:border-white/12 text-[0.6875rem] font-bold text-slate-500 dark:text-slate-400 cursor-pointer"
                     >
                       لغو همه
                     </button>
@@ -1801,29 +2099,61 @@ export const CafeMembersScreen: React.FC<CafeMembersScreenProps> = ({
                 <div className="max-h-44 overflow-y-auto divide-y divide-slate-200 dark:divide-white/8 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50/70 dark:bg-[#090B10]/70">
                   {membersWithPhone.map((member) => {
                     const checked = selectedGroupMemberIds.includes(member.id);
+                    const memberPhones = getMemberPhones(member);
+                    const chosenPhone = getSelectedGroupPhone(member);
                     return (
-                      <label
+                      <div
                         key={member.id}
-                        className="px-3 py-2 flex items-center justify-between gap-2 cursor-pointer hover:bg-slate-100/70 dark:hover:bg-white/5"
+                        className="px-3 py-2 flex flex-col gap-1.5 hover:bg-slate-100/70 dark:hover:bg-white/5"
                       >
-                        <div className="flex items-center gap-2 min-w-0">
-                          <input
-                            type="checkbox"
-                            checked={checked}
-                            onChange={() => toggleGroupMember(member.id)}
-                            className="w-4 h-4 accent-blue-600 rounded cursor-pointer shrink-0"
-                          />
-                          <span className="text-xs font-bold text-slate-900 dark:text-slate-100 truncate">
-                            {member.name}
+                        <label className="flex items-center justify-between gap-2 cursor-pointer">
+                          <div className="flex items-center gap-2 min-w-0">
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              onChange={() => toggleGroupMember(member.id)}
+                              className="w-4 h-4 accent-blue-600 rounded cursor-pointer shrink-0"
+                            />
+                            <span className="text-xs font-bold text-slate-900 dark:text-slate-100 truncate">
+                              {member.name}
+                            </span>
+                          </div>
+                          <span
+                            dir="ltr"
+                            className="text-[0.6875rem] text-slate-500 dark:text-slate-400 tabular-nums shrink-0"
+                          >
+                            {toPersianDigits(normalizePhoneForMatch(chosenPhone))}
                           </span>
-                        </div>
-                        <span
-                          dir="ltr"
-                          className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums shrink-0"
-                        >
-                          {toPersianDigits(normalizePhoneForMatch(member.phone))}
-                        </span>
-                      </label>
+                        </label>
+                        {memberPhones.length > 1 && (
+                          <div className="pr-6 flex flex-wrap items-center gap-1">
+                            {memberPhones.map((optPhone, optIdx) => {
+                              const active = optPhone === chosenPhone;
+                              return (
+                                <button
+                                  key={`${member.id}-${optIdx}`}
+                                  type="button"
+                                  dir="ltr"
+                                  onClick={() => {
+                                    triggerHaptic('tap', hapticEnabled);
+                                    setGroupPhoneByMemberId((prev) => ({
+                                      ...prev,
+                                      [member.id]: optPhone,
+                                    }));
+                                  }}
+                                  className={`px-1.5 py-0.5 rounded-md border text-[0.625rem] font-bold tabular-nums cursor-pointer transition-colors ${
+                                    active
+                                      ? 'border-blue-500 bg-blue-500/15 text-blue-700 dark:text-blue-300'
+                                      : 'border-slate-300 dark:border-white/12 bg-white dark:bg-[#121620] text-slate-500 dark:text-slate-400'
+                                  }`}
+                                >
+                                  {toPersianDigits(optPhone)}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        )}
+                      </div>
                     );
                   })}
                 </div>
@@ -2062,6 +2392,281 @@ export const CafeMembersScreen: React.FC<CafeMembersScreenProps> = ({
           </div>
         </div>
       )}
+      {/* Multi-Phone Call Picker Modal */}
+      {callPickerMember && (
+        <div
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-950/75 backdrop-blur-sm p-3 sm:p-4"
+          onClick={() => setCallPickerMember(null)}
+        >
+          <div
+            className="w-full max-w-sm rounded-2xl border border-slate-200 dark:border-white/12 bg-white dark:bg-[#121620] p-4 shadow-2xl space-y-3"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                {memberContactMethod === 'telegram' ? (
+                  <Send className="w-4 h-4 text-sky-600 dark:text-sky-400 shrink-0" />
+                ) : memberContactMethod === 'whatsapp' ? (
+                  <MessageCircle className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                ) : (
+                  <Phone className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
+                )}
+                <h2 className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white truncate">
+                  {memberContactMethod === 'telegram'
+                    ? `تلگرام با ${callPickerMember.name}`
+                    : memberContactMethod === 'whatsapp'
+                    ? `واتساپ با ${callPickerMember.name}`
+                    : `تماس با ${callPickerMember.name}`}
+                </h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => setCallPickerMember(null)}
+                className="min-h-9 min-w-9 rounded-xl border border-slate-200 dark:border-white/10 flex items-center justify-center text-slate-500 cursor-pointer shrink-0"
+                aria-label="بستن"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="space-y-1.5">
+              {getMemberPhones(callPickerMember).map((phoneItem, pIdx) => {
+                const href = buildMemberContactHref(phoneItem, memberContactMethod);
+                const isExternal = memberContactMethod !== 'phone';
+                const rowTheme =
+                  memberContactMethod === 'telegram'
+                    ? 'border-sky-500/35 bg-sky-500/10 hover:bg-sky-500/20'
+                    : memberContactMethod === 'whatsapp'
+                    ? 'border-emerald-500/35 bg-emerald-500/10 hover:bg-emerald-500/20'
+                    : 'border-amber-500/35 bg-amber-500/10 hover:bg-amber-500/20';
+                const labelTheme =
+                  memberContactMethod === 'telegram'
+                    ? 'text-sky-800 dark:text-sky-300'
+                    : memberContactMethod === 'whatsapp'
+                    ? 'text-emerald-800 dark:text-emerald-300'
+                    : 'text-amber-800 dark:text-amber-300';
+
+                return (
+                  <a
+                    key={`${phoneItem}-${pIdx}`}
+                    href={href}
+                    target={isExternal ? '_blank' : undefined}
+                    rel={isExternal ? 'noopener noreferrer' : undefined}
+                    onClick={() => setCallPickerMember(null)}
+                    className={`w-full min-h-11 px-3 rounded-xl border flex items-center justify-between gap-2 text-slate-900 dark:text-slate-100 transition-colors ${rowTheme}`}
+                  >
+                    <span className={`text-xs font-bold ${labelTheme}`}>
+                      {pIdx === 0 ? 'شماره اصلی' : `شماره ${toPersianDigits(pIdx + 1)}`}
+                    </span>
+                    <span dir="ltr" className="text-sm font-extrabold tabular-nums">
+                      {toPersianDigits(phoneItem)}
+                    </span>
+                  </a>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Merge Similar Profiles Confirmation Modal */}
+      {showMergeModal && (
+        <div
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-950/75 backdrop-blur-sm p-3 sm:p-4"
+          onClick={() => setShowMergeModal(false)}
+        >
+          <div
+            className="w-full max-w-lg max-h-[90dvh] flex flex-col rounded-2xl border border-slate-200 dark:border-white/12 bg-white dark:bg-[#121620] shadow-2xl overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-4 py-3 border-b border-slate-200 dark:border-white/10 flex items-center justify-between gap-2 shrink-0">
+              <div className="flex items-center gap-2 min-w-0">
+                <GitMerge className="w-4 h-4 text-violet-600 dark:text-violet-400 shrink-0" />
+                <h2 className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white truncate">
+                  ادغام پروفایل‌های مشابه
+                </h2>
+                {similarGroups.length > 0 && (
+                  <span className="text-xs font-bold text-violet-600 dark:text-violet-300 tabular-nums shrink-0">
+                    ({toPersianDigits(similarGroups.length)} گروه)
+                  </span>
+                )}
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowMergeModal(false)}
+                className="min-h-9 min-w-9 rounded-xl border border-slate-200 dark:border-white/10 flex items-center justify-center text-slate-500 cursor-pointer shrink-0"
+                aria-label="بستن"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-4 space-y-3 overflow-y-auto flex-1">
+              {similarGroups.length === 0 ? (
+                <div className="rounded-xl border border-dashed border-slate-300 dark:border-white/12 py-8 px-4 text-center space-y-1.5">
+                  <p className="text-sm font-bold text-slate-800 dark:text-slate-200">
+                    پروفایل مشابهی یافت نشد
+                  </p>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    هیچ دو عضوی با شماره تماس یکسان یا نام یکسان وجود ندارد.
+                  </p>
+                </div>
+              ) : (
+                <>
+                  <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                    پروفایل‌های زیر نام یا شماره تماس مشابه دارند. پروفایل اصلی را انتخاب کنید و در صورت تأیید، شماره‌ها، تاریخ تولد و یادداشت‌ها در یک پروفایل تجمیع می‌شوند:
+                  </p>
+
+                  {similarGroups.map((group) => {
+                    const isChecked = selectedMergeGroupKeys.includes(group.key);
+                    const primaryId =
+                      primaryMemberIdByGroup[group.key] ?? group.members[0].id;
+                    const reasonLabel =
+                      group.hasSameName && group.hasSamePhone
+                        ? 'نام و شماره یکسان'
+                        : group.hasSamePhone
+                        ? 'شماره تماس یکسان'
+                        : 'نام یکسان';
+
+                    return (
+                      <div
+                        key={group.key}
+                        className={`rounded-xl border p-3 space-y-2.5 transition-colors ${
+                          isChecked
+                            ? 'border-violet-500/45 bg-violet-500/6'
+                            : 'border-slate-200 dark:border-white/10 bg-slate-50/70 dark:bg-[#090B10]/70'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <label className="inline-flex items-center gap-2 cursor-pointer min-w-0">
+                            <input
+                              type="checkbox"
+                              checked={isChecked}
+                              onChange={() => {
+                                triggerHaptic('tap', hapticEnabled);
+                                setSelectedMergeGroupKeys((prev) =>
+                                  prev.includes(group.key)
+                                    ? prev.filter((k) => k !== group.key)
+                                    : [...prev, group.key]
+                                );
+                              }}
+                              className="w-4 h-4 accent-violet-600 rounded cursor-pointer shrink-0"
+                            />
+                            <span className="text-xs font-extrabold text-violet-700 dark:text-violet-300">
+                              {reasonLabel}
+                            </span>
+                            <span className="text-[0.6875rem] font-bold text-slate-500 dark:text-slate-400 tabular-nums">
+                              ({toPersianDigits(group.members.length)} پروفایل)
+                            </span>
+                          </label>
+
+                          <button
+                            type="button"
+                            onClick={() => handleConfirmMergeGroups([group.key])}
+                            className="min-h-8 px-2.5 rounded-lg border border-violet-500/40 bg-violet-500/15 hover:bg-violet-500/25 text-violet-800 dark:text-violet-200 text-[0.6875rem] font-extrabold cursor-pointer shrink-0"
+                          >
+                            ادغام همین گروه
+                          </button>
+                        </div>
+
+                        <div className="space-y-1.5">
+                          {group.members.map((m, idx) => {
+                            const isPrimary = m.id === primaryId;
+                            const phones = getMemberPhones(m);
+                            const birthDisplay = m.birthDate
+                              ? formatBirthDateDisplay(m.birthDate)
+                              : '';
+                            return (
+                              <button
+                                key={m.id}
+                                type="button"
+                                onClick={() => {
+                                  triggerHaptic('tap', hapticEnabled);
+                                  setPrimaryMemberIdByGroup((prev) => ({
+                                    ...prev,
+                                    [group.key]: m.id,
+                                  }));
+                                }}
+                                className={`w-full px-2.5 py-2 rounded-lg border text-right flex items-center justify-between gap-2 cursor-pointer transition-colors ${
+                                  isPrimary
+                                    ? 'border-amber-500/60 bg-amber-500/10'
+                                    : 'border-slate-200 dark:border-white/10 bg-white dark:bg-[#121620] hover:border-slate-300 dark:hover:border-white/20'
+                                }`}
+                              >
+                                <div className="flex items-center gap-2 min-w-0">
+                                  <img
+                                    src={m.avatarUrl || buildPortraitAvatarDataUrl(idx)}
+                                    alt={m.name}
+                                    className="w-8 h-8 rounded-full object-cover border border-slate-200 dark:border-white/15 shrink-0"
+                                  />
+                                  <div className="min-w-0">
+                                    <div className="flex items-center gap-1.5">
+                                      <span className="text-xs font-extrabold text-slate-900 dark:text-white truncate">
+                                        {m.name}
+                                      </span>
+                                      {isPrimary && (
+                                        <span className="text-[0.625rem] font-extrabold text-amber-700 dark:text-amber-300 shrink-0">
+                                          (اصلی)
+                                        </span>
+                                      )}
+                                    </div>
+                                    <div className="text-[0.6875rem] text-slate-500 dark:text-slate-400 tabular-nums truncate">
+                                      {[
+                                        phones.length > 0
+                                          ? phones.map(toPersianDigits).join('، ')
+                                          : 'بدون شماره',
+                                        birthDisplay || 'بدون تولد',
+                                      ].join(' · ')}
+                                    </div>
+                                  </div>
+                                </div>
+                                {m.gender && (
+                                  <span
+                                    className={`text-[0.6875rem] font-bold shrink-0 ${
+                                      m.gender === 'male'
+                                        ? 'text-sky-600 dark:text-sky-400'
+                                        : 'text-rose-600 dark:text-rose-400'
+                                    }`}
+                                  >
+                                    {m.gender === 'male' ? 'آقا' : 'خانم'}
+                                  </span>
+                                )}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </>
+              )}
+            </div>
+
+            {similarGroups.length > 0 && (
+              <div className="px-4 py-3 border-t border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#0E121B] flex items-center justify-end gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setShowMergeModal(false)}
+                  className="min-h-11 px-4 rounded-xl border border-slate-300 dark:border-white/15 text-xs font-bold text-slate-700 dark:text-slate-200 cursor-pointer"
+                >
+                  انصراف
+                </button>
+                <button
+                  type="button"
+                  disabled={selectedMergeGroupKeys.length === 0}
+                  onClick={() => handleConfirmMergeGroups(selectedMergeGroupKeys)}
+                  className="min-h-11 px-4 rounded-xl bg-violet-600 hover:bg-violet-500 disabled:bg-slate-200 dark:disabled:bg-slate-800 disabled:text-slate-400 text-white font-extrabold text-xs sm:text-sm inline-flex items-center gap-1.5 cursor-pointer disabled:cursor-not-allowed tabular-nums"
+                >
+                  <GitMerge className="w-4 h-4" />
+                  <span>
+                    تأیید و ادغام ({toPersianDigits(selectedMergeGroupKeys.length)} گروه)
+                  </span>
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 };
@@ -2073,12 +2678,17 @@ export function createCafeMember(
   fallbackVariant = 0,
   notes?: string,
   gender?: MemberGender,
-  birthDate?: string
+  birthDate?: string,
+  phones?: string[]
 ): CafeMember {
+  const syncedPhones = syncMemberPhoneFields(
+    phones && phones.length > 0 ? phones : parsePhoneListInput(phone)
+  );
   return {
     id: generateLocalId('member'),
     name: name.trim(),
-    phone: phone.trim(),
+    phone: syncedPhones.phone,
+    ...(syncedPhones.phones ? { phones: syncedPhones.phones } : {}),
     gender,
     birthDate,
     avatarUrl: avatarUrl || buildPortraitAvatarDataUrl(fallbackVariant),

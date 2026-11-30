@@ -165,7 +165,7 @@ export const NightManagerTab: React.FC<NightManagerTabProps> = ({
           {icon}
           <span>{label}</span>
         </label>
-        {hint && <span className="text-[11px] text-slate-500">{hint}</span>}
+        {hint && <span className="text-[0.6875rem] text-slate-500">{hint}</span>}
       </div>
 
       <select

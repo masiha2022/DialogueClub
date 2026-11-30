@@ -25,8 +25,13 @@ import {
   HomeLobbyPlayer,
 } from '../../types/game';
 import { triggerHaptic } from '../../utils/haptics';
-import { getTodayJalaliInIran } from '../../utils/jalali';
-import { toPersianDigits } from '../../utils/persian';
+import { formatBirthDateDisplay, getTodayJalaliInIran } from '../../utils/jalali';
+import {
+  getMemberPhones,
+  memberMatchesPhoneQuery,
+  normalizePhoneForMatch,
+  toPersianDigits,
+} from '../../utils/persian';
 import { BrandLogo } from '../BrandLogo';
 import { CafeColumnIcon } from '../CafeColumnIcon';
 import { OfflineBanner } from '../OfflineBanner';
@@ -37,7 +42,6 @@ interface HomeScreenProps {
   cafeMembers: CafeMember[];
   orderColumns: CafeOrderColumn[];
   hapticEnabled?: boolean;
-  onStartSelectScenario: () => void;
   onOpenScenarios: () => void;
   onOpenTools: () => void;
   onOpenCafeMembers: () => void;
@@ -66,7 +70,6 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   cafeMembers,
   orderColumns,
   hapticEnabled = false,
-  onStartSelectScenario,
   onOpenScenarios,
   onOpenTools,
   onOpenCafeMembers,
@@ -94,18 +97,25 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   const [todayDate, setTodayDate] = useState(() => getTodayJalaliInIran());
 
   useEffect(() => {
-    const id = window.setInterval(() => {
-      setTodayDate(getTodayJalaliInIran());
-    }, 60_000);
-    return () => window.clearInterval(id);
+    const refreshDate = () => setTodayDate(getTodayJalaliInIran());
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        refreshDate();
+      }
+    };
+    const id = window.setInterval(refreshDate, 60_000);
+    window.addEventListener('focus', refreshDate);
+    document.addEventListener('visibilitychange', handleVisibility);
+    return () => {
+      window.clearInterval(id);
+      window.removeEventListener('focus', refreshDate);
+      document.removeEventListener('visibilitychange', handleVisibility);
+    };
   }, []);
 
   const handleOpenScenarios = () => {
     triggerHaptic('confirm', hapticEnabled);
     onOpenScenarios();
-    if (onOpenScenarios !== onStartSelectScenario) {
-      // Keep prop parity
-    }
   };
 
   const editingSeat =
@@ -128,6 +138,40 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
     setMemberSearch('');
   };
 
+  const cafeMemberById = useMemo(
+    () => new Map(cafeMembers.map((m) => [m.id, m])),
+    [cafeMembers]
+  );
+
+  const duplicateMemberNameKeys = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const m of cafeMembers) {
+      const key = m.name.trim().toLowerCase();
+      if (!key) continue;
+      counts.set(key, (counts.get(key) ?? 0) + 1);
+    }
+    const dupes = new Set<string>();
+    for (const [key, count] of counts) {
+      if (count > 1) dupes.add(key);
+    }
+    return dupes;
+  }, [cafeMembers]);
+
+  const duplicateSeatedNameKeys = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const p of lobbyPlayers) {
+      if (p.isSeatPlaceholder) continue;
+      const key = p.name.trim().toLowerCase();
+      if (!key) continue;
+      counts.set(key, (counts.get(key) ?? 0) + 1);
+    }
+    const dupes = new Set<string>();
+    for (const [key, count] of counts) {
+      if (count > 1) dupes.add(key);
+    }
+    return dupes;
+  }, [lobbyPlayers]);
+
   const seatedMemberIds = useMemo(
     () =>
       new Set(
@@ -138,34 +182,16 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
     [lobbyPlayers]
   );
 
-  const seatedMemberNames = useMemo(
-    () =>
-      new Set(
-        lobbyPlayers
-          .filter((p) => !p.isSeatPlaceholder)
-          .map((p) => p.name.trim().toLowerCase())
-      ),
-    [lobbyPlayers]
-  );
-
   const availableCafeMembers = useMemo(
-    () =>
-      cafeMembers.filter(
-        (m) =>
-          !seatedMemberIds.has(m.id) &&
-          !seatedMemberNames.has(m.name.trim().toLowerCase())
-      ),
-    [cafeMembers, seatedMemberIds, seatedMemberNames]
+    () => cafeMembers.filter((m) => !seatedMemberIds.has(m.id)),
+    [cafeMembers, seatedMemberIds]
   );
 
   const filteredCafeMembers = useMemo(() => {
     const q = memberSearch.trim().toLowerCase();
     if (!q) return availableCafeMembers;
     return availableCafeMembers.filter(
-      (m) =>
-        m.name.toLowerCase().includes(q) ||
-        m.phone.toLowerCase().includes(q) ||
-        toPersianDigits(m.phone).includes(q)
+      (m) => m.name.toLowerCase().includes(q) || memberMatchesPhoneQuery(m, q)
     );
   }, [availableCafeMembers, memberSearch]);
 
@@ -248,7 +274,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
           <div className="flex items-center gap-1.5 sm:gap-2 min-h-[40px] shrink-0">
             <BrandLogo size="sm" className="p-0" />
             <span
-              className="text-[16px] sm:text-[19px] font-extrabold tracking-wide text-[#C4161C] dark:text-red-500 whitespace-nowrap"
+              className="text-base sm:text-[1.1875rem] font-extrabold tracking-wide text-[#C4161C] dark:text-red-500 whitespace-nowrap"
               dir="ltr"
             >
               Dialogue
@@ -303,7 +329,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
               <div className="text-xs sm:text-sm font-extrabold text-amber-900 dark:text-amber-200 truncate">
                 {activeSession.scenarioName} · {activeSession.tierLabel}
               </div>
-              <p className="text-[11px] text-amber-800 dark:text-amber-100/85 tabular-nums">
+              <p className="text-[0.6875rem] text-amber-800 dark:text-amber-100/85 tabular-nums">
                 {activeSession.distributionCompleted === false
                   ? `${toPersianDigits(activeSession.revealedCount ?? 0)} از ${toPersianDigits(activeSession.playerCount)}`
                   : `${toPersianDigits(activeSession.playerCount)} بازیکن`}
@@ -596,6 +622,27 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                           >
                             {player.isSeatPlaceholder ? 'انتخاب بازیکن' : player.name}
                           </span>
+                          {!player.isSeatPlaceholder &&
+                            duplicateSeatedNameKeys.has(player.name.trim().toLowerCase()) && (() => {
+                              const linked = player.memberId
+                                ? cafeMemberById.get(player.memberId)
+                                : undefined;
+                              const rawPhone =
+                                (linked ? getMemberPhones(linked)[0] : undefined) ??
+                                player.phone ??
+                                '';
+                              const norm = normalizePhoneForMatch(rawPhone);
+                              const hint = norm
+                                ? toPersianDigits(norm.slice(-4))
+                                : linked?.birthDate
+                                ? formatBirthDateDisplay(linked.birthDate)
+                                : '';
+                              return hint ? (
+                                <span className="text-[0.625rem] font-bold text-amber-700/85 dark:text-amber-300/85 tabular-nums shrink-0">
+                                  ({hint})
+                                </span>
+                              ) : null;
+                            })()}
                         </button>
                       </>
                     )}
@@ -680,7 +727,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                       onClearOrRemoveSeat(editingSeat.id);
                       closeSeatPicker();
                     }}
-                    className="min-h-[36px] px-2.5 rounded-lg border border-red-500/35 bg-red-500/10 text-[11px] font-bold text-red-600 dark:text-red-300 cursor-pointer"
+                    className="min-h-[36px] px-2.5 rounded-lg border border-red-500/35 bg-red-500/10 text-[0.6875rem] font-bold text-red-600 dark:text-red-300 cursor-pointer"
                   >
                     خالی کردن
                   </button>
@@ -723,7 +770,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                     dir="ltr"
                     value={customPhoneInput}
                     onChange={(e) => setCustomPhoneInput(e.target.value)}
-                    placeholder="شماره موبایل (اختیاری)"
+                    placeholder="شماره موبایل (اختیاری — چند شماره با ،)"
                     className="w-full min-h-[38px] rounded-xl border border-slate-300 dark:border-white/12 bg-white dark:bg-[#121620] px-3 text-xs sm:text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 text-left tabular-nums focus:outline-none focus:border-amber-500"
                   />
                 </div>
@@ -739,7 +786,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                 </button>
               </form>
 
-              {/* Available Cafe Members (excluding already seated players) */}
+              {/* Available Cafe Members (excluding already seated players by memberId) */}
               <div className="space-y-2">
                 {availableCafeMembers.length >= 5 && (
                   <div className="relative">
@@ -748,7 +795,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                       type="text"
                       value={memberSearch}
                       onChange={(e) => setMemberSearch(e.target.value)}
-                      placeholder="جستجو..."
+                      placeholder="جستجو نام یا شماره..."
                       className="w-full min-h-[38px] rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#090B10] pr-8 pl-3 text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-amber-500"
                     />
                   </div>
@@ -762,27 +809,69 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                         : 'عضوی یافت نشد'}
                     </p>
                   ) : (
-                    filteredCafeMembers.map((member, idx) => (
-                      <button
-                        key={member.id}
-                        type="button"
-                        onClick={() => {
-                          triggerHaptic('confirm', hapticEnabled);
-                          onAssignSeatMember(editingSeat.id, member);
-                          closeSeatPicker();
-                        }}
-                        className="w-full px-3 py-2 flex items-center gap-2.5 text-right hover:bg-slate-100 dark:hover:bg-white/5 transition-colors cursor-pointer"
-                      >
-                        <img
-                          src={member.avatarUrl || buildPortraitAvatarDataUrl(idx)}
-                          alt={member.name}
-                          className="w-8 h-8 rounded-full object-cover border border-slate-200 dark:border-white/15 shrink-0"
-                        />
-                        <span className="text-xs sm:text-sm font-bold text-slate-900 dark:text-slate-100 truncate">
-                          {member.name}
-                        </span>
-                      </button>
-                    ))
+                    filteredCafeMembers.map((member, idx) => {
+                      const memberPhones = getMemberPhones(member);
+                      const isDuplicateName = duplicateMemberNameKeys.has(
+                        member.name.trim().toLowerCase()
+                      );
+                      const subDetails: string[] = [];
+                      if (memberPhones[0]) {
+                        subDetails.push(
+                          memberPhones.length > 1
+                            ? `${toPersianDigits(memberPhones[0])} (+${toPersianDigits(memberPhones.length - 1)})`
+                            : toPersianDigits(memberPhones[0])
+                        );
+                      }
+                      if (isDuplicateName && member.birthDate) {
+                        subDetails.push(formatBirthDateDisplay(member.birthDate));
+                      }
+                      if (isDuplicateName && !subDetails.length && member.notes) {
+                        subDetails.push(member.notes.split('\n')[0].slice(0, 28));
+                      }
+
+                      return (
+                        <button
+                          key={member.id}
+                          type="button"
+                          onClick={() => {
+                            triggerHaptic('confirm', hapticEnabled);
+                            onAssignSeatMember(editingSeat.id, member);
+                            closeSeatPicker();
+                          }}
+                          className="w-full px-3 py-2 flex items-center justify-between gap-2.5 text-right hover:bg-slate-100 dark:hover:bg-white/5 transition-colors cursor-pointer"
+                        >
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <img
+                              src={member.avatarUrl || buildPortraitAvatarDataUrl(idx)}
+                              alt={member.name}
+                              className="w-8 h-8 rounded-full object-cover border border-slate-200 dark:border-white/15 shrink-0"
+                            />
+                            <div className="min-w-0 text-right">
+                              <span className="block text-xs sm:text-sm font-bold text-slate-900 dark:text-slate-100 truncate">
+                                {member.name}
+                              </span>
+                              {(isDuplicateName || memberPhones.length > 1) &&
+                                subDetails.length > 0 && (
+                                  <span className="block text-[0.6875rem] text-slate-500 dark:text-slate-400 tabular-nums truncate">
+                                    {subDetails.join(' · ')}
+                                  </span>
+                                )}
+                            </div>
+                          </div>
+                          {member.gender && (
+                            <span
+                              className={`text-[0.6875rem] font-bold shrink-0 ${
+                                member.gender === 'male'
+                                  ? 'text-sky-600 dark:text-sky-400'
+                                  : 'text-rose-600 dark:text-rose-400'
+                              }`}
+                            >
+                              {member.gender === 'male' ? 'آقا' : 'خانم'}
+                            </span>
+                          )}
+                        </button>
+                      );
+                    })
                   )}
                 </div>
               </div>

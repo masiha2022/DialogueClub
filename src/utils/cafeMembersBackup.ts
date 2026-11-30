@@ -1,7 +1,14 @@
 import { buildPortraitAvatarDataUrl } from '../data/defaultCafeMembers';
 import { CafeMember } from '../types/game';
 import { normalizeBirthDate } from './jalali';
-import { generateLocalId, normalizePhoneForMatch } from './persian';
+import {
+  generateLocalId,
+  getMemberPhones,
+  memberHasPhone,
+  membersShareAnyPhone,
+  normalizePhoneForMatch,
+  syncMemberPhoneFields,
+} from './persian';
 
 interface CafeMembersBackupPayload {
   app?: string;
@@ -66,7 +73,17 @@ export function parseCafeMembersImport(rawText: string): CafeMember[] {
     const name = typeof obj.name === 'string' ? obj.name.trim() : '';
     if (!name) return;
 
-    const phone = typeof obj.phone === 'string' ? obj.phone.trim() : '';
+    const rawPhonesArray = Array.isArray(obj.phones)
+      ? obj.phones.filter((p): p is string => typeof p === 'string')
+      : typeof obj.phones === 'string'
+      ? [obj.phones]
+      : undefined;
+    const syncedPhones = syncMemberPhoneFields(
+      getMemberPhones({
+        phone: typeof obj.phone === 'string' ? obj.phone : '',
+        phones: rawPhonesArray,
+      })
+    );
     const notes = typeof obj.notes === 'string' && obj.notes.trim() ? obj.notes.trim() : undefined;
     const gender =
       obj.gender === 'male' || obj.gender === 'female' ? obj.gender : undefined;
@@ -87,7 +104,8 @@ export function parseCafeMembersImport(rawText: string): CafeMember[] {
     normalized.push({
       id,
       name,
-      phone,
+      phone: syncedPhones.phone,
+      ...(syncedPhones.phones ? { phones: syncedPhones.phones } : {}),
       gender,
       birthDate,
       avatarUrl,
@@ -113,18 +131,27 @@ export function mergeCafeMembers(
   let updatedCount = 0;
 
   for (const item of incoming) {
-    const incomingPhone = normalizePhoneForMatch(item.phone);
+    const incomingHasPhone = memberHasPhone(item);
     const incomingName = item.name.trim().toLowerCase();
 
-    const matchIdx = next.findIndex((cur) => {
-      if (cur.id === item.id) return true;
-      const curPhone = normalizePhoneForMatch(cur.phone);
-      if (incomingPhone && curPhone && incomingPhone === curPhone) return true;
-      if (cur.name.trim().toLowerCase() === incomingName && (!incomingPhone || !curPhone)) {
-        return true;
+    let matchIdx = next.findIndex((cur) => cur.id === item.id);
+
+    if (matchIdx === -1 && incomingHasPhone) {
+      matchIdx = next.findIndex((cur) => membersShareAnyPhone(cur, item));
+    }
+
+    if (matchIdx === -1) {
+      // Only fall back to name match if it is unambiguous and phones do not conflict
+      const nameMatches = next
+        .map((cur, idx) => ({ cur, idx }))
+        .filter(({ cur }) => cur.name.trim().toLowerCase() === incomingName);
+      if (nameMatches.length === 1) {
+        const candidate = nameMatches[0];
+        if (!incomingHasPhone || !memberHasPhone(candidate.cur)) {
+          matchIdx = candidate.idx;
+        }
       }
-      return false;
-    });
+    }
 
     if (matchIdx !== -1) {
       const cur = next[matchIdx];
@@ -138,11 +165,16 @@ export function mergeCafeMembers(
           : cur.avatarUrl || item.avatarUrl;
       const nextGender = item.gender ?? cur.gender;
       const nextBirthDate = item.birthDate ?? cur.birthDate;
+      const mergedPhones = syncMemberPhoneFields([
+        ...getMemberPhones(cur),
+        ...getMemberPhones(item),
+      ]);
 
       const updated: CafeMember = {
         ...cur,
         name: item.name.trim() || cur.name,
-        phone: item.phone.trim() || cur.phone,
+        phone: mergedPhones.phone,
+        phones: mergedPhones.phones,
         gender: nextGender,
         birthDate: nextBirthDate,
         notes: nextNotes,
@@ -151,6 +183,7 @@ export function mergeCafeMembers(
       const changed =
         updated.name !== cur.name ||
         updated.phone !== cur.phone ||
+        JSON.stringify(updated.phones ?? []) !== JSON.stringify(cur.phones ?? []) ||
         updated.gender !== cur.gender ||
         updated.birthDate !== cur.birthDate ||
         updated.notes !== cur.notes ||
@@ -165,13 +198,173 @@ export function mergeCafeMembers(
         safeId = generateLocalId('member');
       }
       usedIds.add(safeId);
+      const syncedPhones = syncMemberPhoneFields(getMemberPhones(item));
       next.push({
         ...item,
         id: safeId,
+        phone: syncedPhones.phone,
+        ...(syncedPhones.phones ? { phones: syncedPhones.phones } : {}),
       });
       addedCount += 1;
     }
   }
 
   return { merged: next, addedCount, updatedCount };
+}
+
+export interface MemberMergeGroup {
+  key: string;
+  members: CafeMember[];
+  hasSameName: boolean;
+  hasSamePhone: boolean;
+}
+
+export interface MemberMergePlan {
+  keepId: string;
+  removeIds: string[];
+  mergedMember: CafeMember;
+}
+
+export function findSimilarMemberGroups(members: CafeMember[]): MemberMergeGroup[] {
+  const n = members.length;
+  if (n < 2) return [];
+
+  const parent = Array.from({ length: n }, (_, i) => i);
+  const find = (x: number): number => {
+    let curr = x;
+    while (parent[curr] !== curr) {
+      parent[curr] = parent[parent[curr]];
+      curr = parent[curr];
+    }
+    return curr;
+  };
+  const union = (a: number, b: number) => {
+    const ra = find(a);
+    const rb = find(b);
+    if (ra !== rb) parent[rb] = ra;
+  };
+
+  const firstByPhone = new Map<string, number>();
+  const firstByName = new Map<string, number>();
+
+  for (let i = 0; i < n; i++) {
+    const m = members[i];
+    const normName = m.name.trim().toLowerCase();
+    if (normName) {
+      const existing = firstByName.get(normName);
+      if (existing !== undefined) {
+        union(existing, i);
+      } else {
+        firstByName.set(normName, i);
+      }
+    }
+    for (const phoneRaw of getMemberPhones(m)) {
+      const normPhone = normalizePhoneForMatch(phoneRaw);
+      if (!normPhone) continue;
+      const existing = firstByPhone.get(normPhone);
+      if (existing !== undefined) {
+        union(existing, i);
+      } else {
+        firstByPhone.set(normPhone, i);
+      }
+    }
+  }
+
+  const components = new Map<number, CafeMember[]>();
+  for (let i = 0; i < n; i++) {
+    const root = find(i);
+    const bucket = components.get(root);
+    if (bucket) {
+      bucket.push(members[i]);
+    } else {
+      components.set(root, [members[i]]);
+    }
+  }
+
+  const scoreCompleteness = (m: CafeMember): number => {
+    let score = getMemberPhones(m).length * 2;
+    if (m.birthDate) score += 2;
+    if (m.gender) score += 1;
+    if (m.notes?.trim()) score += 1;
+    if (m.avatarUrl && !m.avatarUrl.startsWith('data:image/svg+xml')) score += 2;
+    return score;
+  };
+
+  const groups: MemberMergeGroup[] = [];
+  for (const list of components.values()) {
+    if (list.length < 2) continue;
+
+    let hasSameName = false;
+    let hasSamePhone = false;
+    const seenNames = new Set<string>();
+    const seenPhones = new Set<string>();
+
+    for (const item of list) {
+      const normName = item.name.trim().toLowerCase();
+      if (normName) {
+        if (seenNames.has(normName)) hasSameName = true;
+        seenNames.add(normName);
+      }
+      for (const phoneRaw of getMemberPhones(item)) {
+        const normPhone = normalizePhoneForMatch(phoneRaw);
+        if (!normPhone) continue;
+        if (seenPhones.has(normPhone)) hasSamePhone = true;
+        seenPhones.add(normPhone);
+      }
+    }
+
+    const sorted = [...list].sort((a, b) => scoreCompleteness(b) - scoreCompleteness(a));
+    groups.push({
+      key: sorted.map((m) => m.id).sort().join('|'),
+      members: sorted,
+      hasSameName,
+      hasSamePhone,
+    });
+  }
+
+  return groups;
+}
+
+export function buildMergedMemberFromGroup(
+  members: CafeMember[],
+  primaryId: string
+): CafeMember {
+  const primary = members.find((m) => m.id === primaryId) ?? members[0];
+  const ordered = [primary, ...members.filter((m) => m.id !== primary.id)];
+  const mergedPhones = syncMemberPhoneFields(ordered.flatMap((m) => getMemberPhones(m)));
+
+  const uniqueNotes: string[] = [];
+  const seenNoteKeys = new Set<string>();
+  for (const m of ordered) {
+    if (!m.notes?.trim()) continue;
+    for (const line of m.notes.split('\n')) {
+      const clean = line.trim();
+      if (!clean) continue;
+      const key = clean.toLowerCase();
+      if (!seenNoteKeys.has(key)) {
+        seenNoteKeys.add(key);
+        uniqueNotes.push(clean);
+      }
+    }
+  }
+
+  const customAvatar = ordered.find(
+    (m) => m.avatarUrl && !m.avatarUrl.startsWith('data:image/svg+xml')
+  )?.avatarUrl;
+
+  const createdAt = Math.min(
+    ...ordered.map((m) => (Number.isFinite(m.createdAt) ? m.createdAt : Date.now()))
+  );
+
+  return {
+    ...primary,
+    name: primary.name.trim() || ordered.find((m) => m.name.trim())?.name.trim() || primary.name,
+    phone: mergedPhones.phone,
+    phones: mergedPhones.phones,
+    gender: primary.gender ?? ordered.find((m) => m.gender)?.gender,
+    birthDate: primary.birthDate ?? ordered.find((m) => m.birthDate)?.birthDate,
+    avatarUrl: customAvatar || primary.avatarUrl || ordered.find((m) => m.avatarUrl)?.avatarUrl,
+    notes: uniqueNotes.length > 0 ? uniqueNotes.join('\n') : undefined,
+    createdAt,
+  };
 }

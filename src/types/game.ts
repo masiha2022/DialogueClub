@@ -110,7 +110,10 @@ export type ScenarioVisualThemeId =
   | 'cyber-neon'
   | 'desert-western';
 
+export type MemberContactMethod = 'phone' | 'telegram' | 'whatsapp';
+
 export interface AppPreferences {
+  memberContactMethod: MemberContactMethod;
   nightTrackId: NightTrackId;
   nightCustomTrackName: string;
   customNightTracks: CustomNightTrack[];
@@ -244,6 +247,7 @@ export interface ActiveGameSession {
   tierLabel: string;
   playerCount: number;
   playerNames: string[];
+  playerMemberIds?: Array<string | undefined>;
   playerPhones?: string[];
   revealMode: RevealMode;
   rolesUsed: RoleDefinition[];
@@ -281,6 +285,7 @@ export interface CafeMember {
   id: string;
   name: string;
   phone: string;
+  phones?: string[];
   gender?: MemberGender;
   birthDate?: string;
   avatarUrl?: string;

@@ -223,7 +223,7 @@ export const RoleEditModal: React.FC<RoleEditModalProps> = ({
           {/* Team & Detective Inquiry Customization */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 rounded-2xl border border-slate-200 dark:border-white/8 bg-slate-50 dark:bg-[#090B10] p-3.5">
             <div>
-              <span className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1.5">
+              <span className="block text-[0.6875rem] font-semibold text-slate-600 dark:text-slate-400 mb-1.5">
                 جبهه / تیم نقش
               </span>
               <div className="grid grid-cols-4 gap-1">
@@ -239,7 +239,7 @@ export const RoleEditModal: React.FC<RoleEditModalProps> = ({
                       key={opt.label}
                       type="button"
                       onClick={() => setDraft({ ...draft, team: opt.key })}
-                      className={`min-h-[34px] rounded-lg text-[11px] font-bold cursor-pointer ${
+                      className={`min-h-[34px] rounded-lg text-[0.6875rem] font-bold cursor-pointer ${
                         active
                           ? 'bg-amber-500 text-slate-950'
                           : 'bg-white dark:bg-[#121620] text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-white/10'
@@ -253,7 +253,7 @@ export const RoleEditModal: React.FC<RoleEditModalProps> = ({
             </div>
 
             <div>
-              <span className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1.5">
+              <span className="block text-[0.6875rem] font-semibold text-slate-600 dark:text-slate-400 mb-1.5">
                 نتیجه استعلام کارآگاه
               </span>
               <div className="grid grid-cols-3 gap-1">
@@ -268,7 +268,7 @@ export const RoleEditModal: React.FC<RoleEditModalProps> = ({
                       key={opt.key}
                       type="button"
                       onClick={() => setDraft({ ...draft, inquiryOverride: opt.key })}
-                      className={`min-h-[34px] rounded-lg text-[11px] font-bold cursor-pointer ${
+                      className={`min-h-[34px] rounded-lg text-[0.6875rem] font-bold cursor-pointer ${
                         active
                           ? 'bg-amber-500 text-slate-950'
                           : 'bg-white dark:bg-[#121620] text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-white/10'
@@ -293,7 +293,7 @@ export const RoleEditModal: React.FC<RoleEditModalProps> = ({
                 <button
                   type="button"
                   onClick={() => setIconTab('vector')}
-                  className={`min-h-[36px] px-2 rounded-lg text-[11px] font-bold inline-flex items-center justify-center gap-1 cursor-pointer ${
+                  className={`min-h-[36px] px-2 rounded-lg text-[0.6875rem] font-bold inline-flex items-center justify-center gap-1 cursor-pointer ${
                     iconTab === 'vector'
                       ? 'bg-amber-500 text-slate-950'
                       : 'text-slate-600 dark:text-slate-300'
@@ -306,7 +306,7 @@ export const RoleEditModal: React.FC<RoleEditModalProps> = ({
                 <button
                   type="button"
                   onClick={() => setIconTab('emoji')}
-                  className={`min-h-[36px] px-2 rounded-lg text-[11px] font-bold inline-flex items-center justify-center gap-1 cursor-pointer ${
+                  className={`min-h-[36px] px-2 rounded-lg text-[0.6875rem] font-bold inline-flex items-center justify-center gap-1 cursor-pointer ${
                     iconTab === 'emoji'
                       ? 'bg-amber-500 text-slate-950'
                       : 'text-slate-600 dark:text-slate-300'
@@ -319,7 +319,7 @@ export const RoleEditModal: React.FC<RoleEditModalProps> = ({
                 <button
                   type="button"
                   onClick={() => setIconTab('image')}
-                  className={`min-h-[36px] px-2 rounded-lg text-[11px] font-bold inline-flex items-center justify-center gap-1 cursor-pointer ${
+                  className={`min-h-[36px] px-2 rounded-lg text-[0.6875rem] font-bold inline-flex items-center justify-center gap-1 cursor-pointer ${
                     iconTab === 'image'
                       ? 'bg-amber-500 text-slate-950'
                       : 'text-slate-600 dark:text-slate-300'
@@ -364,7 +364,7 @@ export const RoleEditModal: React.FC<RoleEditModalProps> = ({
                         className="w-5 h-5"
                         style={{ color: isSelected ? draft.color : undefined }}
                       />
-                      <span className="text-[10px] leading-tight text-center">
+                      <span className="text-[0.625rem] leading-tight text-center">
                         {opt.label}
                       </span>
                     </button>
@@ -406,7 +406,7 @@ export const RoleEditModal: React.FC<RoleEditModalProps> = ({
                         }`}
                       >
                         <span className="text-xl leading-none">{opt.emoji}</span>
-                        <span className="text-[9px] text-slate-500 dark:text-slate-400 leading-tight text-center">
+                        <span className="text-[0.5625rem] text-slate-500 dark:text-slate-400 leading-tight text-center">
                           {opt.label}
                         </span>
                       </button>
@@ -423,7 +423,7 @@ export const RoleEditModal: React.FC<RoleEditModalProps> = ({
                   <span className="text-xs font-extrabold text-amber-800 dark:text-amber-200">
                     انتخاب عکس، آواتار یا استیکر از گالری گوشی
                   </span>
-                  <span className="text-[10px] text-slate-500 dark:text-slate-400">
+                  <span className="text-[0.625rem] text-slate-500 dark:text-slate-400">
                     تصویر به‌صورت خودکار به آیکون مربعی کم‌حجم تبدیل و آفلاین ذخیره می‌شود
                   </span>
                   <input
@@ -466,7 +466,7 @@ export const RoleEditModal: React.FC<RoleEditModalProps> = ({
           <div>
             <div className="flex items-center justify-between mb-2">
               <span className="text-xs font-semibold text-slate-700 dark:text-slate-300">رنگ اختصاصی نقش</span>
-              <label className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-amber-700 dark:text-amber-300 cursor-pointer">
+              <label className="inline-flex items-center gap-1.5 text-[0.6875rem] font-semibold text-amber-700 dark:text-amber-300 cursor-pointer">
                 <Palette className="w-3.5 h-3.5" />
                 <span>رنگ دلخواه:</span>
                 <input

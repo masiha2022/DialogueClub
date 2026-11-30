@@ -10,14 +10,17 @@ import {
   GitMerge,
   Image as ImageIcon,
   Maximize2,
+  MessageCircle,
   Minus,
   Moon,
   Music,
   Palette,
   Pause,
+  Phone,
   Play,
   Plus,
   RotateCcw,
+  Send,
   SlidersHorizontal,
   Sun,
   Timer,
@@ -34,6 +37,7 @@ import {
   CustomNightTrack,
   HomeBackdropId,
   HomeLobbyPlayer,
+  MemberContactMethod,
   NightTrackId,
   RoleBankItem,
   Scenario,
@@ -86,6 +90,7 @@ interface CustomizationModalProps {
   customBankRoles: RoleBankItem[];
   cafeMembers: CafeMember[];
   homeLobbyPlayers: HomeLobbyPlayer[];
+  savedRostersCount?: number;
   onUpdatePreferences: (next: AppPreferences) => void;
   onUpdateOrderColumns: (next: CafeOrderColumn[]) => void;
   onImportCafeMembers: (
@@ -103,6 +108,7 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
   customBankRoles,
   cafeMembers,
   homeLobbyPlayers,
+  savedRostersCount = 0,
   onUpdatePreferences,
   onUpdateOrderColumns,
   onImportCafeMembers,
@@ -214,8 +220,6 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
       preferences.nightTrackId === targetFullId
         ? nextTracks.length > 0
           ? `custom:${nextTracks[0].id}`
-          : preferences.nightCustomTrackName
-          ? 'custom'
           : 'custom'
         : preferences.nightTrackId;
     update({
@@ -464,14 +468,14 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
           )}
 
               {/* Theme Mode (Day / Night) */}
-              <section className="space-y-3 pb-4 border-b border-slate-200 dark:border-white/8">
+              <section className="space-y-2.5 pb-4 border-b border-slate-200 dark:border-white/8">
                 <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
                   {preferences.themeMode === 'light' ? (
                     <Sun className="w-4 h-4 text-amber-500" />
                   ) : (
                     <Moon className="w-4 h-4 text-amber-400" />
                   )}
-                  <span>تم نمایش (روز / شب)</span>
+                  <span>تم نمایش</span>
                 </h3>
 
                 <div className="grid grid-cols-2 gap-2 p-1.5 rounded-2xl border border-slate-200 dark:border-white/8 bg-slate-50 dark:bg-[#090B10]">
@@ -481,14 +485,14 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
                       triggerHaptic('tap', preferences.hapticFeedbackEnabled);
                       update({ themeMode: 'light' });
                     }}
-                    className={`min-h-[44px] rounded-xl text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-2 transition-all cursor-pointer ${
+                    className={`min-h-[42px] rounded-xl text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-2 transition-all cursor-pointer ${
                       preferences.themeMode === 'light'
                         ? 'bg-amber-500 text-slate-950 shadow-sm font-extrabold'
                         : 'text-slate-700 dark:text-slate-300 hover:bg-white dark:hover:bg-white/5'
                     }`}
                   >
                     <Sun className="w-4 h-4" />
-                    <span>تم روز</span>
+                    <span>روز</span>
                   </button>
 
                   <button
@@ -497,50 +501,101 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
                       triggerHaptic('tap', preferences.hapticFeedbackEnabled);
                       update({ themeMode: 'dark' });
                     }}
-                    className={`min-h-[44px] rounded-xl text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-2 transition-all cursor-pointer ${
+                    className={`min-h-[42px] rounded-xl text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-2 transition-all cursor-pointer ${
                       preferences.themeMode !== 'light'
                         ? 'bg-amber-500 text-slate-950 shadow-sm font-extrabold'
                         : 'text-slate-700 dark:text-slate-300 hover:bg-white dark:hover:bg-white/5'
                     }`}
                   >
                     <Moon className="w-4 h-4" />
-                    <span>تم شب</span>
+                    <span>شب</span>
                   </button>
                 </div>
               </section>
 
+              {/* Member List Contact Method */}
+              <section className="space-y-2.5 pb-4 border-b border-slate-200 dark:border-white/8">
+                <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
+                  <Phone className="w-4 h-4 text-amber-600 dark:text-amber-400" />
+                  <span>نحوه تماس اعضا</span>
+                </h3>
+
+                <div className="grid grid-cols-3 gap-2 p-1.5 rounded-2xl border border-slate-200 dark:border-white/8 bg-slate-50 dark:bg-[#090B10]">
+                  {(
+                    [
+                      {
+                        id: 'phone' as MemberContactMethod,
+                        label: 'تلفن',
+                        icon: <Phone className="w-4 h-4" />,
+                      },
+                      {
+                        id: 'telegram' as MemberContactMethod,
+                        label: 'تلگرام',
+                        icon: <Send className="w-4 h-4" />,
+                      },
+                      {
+                        id: 'whatsapp' as MemberContactMethod,
+                        label: 'واتساپ',
+                        icon: <MessageCircle className="w-4 h-4" />,
+                      },
+                    ] as const
+                  ).map((opt) => {
+                    const selected =
+                      (preferences.memberContactMethod ?? 'phone') === opt.id;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => {
+                          triggerHaptic('tap', preferences.hapticFeedbackEnabled);
+                          update({ memberContactMethod: opt.id });
+                        }}
+                        className={`min-h-[42px] rounded-xl text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                          selected
+                            ? 'bg-amber-500 text-slate-950 shadow-sm font-extrabold'
+                            : 'text-slate-700 dark:text-slate-300 hover:bg-white dark:hover:bg-white/5'
+                        }`}
+                      >
+                        {opt.icon}
+                        <span>{opt.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </section>
+
               {/* Global App Zoom / UI Scale */}
-              <section className="space-y-3 pb-4 border-b border-slate-200 dark:border-white/8">
+              <section className="space-y-2.5 pb-4 border-b border-slate-200 dark:border-white/8">
                 {(() => {
                   const uiScale = clampUiScale(preferences.uiScale);
                   return (
                     <>
                       <div className="flex items-center justify-between gap-2">
-                        <div>
-                          <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
-                            <Maximize2 className="w-4 h-4 text-amber-600 dark:text-amber-400" />
-                            <span>بزرگنمایی و مقیاس برنامه</span>
-                          </h3>
-                          <p className="text-[0.6875rem] text-slate-500 dark:text-slate-400 mt-0.5">
-                            تنظیم اندازه همه اجزا برای تناسب با صفحه موبایل
-                          </p>
-                        </div>
+                        <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
+                          <Maximize2 className="w-4 h-4 text-amber-600 dark:text-amber-400" />
+                          <span>مقیاس نمایش</span>
+                        </h3>
 
-                        {uiScale !== 100 && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              triggerHaptic('tap', preferences.hapticFeedbackEnabled);
-                              update({ uiScale: 100 });
-                            }}
-                            className="min-h-8 px-2.5 rounded-lg border border-slate-300 dark:border-white/12 bg-slate-100 dark:bg-[#161B28] text-[0.6875rem] font-bold text-slate-700 dark:text-slate-200 cursor-pointer shrink-0"
-                          >
-                            بازنشانی ۱۰۰٪
-                          </button>
-                        )}
+                        <div className="flex items-center gap-2">
+                          <span className="text-xs font-extrabold text-amber-600 dark:text-amber-400 tabular-nums">
+                            {toPersianDigits(uiScale)}٪
+                          </span>
+                          {uiScale !== 100 && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                triggerHaptic('tap', preferences.hapticFeedbackEnabled);
+                                update({ uiScale: 100 });
+                              }}
+                              className="min-h-7 px-2 rounded-lg border border-slate-300 dark:border-white/12 bg-slate-100 dark:bg-[#161B28] text-[0.6875rem] font-bold text-slate-700 dark:text-slate-200 cursor-pointer shrink-0"
+                            >
+                              ۱۰۰٪
+                            </button>
+                          )}
+                        </div>
                       </div>
 
-                      <div className="flex items-center justify-between gap-2 p-2 rounded-2xl border border-slate-200 dark:border-white/8 bg-slate-50 dark:bg-[#090B10]">
+                      <div className="flex items-center justify-between gap-2 p-1.5 rounded-2xl border border-slate-200 dark:border-white/8 bg-slate-50 dark:bg-[#090B10]">
                         <button
                           type="button"
                           disabled={uiScale <= MIN_UI_SCALE}
@@ -550,9 +605,8 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
                               uiScale: Math.max(MIN_UI_SCALE, uiScale - UI_SCALE_STEP),
                             });
                           }}
-                          className="w-11 h-10 rounded-xl bg-white dark:bg-[#121620] border border-slate-300 dark:border-white/10 hover:border-amber-500/60 disabled:opacity-35 text-slate-800 dark:text-slate-200 flex items-center justify-center cursor-pointer disabled:cursor-not-allowed shrink-0"
+                          className="w-10 h-10 rounded-xl bg-white dark:bg-[#121620] border border-slate-300 dark:border-white/10 hover:border-amber-500/60 disabled:opacity-35 text-slate-800 dark:text-slate-200 flex items-center justify-center cursor-pointer disabled:cursor-not-allowed shrink-0"
                           aria-label="کوچک‌نمایی"
-                          title="کوچک‌نمایی"
                         >
                           <Minus className="w-4 h-4" />
                         </button>
@@ -589,16 +643,11 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
                               uiScale: Math.min(MAX_UI_SCALE, uiScale + UI_SCALE_STEP),
                             });
                           }}
-                          className="w-11 h-10 rounded-xl bg-white dark:bg-[#121620] border border-slate-300 dark:border-white/10 hover:border-amber-500/60 disabled:opacity-35 text-slate-800 dark:text-slate-200 flex items-center justify-center cursor-pointer disabled:cursor-not-allowed shrink-0"
+                          className="w-10 h-10 rounded-xl bg-white dark:bg-[#121620] border border-slate-300 dark:border-white/10 hover:border-amber-500/60 disabled:opacity-35 text-slate-800 dark:text-slate-200 flex items-center justify-center cursor-pointer disabled:cursor-not-allowed shrink-0"
                           aria-label="بزرگنمایی"
-                          title="بزرگنمایی"
                         >
                           <Plus className="w-4 h-4" />
                         </button>
-                      </div>
-
-                      <div className="text-center text-xs font-extrabold text-amber-600 dark:text-amber-400 tabular-nums">
-                        مقیاس فعلی: {toPersianDigits(uiScale)}٪
                       </div>
                     </>
                   );
@@ -606,10 +655,10 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
               </section>
 
               {/* Cafe Menu Order Columns */}
-              <section className="space-y-3 pb-4 border-b border-slate-200 dark:border-white/8">
+              <section className="space-y-2.5 pb-4 border-b border-slate-200 dark:border-white/8">
                 <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
                   <Coffee className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-                  <span>ستون‌های منوی کافه (صفحه اصلی)</span>
+                  <span>ستون‌های منوی کافه</span>
                 </h3>
 
                 <div className="grid grid-cols-4 gap-2">
@@ -1128,15 +1177,10 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
             <section className="space-y-3 pt-4 border-t border-slate-200 dark:border-white/8">
               <div className="rounded-2xl border border-slate-200 dark:border-white/8 bg-slate-50 dark:bg-[#090B10] p-4 space-y-3.5">
                 <div className="flex items-center justify-between gap-2">
-                  <div>
-                    <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100 flex items-center gap-1.5">
-                      <Palette className="w-4 h-4 text-amber-600 dark:text-amber-400" />
-                      <span>تم کارت‌های نقش</span>
-                    </h3>
-                    <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-                      طرح و رنگ کارت‌ها و صفحه توزیع نقش
-                    </p>
-                  </div>
+                  <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100 flex items-center gap-1.5">
+                    <Palette className="w-4 h-4 text-amber-600 dark:text-amber-400" />
+                    <span>تم کارت‌های نقش</span>
+                  </h3>
                 </div>
 
                 <div className="grid grid-cols-3 gap-2.5">
@@ -1197,12 +1241,12 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
                             </span>
                           )}
                           {opt.id === 'auto' && (
-                            <span className="absolute bottom-1 right-1.5 text-[9px] font-extrabold text-amber-700 dark:text-amber-300">
+                            <span className="absolute bottom-1 right-1.5 text-[0.5625rem] font-extrabold text-amber-700 dark:text-amber-300">
                               تصادفی
                             </span>
                           )}
                         </div>
-                        <span className="text-[11px] leading-snug text-center w-full">
+                        <span className="text-[0.6875rem] leading-snug text-center w-full">
                           {opt.id === 'auto' ? 'خودکار' : opt.label}
                         </span>
                       </button>
@@ -1216,19 +1260,14 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
             <section className="space-y-4 pt-4 border-t border-slate-200 dark:border-white/8">
               <div className="rounded-2xl border border-slate-200 dark:border-white/8 bg-slate-50 dark:bg-[#090B10] p-4 space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100 flex items-center gap-1.5">
-                      <ImageIcon className="w-4 h-4 text-[#C4161C] dark:text-amber-400" />
-                      <span>تصویر پس‌زمینه</span>
-                    </h3>
-                    <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-                      نمایش تمام‌صفحه در کل برنامه
-                    </p>
-                  </div>
+                  <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100 flex items-center gap-1.5">
+                    <ImageIcon className="w-4 h-4 text-[#C4161C] dark:text-amber-400" />
+                    <span>پس‌زمینه</span>
+                  </h3>
 
-                  <label className="min-h-[40px] px-3.5 rounded-xl bg-[#C4161C] hover:bg-[#AD1217] dark:bg-amber-500 dark:hover:bg-amber-400 text-white dark:text-slate-950 text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer shadow-xs">
+                  <label className="min-h-[38px] px-3 rounded-xl bg-[#C4161C] hover:bg-[#AD1217] dark:bg-amber-500 dark:hover:bg-amber-400 text-white dark:text-slate-950 text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer shadow-xs">
                     <Upload className="w-3.5 h-3.5" />
-                    <span>انتخاب از گالری</span>
+                    <span>گالری</span>
                     <input
                       type="file"
                       accept="image/*"
@@ -1243,9 +1282,9 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
                             homeBackdropId: 'custom',
                             homeBackdropCustomDataUrl: dataUrl,
                           });
-                          setAudioStatusMsg('تصویر پس‌زمینه با موفقیت ذخیره و اعمال شد.');
+                          setAudioStatusMsg('تصویر پس‌زمینه ذخیره شد.');
                         } catch {
-                          setAudioStatusMsg('خطا در پردازش تصویر انتخابی.');
+                          setAudioStatusMsg('خطا در پردازش تصویر.');
                         }
                       }}
                       className="hidden"
@@ -1283,11 +1322,8 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
                           )}
                         </div>
                         <div className="px-3 py-2 bg-white dark:bg-[#121620]">
-                          <div className="text-xs font-extrabold text-slate-900 dark:text-white leading-snug">
+                          <div className="text-xs font-extrabold text-slate-900 dark:text-white leading-snug text-center">
                             {opt.label}
-                          </div>
-                          <div className="text-[11px] text-slate-500 dark:text-slate-400 leading-snug">
-                            {opt.subtitle}
                           </div>
                         </div>
                       </button>
@@ -1333,7 +1369,7 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
                         className="w-full h-full object-cover"
                       />
                       {preferences.homeBackdropId === 'custom' && (
-                        <span className="absolute top-2 left-2 px-2.5 py-0.5 rounded-lg bg-[#C4161C] dark:bg-amber-500 text-white dark:text-slate-950 text-[10px] font-extrabold shadow">
+                        <span className="absolute top-2 left-2 px-2.5 py-0.5 rounded-lg bg-[#C4161C] dark:bg-amber-500 text-white dark:text-slate-950 text-[0.625rem] font-extrabold shadow">
                           فعال
                         </span>
                       )}
@@ -1347,21 +1383,21 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
             <section className="space-y-3 pt-4 border-t border-slate-200 dark:border-white/8">
               <div className="rounded-2xl border border-slate-200 dark:border-white/8 bg-slate-50 dark:bg-[#090B10] p-4 space-y-3.5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div>
+                  <div className="flex items-center gap-2">
                     <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100 flex items-center gap-1.5">
                       <Users className="w-4 h-4 text-blue-600 dark:text-blue-400" />
-                      <span>بانک اعضای کافه (اکسپورت و ایمپورت)</span>
+                      <span>بانک اعضا</span>
                     </h3>
-                    <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 tabular-nums">
-                      {toPersianDigits(cafeMembers.length)} عضو ثبت‌شده آماده انتقال یا مرج
-                    </p>
+                    <span className="text-[0.6875rem] font-bold text-slate-500 dark:text-slate-400 tabular-nums">
+                      ({toPersianDigits(cafeMembers.length)})
+                    </span>
                   </div>
 
                   <button
                     type="button"
                     disabled={cafeMembers.length === 0}
                     onClick={() => void handleCopyMembersBackup()}
-                    className="min-h-[36px] px-2.5 rounded-xl border border-slate-300 dark:border-white/12 bg-white dark:bg-[#121620] hover:bg-slate-100 dark:hover:bg-white/5 disabled:opacity-45 text-[11px] font-bold text-slate-700 dark:text-slate-200 inline-flex items-center gap-1.5 cursor-pointer"
+                    className="min-h-[36px] px-2.5 rounded-xl border border-slate-300 dark:border-white/12 bg-white dark:bg-[#121620] hover:bg-slate-100 dark:hover:bg-white/5 disabled:opacity-45 text-[0.6875rem] font-bold text-slate-700 dark:text-slate-200 inline-flex items-center gap-1.5 cursor-pointer"
                   >
                     {copiedMembersJson ? (
                       <>
@@ -1512,22 +1548,20 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
             <section className="space-y-3 pt-4 border-t border-slate-200 dark:border-white/8">
               <div className="rounded-2xl border border-slate-200 dark:border-white/8 bg-slate-50 dark:bg-[#090B10] p-4 space-y-3.5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div>
+                  <div className="flex items-center gap-2">
                     <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100 flex items-center gap-1.5">
                       <Download className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-                      <span>بکاپ کامل کافه</span>
+                      <span>بکاپ کامل</span>
                     </h3>
-                    <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 tabular-nums">
-                      {toPersianDigits(scenarios.length)} سناریو ·{' '}
-                      {toPersianDigits(cafeMembers.length)} عضو ·{' '}
-                      {toPersianDigits(customBankRoles.length)} نقش سفارشی و تنظیمات
-                    </p>
+                    <span className="text-[0.6875rem] font-bold text-slate-500 dark:text-slate-400 tabular-nums">
+                      ({toPersianDigits(scenarios.length)} سناریو · {toPersianDigits(cafeMembers.length)} عضو)
+                    </span>
                   </div>
 
                   <button
                     type="button"
                     onClick={() => void handleCopyFullBackup()}
-                    className="min-h-[36px] px-2.5 rounded-xl border border-slate-300 dark:border-white/12 bg-white dark:bg-[#121620] hover:bg-slate-100 dark:hover:bg-white/5 text-[11px] font-bold text-slate-700 dark:text-slate-200 inline-flex items-center gap-1.5 cursor-pointer"
+                    className="min-h-[36px] px-2.5 rounded-xl border border-slate-300 dark:border-white/12 bg-white dark:bg-[#121620] hover:bg-slate-100 dark:hover:bg-white/5 text-[0.6875rem] font-bold text-slate-700 dark:text-slate-200 inline-flex items-center gap-1.5 cursor-pointer"
                   >
                     {copiedFullBackup ? (
                       <>

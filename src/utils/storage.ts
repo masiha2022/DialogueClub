@@ -16,7 +16,12 @@ import {
   Scenario,
 } from '../types/game';
 import { normalizeBirthDate } from './jalali';
-import { generateLocalId, toPersianDigits } from './persian';
+import {
+  generateLocalId,
+  getMemberPhones,
+  syncMemberPhoneFields,
+  toPersianDigits,
+} from './persian';
 
 const STORAGE_KEY_V2 = 'ravi_naghsh_scenarios_v2';
 const LEGACY_STORAGE_KEY_V1 = 'ravi_naghsh_scenarios_v1';
@@ -56,6 +61,7 @@ export const DEFAULT_APP_PREFERENCES: AppPreferences = {
   homeBackdropCustomDataUrl: '',
   cardVisualTheme: 'auto',
   uiScale: 100,
+  memberContactMethod: 'phone',
 };
 
 export const MIN_UI_SCALE = 75;
@@ -131,6 +137,12 @@ export function loadAppPreferences(): AppPreferences {
           : DEFAULT_APP_PREFERENCES.customTimerPresets,
       cardVisualTheme: parsed.cardVisualTheme ?? DEFAULT_APP_PREFERENCES.cardVisualTheme,
       uiScale: clampUiScale(parsed.uiScale),
+      memberContactMethod:
+        parsed.memberContactMethod === 'telegram' ||
+        parsed.memberContactMethod === 'whatsapp' ||
+        parsed.memberContactMethod === 'phone'
+          ? parsed.memberContactMethod
+          : DEFAULT_APP_PREFERENCES.memberContactMethod,
     };
   } catch {
     return DEFAULT_APP_PREFERENCES;
@@ -355,6 +367,28 @@ const LEGACY_HOME_LOBBY_PLAYERS_KEY = 'dialogue_home_lobby_players_v1';
 
 export const DEFAULT_SEAT_COUNT = 12;
 
+export function ensureUniqueSeatIds(seats: HomeLobbyPlayer[]): HomeLobbyPlayer[] {
+  const seen = new Set<string>();
+  let changed = false;
+  const next = seats.map((seat) => {
+    const trimmedId = typeof seat.id === 'string' ? seat.id.trim() : '';
+    if (trimmedId && !seen.has(trimmedId)) {
+      seen.add(trimmedId);
+      if (trimmedId === seat.id) return seat;
+      changed = true;
+      return { ...seat, id: trimmedId };
+    }
+    changed = true;
+    let freshId = generateLocalId('seat');
+    while (seen.has(freshId)) {
+      freshId = generateLocalId('seat');
+    }
+    seen.add(freshId);
+    return { ...seat, id: freshId };
+  });
+  return changed ? next : seats;
+}
+
 export function createDefaultSeat(index: number, uniqueId = false): HomeLobbyPlayer {
   return {
     id: uniqueId ? generateLocalId('seat') : `seat-${index + 1}`,
@@ -410,8 +444,11 @@ function normalizeLoadedCafeMembers(list: CafeMember[]): CafeMember[] {
         : DEFAULT_MEMBER_GENDER_BY_ID.get(m.id);
     const validBirthDate =
       normalizeBirthDate(m.birthDate) ?? DEFAULT_MEMBER_BIRTHDATE_BY_ID.get(m.id);
+    const syncedPhones = syncMemberPhoneFields(getMemberPhones(m));
     return {
       ...m,
+      phone: syncedPhones.phone,
+      phones: syncedPhones.phones,
       ...(validGender ? { gender: validGender } : {}),
       ...(validBirthDate ? { birthDate: validBirthDate } : { birthDate: undefined }),
     };
@@ -521,9 +558,13 @@ export function loadHomeLobbyPlayers(): HomeLobbyPlayer[] {
       };
     });
     while (normalized.length < DEFAULT_SEAT_COUNT) {
-      normalized.push(createDefaultSeat(normalized.length));
+      normalized.push(createDefaultSeat(normalized.length, true));
     }
-    return normalized;
+    const deduped = ensureUniqueSeatIds(normalized);
+    if (deduped !== normalized) {
+      saveHomeLobbyPlayers(deduped);
+    }
+    return deduped;
   } catch {
     return createDefaultLobbySeats(DEFAULT_SEAT_COUNT);
   }

@@ -306,7 +306,7 @@ export const PlayersAndLogTab: React.FC<PlayersAndLogTabProps> = ({
                         <span>{dealt.role.name}</span>
                       </div>
                     ) : (
-                      <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                      <div className="text-[0.6875rem] text-slate-500 dark:text-slate-400">
                         {p.isAlive ? 'در بازی' : 'خارج شده'}
                       </div>
                     )}

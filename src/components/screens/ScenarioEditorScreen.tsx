@@ -665,7 +665,7 @@ export const ScenarioEditorScreen: React.FC<ScenarioEditorScreenProps> = ({
                   }`}
                 >
                   <span className="text-xs sm:text-sm">{t.label}</span>
-                  <span className={`text-[11px] ${isActive ? 'text-slate-900' : 'text-slate-500 dark:text-slate-400'}`}>
+                  <span className={`text-[0.6875rem] ${isActive ? 'text-slate-900' : 'text-slate-500 dark:text-slate-400'}`}>
                     {toPersianDigits(t.recommendedPlayers)} بازیکن
                   </span>
                 </button>

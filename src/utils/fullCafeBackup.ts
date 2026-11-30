@@ -11,7 +11,12 @@ import {
   Scenario,
 } from '../types/game';
 import { normalizeBirthDate } from './jalali';
-import { generateLocalId, toPersianDigits } from './persian';
+import {
+  generateLocalId,
+  getMemberPhones,
+  syncMemberPhoneFields,
+  toPersianDigits,
+} from './persian';
 import {
   clampUiScale,
   createDefaultLobbySeats,
@@ -19,6 +24,7 @@ import {
   DEFAULT_APP_PREFERENCES,
   DEFAULT_CAFE_ORDER_COLUMNS,
   DEFAULT_SEAT_COUNT,
+  ensureUniqueSeatIds,
   loadLastMoveCards,
   loadRosters,
 } from './storage';
@@ -174,27 +180,44 @@ export function parseFullCafeBackup(rawText: string): FullCafeBackupPayload {
   const cafeMembers: CafeMember[] = Array.isArray(rawData.cafeMembers)
     ? rawData.cafeMembers
         .filter((m): m is Record<string, unknown> => Boolean(m && typeof m === 'object'))
-        .map((m, idx) => ({
-          id:
-            typeof m.id === 'string' && m.id.trim()
-              ? m.id.trim()
-              : generateLocalId('member'),
-          name: typeof m.name === 'string' && m.name.trim() ? m.name.trim() : `عضو ${toPersianDigits(idx + 1)}`,
-          phone: typeof m.phone === 'string' ? m.phone.trim() : '',
-          gender:
-            m.gender === 'male' || m.gender === 'female' ? m.gender : undefined,
-          birthDate: normalizeBirthDate(m.birthDate),
-          avatarUrl:
-            typeof m.avatarUrl === 'string' && m.avatarUrl.trim()
-              ? m.avatarUrl.trim()
-              : buildPortraitAvatarDataUrl(idx),
-          notes:
-            typeof m.notes === 'string' && m.notes.trim() ? m.notes.trim() : undefined,
-          createdAt:
-            typeof m.createdAt === 'number' && Number.isFinite(m.createdAt)
-              ? m.createdAt
-              : Date.now(),
-        }))
+        .map((m, idx) => {
+          const rawPhonesArray = Array.isArray(m.phones)
+            ? m.phones.filter((p): p is string => typeof p === 'string')
+            : typeof m.phones === 'string'
+            ? [m.phones]
+            : undefined;
+          const syncedPhones = syncMemberPhoneFields(
+            getMemberPhones({
+              phone: typeof m.phone === 'string' ? m.phone : '',
+              phones: rawPhonesArray,
+            })
+          );
+          return {
+            id:
+              typeof m.id === 'string' && m.id.trim()
+                ? m.id.trim()
+                : generateLocalId('member'),
+            name:
+              typeof m.name === 'string' && m.name.trim()
+                ? m.name.trim()
+                : `عضو ${toPersianDigits(idx + 1)}`,
+            phone: syncedPhones.phone,
+            ...(syncedPhones.phones ? { phones: syncedPhones.phones } : {}),
+            gender:
+              m.gender === 'male' || m.gender === 'female' ? m.gender : undefined,
+            birthDate: normalizeBirthDate(m.birthDate),
+            avatarUrl:
+              typeof m.avatarUrl === 'string' && m.avatarUrl.trim()
+                ? m.avatarUrl.trim()
+                : buildPortraitAvatarDataUrl(idx),
+            notes:
+              typeof m.notes === 'string' && m.notes.trim() ? m.notes.trim() : undefined,
+            createdAt:
+              typeof m.createdAt === 'number' && Number.isFinite(m.createdAt)
+                ? m.createdAt
+                : Date.now(),
+          };
+        })
     : [];
 
   const cafeOrderColumns: CafeOrderColumn[] =
@@ -247,8 +270,18 @@ export function parseFullCafeBackup(rawText: string): FullCafeBackupPayload {
     : createDefaultLobbySeats(DEFAULT_SEAT_COUNT);
 
   while (homeLobbyPlayers.length < DEFAULT_SEAT_COUNT) {
-    homeLobbyPlayers.push(createDefaultSeat(homeLobbyPlayers.length));
+    homeLobbyPlayers.push(createDefaultSeat(homeLobbyPlayers.length, true));
   }
+  homeLobbyPlayers = ensureUniqueSeatIds(homeLobbyPlayers);
+
+  const cafeMemberById = new Map(cafeMembers.map((m) => [m.id, m]));
+  homeLobbyPlayers = homeLobbyPlayers.map((p) => {
+    if (p.isSeatPlaceholder || !p.memberId) return p;
+    const match = cafeMemberById.get(p.memberId);
+    return match
+      ? { ...p, name: match.name, phone: match.phone }
+      : { ...p, memberId: undefined };
+  });
 
   const rawPrefs =
     rawData.preferences && typeof rawData.preferences === 'object'
@@ -265,14 +298,49 @@ export function parseFullCafeBackup(rawText: string): FullCafeBackupPayload {
         ? rawPrefs.customTimerPresets
         : DEFAULT_APP_PREFERENCES.customTimerPresets,
     uiScale: clampUiScale(rawPrefs.uiScale),
+    memberContactMethod:
+      rawPrefs.memberContactMethod === 'telegram' ||
+      rawPrefs.memberContactMethod === 'whatsapp' ||
+      rawPrefs.memberContactMethod === 'phone'
+        ? rawPrefs.memberContactMethod
+        : DEFAULT_APP_PREFERENCES.memberContactMethod,
   };
 
   const lastMoveCards = Array.isArray(rawData.lastMoveCards)
     ? (rawData.lastMoveCards as LastMoveCard[])
     : undefined;
 
-  const rosters = Array.isArray(rawData.rosters)
-    ? (rawData.rosters as SavedRoster[])
+  const rosters: SavedRoster[] | undefined = Array.isArray(rawData.rosters)
+    ? rawData.rosters
+        .filter((r): r is Record<string, unknown> => Boolean(r && typeof r === 'object'))
+        .map((r, idx) => {
+          const players = Array.isArray(r.players)
+            ? r.players
+                .filter((name): name is string => typeof name === 'string')
+                .map((name) => name.trim())
+                .filter(Boolean)
+            : [];
+          const memberIds = Array.isArray(r.memberIds)
+            ? r.memberIds.filter((id): id is string => typeof id === 'string')
+            : undefined;
+          return {
+            id:
+              typeof r.id === 'string' && r.id.trim()
+                ? r.id.trim()
+                : generateLocalId('roster'),
+            name:
+              typeof r.name === 'string' && r.name.trim()
+                ? r.name.trim()
+                : `لیست ${toPersianDigits(idx + 1)}`,
+            players,
+            ...(memberIds && memberIds.length > 0 ? { memberIds } : {}),
+            updatedAt:
+              typeof r.updatedAt === 'number' && Number.isFinite(r.updatedAt)
+                ? r.updatedAt
+                : Date.now(),
+          };
+        })
+        .filter((r) => r.players.length > 0)
     : undefined;
 
   return {

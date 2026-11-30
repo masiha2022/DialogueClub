@@ -1,4 +1,4 @@
-import { AssignedPlayerRole, RoleDefinition, RoleTeam } from '../types/game';
+import { AssignedPlayerRole, MemberContactMethod, RoleDefinition, RoleTeam } from '../types/game';
 
 const PERSIAN_DIGITS = ['۰', '۱', '۲', '۳', '۴', '۵', '۶', '۷', '۸', '۹'];
 
@@ -27,6 +27,171 @@ export function normalizePhoneForMatch(phone: string): string {
   if (ascii.startsWith('+98')) return `0${ascii.slice(3)}`;
   if (ascii.startsWith('0098')) return `0${ascii.slice(4)}`;
   return ascii;
+}
+
+/**
+ * Splits a raw phone string (supports comma, Persian comma, semicolon, slash, newline)
+ * and deduplicates normalized numbers while preserving display order.
+ */
+export function parsePhoneListInput(raw: string): string[] {
+  if (!raw || !raw.trim()) return [];
+  const parts = raw
+    .split(/[,،;\n/]+/)
+    .map((p) => p.trim())
+    .filter(Boolean);
+  const unique: string[] = [];
+  const seenKeys = new Set<string>();
+  for (const part of parts) {
+    const key = normalizePhoneForMatch(part) || part.toLowerCase();
+    if (!seenKeys.has(key)) {
+      seenKeys.add(key);
+      unique.push(part);
+    }
+  }
+  return unique;
+}
+
+/**
+ * Collects all phone numbers of a CafeMember (merging legacy `phone` and `phones[]`).
+ */
+export function getMemberPhones(member: {
+  phone?: string;
+  phones?: string[];
+}): string[] {
+  const candidates: string[] = [];
+  if (typeof member.phone === 'string' && member.phone.trim()) {
+    candidates.push(...parsePhoneListInput(member.phone));
+  }
+  if (Array.isArray(member.phones)) {
+    for (const p of member.phones) {
+      if (typeof p === 'string' && p.trim()) {
+        candidates.push(...parsePhoneListInput(p));
+      }
+    }
+  }
+  const unique: string[] = [];
+  const seenKeys = new Set<string>();
+  for (const item of candidates) {
+    const trimmed = item.trim();
+    if (!trimmed) continue;
+    const key = normalizePhoneForMatch(trimmed) || trimmed.toLowerCase();
+    if (!seenKeys.has(key)) {
+      seenKeys.add(key);
+      unique.push(trimmed);
+    }
+  }
+  return unique;
+}
+
+/**
+ * Produces normalized `{ phone, phones }` fields where `phone` is always primary (`phones[0] ?? ''`)
+ * and `phones` is populated whenever 2 or more numbers exist.
+ */
+export function syncMemberPhoneFields(phonesInput: string[]): {
+  phone: string;
+  phones?: string[];
+} {
+  const unique: string[] = [];
+  const seenKeys = new Set<string>();
+  for (const raw of phonesInput) {
+    for (const item of parsePhoneListInput(raw)) {
+      const key = normalizePhoneForMatch(item) || item.toLowerCase();
+      if (!seenKeys.has(key)) {
+        seenKeys.add(key);
+        unique.push(item);
+      }
+    }
+  }
+  return {
+    phone: unique[0] ?? '',
+    phones: unique.length > 1 ? unique : undefined,
+  };
+}
+
+export function getMemberPrimaryPhone(member: {
+  phone?: string;
+  phones?: string[];
+}): string {
+  return getMemberPhones(member)[0] ?? '';
+}
+
+export function memberHasPhone(member: {
+  phone?: string;
+  phones?: string[];
+}): boolean {
+  return getMemberPhones(member).some((p) => Boolean(normalizePhoneForMatch(p)));
+}
+
+export function memberMatchesPhoneQuery(
+  member: { phone?: string; phones?: string[] },
+  query: string
+): boolean {
+  const q = query.trim().toLowerCase();
+  if (!q) return false;
+  const asciiQ = toEnglishDigits(q).trim();
+  return getMemberPhones(member).some((p) => {
+    const lower = p.toLowerCase();
+    const norm = normalizePhoneForMatch(p);
+    return (
+      lower.includes(q) ||
+      toPersianDigits(p).includes(q) ||
+      Boolean(norm && asciiQ && norm.includes(asciiQ))
+    );
+  });
+}
+
+export function membersShareAnyPhone(
+  a: { phone?: string; phones?: string[] },
+  b: { phone?: string; phones?: string[] }
+): boolean {
+  const aKeys = new Set(
+    getMemberPhones(a)
+      .map((p) => normalizePhoneForMatch(p))
+      .filter(Boolean)
+  );
+  if (aKeys.size === 0) return false;
+  return getMemberPhones(b).some((p) => {
+    const norm = normalizePhoneForMatch(p);
+    return Boolean(norm && aKeys.has(norm));
+  });
+}
+
+/**
+ * Converts a local/international phone string into international digits without leading + or 00
+ * (e.g. "09128357950" -> "989128357950") for Telegram/WhatsApp deep links.
+ */
+export function toInternationalPhoneDigits(phone: string): string {
+  const digits = toEnglishDigits(phone).replace(/\D/g, '');
+  if (!digits) return '';
+  if (digits.startsWith('00')) {
+    return digits.slice(2);
+  }
+  if (digits.startsWith('0') && digits.length >= 10) {
+    return `98${digits.slice(1)}`;
+  }
+  if (digits.length === 10 && digits.startsWith('9')) {
+    return `98${digits}`;
+  }
+  return digits;
+}
+
+/**
+ * Builds the href for contacting a member according to the selected contact method.
+ */
+export function buildMemberContactHref(
+  phone: string,
+  method: MemberContactMethod = 'phone'
+): string {
+  if (method === 'telegram') {
+    const intl = toInternationalPhoneDigits(phone);
+    return intl ? `https://t.me/${intl}` : '#';
+  }
+  if (method === 'whatsapp') {
+    const intl = toInternationalPhoneDigits(phone);
+    return intl ? `https://wa.me/${intl}` : '#';
+  }
+  const dial = toEnglishDigits(phone).replace(/[^\d+]/g, '');
+  return dial ? `tel:${dial}` : `tel:${phone}`;
 }
 
 /**

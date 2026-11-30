@@ -76,7 +76,7 @@ const TEAM_FILTERS: Array<{ key: 'all' | RoleTeam; label: string }> = [
 const TIER_OPTIONS: Array<{ key: ScenarioTierKey; label: string }> = [
   { key: 'basic', label: 'پایه' },
   { key: 'advanced', label: 'پیشرفته' },
-  { key: 'expert', label: 'حرفه‌ای' },
+  { key: 'expert', label: 'فوق پیشرفته' },
 ];
 
 export const RoleBankScreen: React.FC<RoleBankScreenProps> = ({
