@@ -1,73 +1,4 @@
-name: Build Web App to Android APK
-
-on:
-  push:
-    branches: [ main, master ]
-  workflow_dispatch:
-
-jobs:
-  build:
-    runs-on: ubuntu-latest
-
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v5
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v5
-        with:
-          node-version: '22'
-
-      - name: Setup Java 21
-        uses: actions/setup-java@v5
-        with:
-          java-version: '21'
-          distribution: 'temurin'
-
-      - name: Install dependencies and build web app
-        run: |
-          npm install --legacy-peer-deps
-          npm run build
-
-      - name: Initialize Capacitor and Android platform
-        run: |
-          npm install @capacitor/core @capacitor/cli @capacitor/android --legacy-peer-deps
-          npx cap init "Dialogue Mafia" "com.masiha.dialogue" --web-dir dist
-          npx cap add android
-
-      - name: Auto-increment Android versionCode and versionName
-        run: |
-          RUN_NUM="${{ github.run_number }}"
-          VER_NAME="1.0.${RUN_NUM}"
-          if [ -f android/app/build.gradle ]; then
-            sed -i "s/versionCode [0-9]*/versionCode ${RUN_NUM}/g" android/app/build.gradle || true
-            sed -i "s/versionName \"[^\"]*\"/versionName \"${VER_NAME}\"/g" android/app/build.gradle || true
-          fi
-          echo "Set Android versionCode=${RUN_NUM} and versionName=${VER_NAME}"
-
-      - name: Configure Android 8 (API 26) and offline mode
-        run: |
-          if [ -f android/app/build.gradle ]; then
-            sed -i 's/minSdkVersion .*/minSdkVersion 26/' android/app/build.gradle || true
-            sed -i 's/minSdk .*/minSdk 26/' android/app/build.gradle || true
-          fi
-          if [ -f android/variables.gradle ]; then
-            sed -i 's/minSdkVersion = .*/minSdkVersion = 26/' android/variables.gradle || true
-          fi
-          node -e '
-            const fs = require("fs");
-            const p = "capacitor.config.json";
-            if (fs.existsSync(p)) {
-              const c = JSON.parse(fs.readFileSync(p, "utf8"));
-              delete c.server;
-              c.webDir = "dist";
-              c.plugins = c.plugins || {};
-              c.plugins.Keyboard = { resize: "none", resizeOnFullScreen: false };
-              fs.writeFileSync(p, JSON.stringify(c, null, 2));
-            }
-          '
-
-      - name: Inject keyboard resize, fullscreen mode, and disable zoom
+- name: Inject keyboard resize, fullscreen mode, and disable zoom
         run: |
           cat << 'EOF' > /tmp/patch_web.js
           const fs = require("fs");
@@ -78,8 +9,8 @@ jobs:
             if (/name=["']viewport["']/i.test(h) && !/user-scalable=no/i.test(h)) {
               h = h.replace(/(<meta[^>]*name=["']viewport["'][^>]*content=["'])([^"']*)/i, "$1$2, user-scalable=no, maximum-scale=1.0");
             }
-            const styleBlock = "<style>:root{--kb-height:0px;}html,body{width:100%;height:100%;margin:0;padding:0;overflow:hidden;}#root{position:relative;width:100%;height:calc(100% - var(--kb-height));max-height:calc(100% - var(--kb-height));transition:height 0.16s ease,max-height 0.16s ease;overflow:hidden;display:flex;flex-direction:column;}body.kb-open #root > *{min-height:0;flex:1 1 auto;overflow-y:auto;-webkit-overflow-scrolling:touch;}</style>";
-            const scriptBlock = "<script>(function(){var baseH=window.innerHeight;function setKb(px){var clean=px>60?Math.round(px):0;document.documentElement.style.setProperty('--kb-height',clean+'px');if(clean>0){document.body.classList.add('kb-open');var el=document.activeElement;if(el&&(el.tagName==='INPUT'||el.tagName==='TEXTAREA'||el.isContentEditable)){setTimeout(function(){try{el.scrollIntoView({behavior:'smooth',block:'nearest'});}catch(e){}},90);}}else{document.body.classList.remove('kb-open');window.scrollTo(0,0);var root=document.getElementById('root');if(root){root.scrollTop=0;}}}function updateFromViewport(){if(!window.visualViewport)return;var vv=window.visualViewport;var diff=Math.max(0,Math.round(baseH-(vv.height+vv.offsetTop)));setKb(diff);}if(window.visualViewport){window.visualViewport.addEventListener('resize',updateFromViewport);window.visualViewport.addEventListener('scroll',updateFromViewport);}window.addEventListener('keyboardDidShow',function(e){var h=(e&&e.detail&&e.detail.keyboardHeight)?e.detail.keyboardHeight:(e&&e.keyboardHeight?e.keyboardHeight:0);if(!h&&window.visualViewport){h=Math.max(0,Math.round(baseH-window.visualViewport.height));}setKb(h||280);});window.addEventListener('keyboardDidHide',function(){setKb(0);});document.addEventListener('focusout',function(){setTimeout(function(){var el=document.activeElement;if(!el||(el.tagName!=='INPUT'&&el.tagName!=='TEXTAREA'&&!el.isContentEditable)){setKb(0);}},140);});})();</script>";
+            const styleBlock = "<style>:root{--kb-height:0px;}html,body{width:100%;height:100%;margin:0;padding:0;overflow:hidden;}#root{position:relative;width:100%;height:calc(100% - var(--kb-height));max-height:calc(100% - var(--kb-height));transition:height 0.14s ease,max-height 0.14s ease;overflow:hidden;display:flex;flex-direction:column;}body.kb-open [class*=\"fixed\"]{max-height:calc(100dvh - var(--kb-height)) !important;bottom:var(--kb-height) !important;}body.kb-open [class*=\"fixed\"] > *{min-height:0;overflow-y:auto;}body.kb-open #root > *{min-height:0;flex:1 1 auto;overflow-y:auto;-webkit-overflow-scrolling:touch;}</style>";
+            const scriptBlock = "<script>(function(){var baseH=window.innerHeight;function ensureInputVisible(el){if(!el)return;var tag=el.tagName;if(tag==='INPUT'||tag==='TEXTAREA'||el.isContentEditable){setTimeout(function(){try{el.scrollIntoView({behavior:'smooth',block:'center'});}catch(e){}},110);}}function setKb(px){var clean=px>60?Math.round(px):0;document.documentElement.style.setProperty('--kb-height',clean+'px');if(clean>0){document.body.classList.add('kb-open');ensureInputVisible(document.activeElement);}else{document.body.classList.remove('kb-open');window.scrollTo(0,0);var root=document.getElementById('root');if(root){root.scrollTop=0;}}}function updateFromViewport(){if(!window.visualViewport)return;var vv=window.visualViewport;var diff=Math.max(0,Math.round(baseH-(vv.height+vv.offsetTop)));setKb(diff);}if(window.visualViewport){window.visualViewport.addEventListener('resize',updateFromViewport);window.visualViewport.addEventListener('scroll',updateFromViewport);}document.addEventListener('focusin',function(e){var target=e.target;if(target&&(target.tagName==='INPUT'||target.tagName==='TEXTAREA'||target.isContentEditable)){setTimeout(function(){if(window.visualViewport){updateFromViewport();}else if(parseInt(getComputedStyle(document.documentElement).getPropertyValue('--kb-height'),10)===0){setKb(280);}ensureInputVisible(target);},180);}});window.addEventListener('keyboardDidShow',function(e){var h=(e&&e.detail&&e.detail.keyboardHeight)?e.detail.keyboardHeight:(e&&e.keyboardHeight?e.keyboardHeight:0);if(!h&&window.visualViewport){h=Math.max(0,Math.round(baseH-window.visualViewport.height));}setKb(h||280);});window.addEventListener('keyboardDidHide',function(){setKb(0);});document.addEventListener('focusout',function(){setTimeout(function(){var el=document.activeElement;if(!el||(el.tagName!=='INPUT'&&el.tagName!=='TEXTAREA'&&!el.isContentEditable)){setKb(0);}},150);});})();</script>";
             if (!h.includes("--kb-height")) {
               h = h.replace(/<\/head>/i, styleBlock + "\n" + scriptBlock + "\n</head>");
             }
@@ -195,60 +126,6 @@ jobs:
           node /tmp/patch_android.js
           for f in android/app/src/main/res/values/styles.xml android/app/src/main/res/values/themes.xml; do
             if [ -f "$f" ]; then
-              sed -i 's/<\/style>/  <item name="android:windowFullscreen">true<\/item>\n  <item name="android:windowNoTitle">true<\/item>\n<\/style>/' "$f" || true
+              sed -i 's/<\/style>/  <item name="android:windowFullscreen">true<\/item>\n  <item name="android:windowNoTitle">true<\/item>\n  <item name="android:windowTranslucentNavigation">true<\/item>\n<\/style>/' "$f" || true
             fi
           done
-
-      - name: Sync Capacitor project
-        run: npx cap sync android
-
-      - name: Apply custom app icon and splash
-        run: |
-          ls -lh public/assets/icon.png public/assets/splash.png
-
-          ICON_SRC="public/assets/icon.png"
-          for d in android/app/src/main/res/mipmap-*; do
-            if [ -d "$d" ] && [[ "$d" != *"anydpi"* ]]; then
-              cp -f "$ICON_SRC" "$d/ic_launcher.png"
-              cp -f "$ICON_SRC" "$d/ic_launcher_round.png"
-              cp -f "$ICON_SRC" "$d/ic_launcher_foreground.png"
-            fi
-          done
-
-          SPLASH_SRC="public/assets/splash.png"
-          mkdir -p android/app/src/main/res/drawable
-          cp -f "$SPLASH_SRC" android/app/src/main/res/drawable/splash.png
-          for d in android/app/src/main/res/drawable-*; do
-            if [ -d "$d" ] && [ -f "$d/splash.png" ]; then
-              cp -f "$SPLASH_SRC" "$d/splash.png"
-            fi
-          done
-          cat << 'EOF' > android/app/src/main/res/drawable/launch_background.xml
-          <?xml version="1.0" encoding="utf-8"?>
-          <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-              <item android:drawable="@android:color/black" />
-              <item>
-                  <bitmap
-                      android:gravity="center"
-                      android:tileMode="disabled"
-                      android:src="@drawable/splash" />
-              </item>
-          </layer-list>
-          EOF
-          for f in android/app/src/main/res/values/styles.xml android/app/src/main/res/values/themes.xml; do
-            if [ -f "$f" ]; then
-              sed -i 's|@drawable/splash|@drawable/launch_background|g' "$f" || true
-            fi
-          done
-
-      - name: Build Android Debug APK
-        working-directory: ./android
-        run: |
-          chmod +x gradlew
-          ./gradlew assembleDebug
-
-      - name: Upload APK Artifact
-        uses: actions/upload-artifact@v5
-        with:
-          name: dialogue-app-apk
-          path: android/app/build/outputs/apk/debug/app-debug.apk
