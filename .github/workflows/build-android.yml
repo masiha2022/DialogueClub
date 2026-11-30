@@ -44,11 +44,31 @@ jobs:
           if [ -f android/variables.gradle ]; then
             sed -i 's/minSdkVersion = .*/minSdkVersion = 26/' android/variables.gradle || true
           fi
-          node -e 'const fs = require("fs"); const p = "capacitor.config.json"; if (fs.existsSync(p)) { const c = JSON.parse(fs.readFileSync(p, "utf8")); delete c.server; c.webDir = "dist"; fs.writeFileSync(p, JSON.stringify(c, null, 2)); }'
+          node -e '
+            const fs = require("fs");
+            const p = "capacitor.config.json";
+            if (fs.existsSync(p)) {
+              const c = JSON.parse(fs.readFileSync(p, "utf8"));
+              delete c.server;
+              c.webDir = "dist";
+              fs.writeFileSync(p, JSON.stringify(c, null, 2));
+            }
+          '
 
       - name: Disable zoom and set fullscreen theme
         run: |
-          node -e 'const fs = require("fs"); const p = "dist/index.html"; if (fs.existsSync(p)) { let h = fs.readFileSync(p, "utf8"); h = h.replace(/user-scalable=yes/gi, "user-scalable=no"); if (/name=["\x27]viewport["\x27"]/i.test(h) && !/user-scalable=no/i.test(h)) h = h.replace(/(<meta[^>]*name=["\x27]viewport["\x27"][^>]*content=["\x27])([^"\x27]*)/i, "$1$2, user-scalable=no, maximum-scale=1.0"); fs.writeFileSync(p, h, "utf8"); }'
+          node -e '
+            const fs = require("fs");
+            const p = "dist/index.html";
+            if (fs.existsSync(p)) {
+              let h = fs.readFileSync(p, "utf8");
+              h = h.replace(/user-scalable=yes/gi, "user-scalable=no");
+              if (/name=["\x27]viewport["\x27"]/i.test(h) && !/user-scalable=no/i.test(h)) {
+                h = h.replace(/(<meta[^>]*name=["\x27]viewport["\x27"][^>]*content=["\x27])([^"\x27]*)/i, "$1$2, user-scalable=no, maximum-scale=1.0");
+              }
+              fs.writeFileSync(p, h, "utf8");
+            }
+          '
           for f in android/app/src/main/res/values/styles.xml android/app/src/main/res/values/themes.xml; do
             if [ -f "$f" ]; then
               sed -i 's/<\/style>/  <item name="android:windowFullscreen">true<\/item>\n  <item name="android:windowNoTitle">true<\/item>\n<\/style>/' "$f" || true
@@ -60,14 +80,8 @@ jobs:
 
       - name: Apply custom app icon and splash
         run: |
-          ICON_SRC=""
-          for c in public/assets/icon.png assets/icon.png public/icon.png icon.png; do
-            if [ -f "$c" ]; then
-              ICON_SRC="$c"
-              break
-            fi
-          done
-          if [ -n "$ICON_SRC" ]; then
+          ICON_SRC="public/assets/icon.png"
+          if [ -f "$ICON_SRC" ]; then
             for d in android/app/src/main/res/mipmap-*; do
               if [ -d "$d" ] && [[ "$d" != *"anydpi"* ]]; then
                 cp -f "$ICON_SRC" "$d/ic_launcher.png"
@@ -77,17 +91,10 @@ jobs:
             done
           fi
 
-          SPLASH_SRC=""
-          for c in public/assets/splash.png public/assets/splash.jpg assets/splash.png splash.png; do
-            if [ -f "$c" ]; then
-              SPLASH_SRC="$c"
-              break
-            fi
-          done
-          if [ -n "$SPLASH_SRC" ]; then
+          SPLASH_SRC="public/assets/splash.png"
+          if [ -f "$SPLASH_SRC" ]; then
             mkdir -p android/app/src/main/res/drawable
             cp -f "$SPLASH_SRC" android/app/src/main/res/drawable/splash.png
-
             cat << 'EOF' > android/app/src/main/res/drawable/launch_background.xml
           <?xml version="1.0" encoding="utf-8"?>
           <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
@@ -99,7 +106,6 @@ jobs:
               </item>
           </layer-list>
           EOF
-
             for f in android/app/src/main/res/values/styles.xml android/app/src/main/res/values/themes.xml; do
               if [ -f "$f" ]; then
                 sed -i 's|@drawable/splash|@drawable/launch_background|g' "$f" || true
