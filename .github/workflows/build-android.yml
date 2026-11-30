@@ -69,94 +69,24 @@ jobs:
 
       - name: Inject keyboard listener, fullscreen mode, and disable zoom
         run: |
-          node -e '
-            const fs = require("fs");
-            const p = "dist/index.html";
-            if (fs.existsSync(p)) {
-              let h = fs.readFileSync(p, "utf8");
-              h = h.replace(/user-scalable=yes/gi, "user-scalable=no");
-              if (/name=["\x27]viewport["\x27"]/i.test(h) && !/user-scalable=no/i.test(h)) {
-                h = h.replace(/(<meta[^>]*name=["\x27]viewport["\x27"][^>]*content=["\x27])([^"\x27]*)/i, "$1$2, user-scalable=no, maximum-scale=1.0");
-              }
-              const kbScript = `
-<style>
-  html, body, #root {
-    width: 100%;
-    height: 100%;
-    min-height: 100%;
-    margin: 0;
-    padding: 0;
-    overflow-x: hidden;
-  }
-  body.kb-open {
-    padding-bottom: var(--kb-height, 0px);
-  }
-</style>
-<script>
-(function() {
-  function resetKeyboardLayout() {
-    document.documentElement.style.setProperty("--kb-height", "0px");
-    document.body.classList.remove("kb-open");
-    document.body.style.height = "100%";
-    document.body.style.marginBottom = "0px";
-    document.body.style.paddingBottom = "0px";
-    window.scrollTo(0, 0);
-  }
-
-  function handleKeyboardHeight(kbPx) {
-    if (kbPx > 60) {
-      document.documentElement.style.setProperty("--kb-height", kbPx + "px");
-      document.body.classList.add("kb-open");
-      const active = document.activeElement;
-      if (active && (active.tagName === "INPUT" || active.tagName === "TEXTAREA" || active.isContentEditable)) {
-        setTimeout(() => {
-          active.scrollIntoView({ behavior: "smooth", block: "center" });
-        }, 80);
-      }
-    } else {
-      resetKeyboardLayout();
-    }
-  }
-
-  if (window.visualViewport) {
-    let lastHeight = window.visualViewport.height;
-    window.visualViewport.addEventListener("resize", function() {
-      const currentHeight = window.visualViewport.height;
-      const diff = Math.max(0, Math.round(window.innerHeight - currentHeight));
-      if (currentHeight >= lastHeight - 5 || diff <= 60) {
-        resetKeyboardLayout();
-      } else {
-        handleKeyboardHeight(diff);
-      }
-      lastHeight = currentHeight;
-    });
-  }
-
-  window.addEventListener("keyboardDidShow", function(e) {
-    const h = (e && e.keyboardHeight) ? e.keyboardHeight : 260;
-    handleKeyboardHeight(h);
-  });
-
-  window.addEventListener("keyboardDidHide", function() {
-    resetKeyboardLayout();
-  });
-
-  document.addEventListener("focusout", function() {
-    setTimeout(function() {
-      const active = document.activeElement;
-      if (!active || (active.tagName !== "INPUT" && active.tagName !== "TEXTAREA")) {
-        resetKeyboardLayout();
-      }
-    }, 120);
-  });
-})();
-</script>`;
-              if (!h.includes("resetKeyboardLayout")) {
-                h = h.replace(/<\/head>/i, kbScript + "\n</head>");
-              }
-              fs.writeFileSync(p, h, "utf8");
+          cat << 'EOF' > /tmp/patch_web.js
+          const fs = require("fs");
+          const p = "dist/index.html";
+          if (fs.existsSync(p)) {
+            let h = fs.readFileSync(p, "utf8");
+            h = h.replace(/user-scalable=yes/gi, "user-scalable=no");
+            if (/name=["']viewport["']/i.test(h) && !/user-scalable=no/i.test(h)) {
+              h = h.replace(/(<meta[^>]*name=["']viewport["'][^>]*content=["'])([^"']*)/i, "$1$2, user-scalable=no, maximum-scale=1.0");
             }
-          '
+            const styleBlock = "<style>html,body,#root{width:100%;height:100%;min-height:100%;margin:0;padding:0;overflow-x:hidden;}body.kb-open{padding-bottom:var(--kb-height,0px);}</style>";
+            const scriptBlock = "<script>(function(){function resetKb(){document.documentElement.style.setProperty('--kb-height','0px');document.body.classList.remove('kb-open');document.body.style.height='100%';document.body.style.marginBottom='0px';document.body.style.paddingBottom='0px';window.scrollTo(0,0);}function showKb(px){if(px>60){document.documentElement.style.setProperty('--kb-height',px+'px');document.body.classList.add('kb-open');var el=document.activeElement;if(el&&(el.tagName==='INPUT'||el.tagName==='TEXTAREA'||el.isContentEditable)){setTimeout(function(){el.scrollIntoView({behavior:'smooth',block:'center'});},80);}}else{resetKb();}}if(window.visualViewport){var prevH=window.visualViewport.height;window.visualViewport.addEventListener('resize',function(){var curH=window.visualViewport.height;var diff=Math.max(0,Math.round(window.innerHeight-curH));if(curH>=prevH-5||diff<=60){resetKb();}else{showKb(diff);}prevH=curH;});}window.addEventListener('keyboardDidShow',function(e){showKb((e&&e.keyboardHeight)?e.keyboardHeight:260);});window.addEventListener('keyboardDidHide',resetKb);document.addEventListener('focusout',function(){setTimeout(function(){var el=document.activeElement;if(!el||(el.tagName!=='INPUT'&&el.tagName!=='TEXTAREA')){resetKb();}},120);});})();</script>";
+            if (!h.includes("resetKb")) {
+              h = h.replace(/<\/head>/i, styleBlock + "\n" + scriptBlock + "\n</head>");
+            }
+            fs.writeFileSync(p, h, "utf8");
+          }
+          EOF
+          node /tmp/patch_web.js
 
           cat << 'EOF' > /tmp/patch_android.js
           const fs = require("fs");
@@ -306,7 +236,7 @@ jobs:
           ./gradlew assembleDebug
 
       - name: Upload APK Artifact
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v5
         with:
           name: dialogue-app-apk
           path: android/app/build/outputs/apk/debug/app-debug.apk
