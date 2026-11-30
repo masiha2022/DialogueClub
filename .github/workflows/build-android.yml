@@ -67,7 +67,7 @@ jobs:
             }
           '
 
-      - name: Inject keyboard listener, fullscreen mode, and disable zoom
+      - name: Inject keyboard resize, fullscreen mode, and disable zoom
         run: |
           cat << 'EOF' > /tmp/patch_web.js
           const fs = require("fs");
@@ -78,9 +78,9 @@ jobs:
             if (/name=["']viewport["']/i.test(h) && !/user-scalable=no/i.test(h)) {
               h = h.replace(/(<meta[^>]*name=["']viewport["'][^>]*content=["'])([^"']*)/i, "$1$2, user-scalable=no, maximum-scale=1.0");
             }
-            const styleBlock = "<style>html,body,#root{width:100%;height:100%;min-height:100%;margin:0;padding:0;overflow-x:hidden;}body.kb-open{padding-bottom:var(--kb-height,0px);}</style>";
-            const scriptBlock = "<script>(function(){function resetKb(){document.documentElement.style.setProperty('--kb-height','0px');document.body.classList.remove('kb-open');document.body.style.height='100%';document.body.style.marginBottom='0px';document.body.style.paddingBottom='0px';window.scrollTo(0,0);}function showKb(px){if(px>60){document.documentElement.style.setProperty('--kb-height',px+'px');document.body.classList.add('kb-open');var el=document.activeElement;if(el&&(el.tagName==='INPUT'||el.tagName==='TEXTAREA'||el.isContentEditable)){setTimeout(function(){el.scrollIntoView({behavior:'smooth',block:'center'});},80);}}else{resetKb();}}if(window.visualViewport){var prevH=window.visualViewport.height;window.visualViewport.addEventListener('resize',function(){var curH=window.visualViewport.height;var diff=Math.max(0,Math.round(window.innerHeight-curH));if(curH>=prevH-5||diff<=60){resetKb();}else{showKb(diff);}prevH=curH;});}window.addEventListener('keyboardDidShow',function(e){showKb((e&&e.keyboardHeight)?e.keyboardHeight:260);});window.addEventListener('keyboardDidHide',resetKb);document.addEventListener('focusout',function(){setTimeout(function(){var el=document.activeElement;if(!el||(el.tagName!=='INPUT'&&el.tagName!=='TEXTAREA')){resetKb();}},120);});})();</script>";
-            if (!h.includes("resetKb")) {
+            const styleBlock = "<style>:root{--kb-height:0px;}html,body{width:100%;height:100%;margin:0;padding:0;overflow:hidden;}#root{position:relative;width:100%;height:calc(100% - var(--kb-height));max-height:calc(100% - var(--kb-height));transition:height 0.16s ease,max-height 0.16s ease;overflow:hidden;display:flex;flex-direction:column;}body.kb-open #root > *{min-height:0;flex:1 1 auto;overflow-y:auto;-webkit-overflow-scrolling:touch;}</style>";
+            const scriptBlock = "<script>(function(){var baseH=window.innerHeight;function setKb(px){var clean=px>60?Math.round(px):0;document.documentElement.style.setProperty('--kb-height',clean+'px');if(clean>0){document.body.classList.add('kb-open');var el=document.activeElement;if(el&&(el.tagName==='INPUT'||el.tagName==='TEXTAREA'||el.isContentEditable)){setTimeout(function(){try{el.scrollIntoView({behavior:'smooth',block:'nearest'});}catch(e){}},90);}}else{document.body.classList.remove('kb-open');window.scrollTo(0,0);var root=document.getElementById('root');if(root){root.scrollTop=0;}}}function updateFromViewport(){if(!window.visualViewport)return;var vv=window.visualViewport;var diff=Math.max(0,Math.round(baseH-(vv.height+vv.offsetTop)));setKb(diff);}if(window.visualViewport){window.visualViewport.addEventListener('resize',updateFromViewport);window.visualViewport.addEventListener('scroll',updateFromViewport);}window.addEventListener('keyboardDidShow',function(e){var h=(e&&e.detail&&e.detail.keyboardHeight)?e.detail.keyboardHeight:(e&&e.keyboardHeight?e.keyboardHeight:0);if(!h&&window.visualViewport){h=Math.max(0,Math.round(baseH-window.visualViewport.height));}setKb(h||280);});window.addEventListener('keyboardDidHide',function(){setKb(0);});document.addEventListener('focusout',function(){setTimeout(function(){var el=document.activeElement;if(!el||(el.tagName!=='INPUT'&&el.tagName!=='TEXTAREA'&&!el.isContentEditable)){setKb(0);}},140);});})();</script>";
+            if (!h.includes("--kb-height")) {
               h = h.replace(/<\/head>/i, styleBlock + "\n" + scriptBlock + "\n</head>");
             }
             fs.writeFileSync(p, h, "utf8");
@@ -118,7 +118,7 @@ jobs:
                 "public class MainActivity extends BridgeActivity {",
                 [
                   "public class MainActivity extends BridgeActivity {",
-                  "  private int lastDecorHeight = 0;",
+                  "  private int lastKeypadHeight = 0;",
                   "  private void hideSystemBars() {",
                   "    getWindow().addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN);",
                   "    getWindow().clearFlags(WindowManager.LayoutParams.FLAG_FORCE_NOT_FULLSCREEN);",
@@ -145,18 +145,20 @@ jobs:
                   "      int screenHeight = rootView.getRootView().getHeight();",
                   "      int keypadHeight = screenHeight - r.bottom;",
                   "      if (keypadHeight < screenHeight * 0.15) {",
-                  "        if (lastDecorHeight > 0) {",
-                  "          hideSystemBars();",
+                  "        if (lastKeypadHeight > 0) {",
+                  "          lastKeypadHeight = 0;",
                   "          if (getBridge() != null && getBridge().getWebView() != null) {",
                   "            getBridge().getWebView().evaluateJavascript(\"window.dispatchEvent(new Event('keyboardDidHide'));\", null);",
                   "          }",
+                  "          hideSystemBars();",
                   "          new Handler(Looper.getMainLooper()).postDelayed(() -> hideSystemBars(), 120);",
                   "        }",
-                  "        lastDecorHeight = 0;",
                   "      } else {",
-                  "        lastDecorHeight = keypadHeight;",
-                  "        if (getBridge() != null && getBridge().getWebView() != null) {",
-                  "          getBridge().getWebView().evaluateJavascript(\"window.dispatchEvent(new CustomEvent('keyboardDidShow', { detail: { keyboardHeight: \" + keypadHeight + \" } }));\", null);",
+                  "        if (Math.abs(keypadHeight - lastKeypadHeight) > 15) {",
+                  "          lastKeypadHeight = keypadHeight;",
+                  "          if (getBridge() != null && getBridge().getWebView() != null) {",
+                  "            getBridge().getWebView().evaluateJavascript(\"window.dispatchEvent(new CustomEvent('keyboardDidShow', { detail: { keyboardHeight: \" + keypadHeight + \" } }));\", null);",
+                  "          }",
                   "        }",
                   "      }",
                   "    });",
