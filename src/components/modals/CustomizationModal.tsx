@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import type { User } from 'firebase/auth';
 import {
   Bell,
   BellRing,
@@ -9,6 +10,7 @@ import {
   FileUp,
   GitMerge,
   Image as ImageIcon,
+  Link2,
   Maximize2,
   MessageCircle,
   Minus,
@@ -16,9 +18,11 @@ import {
   Music,
   Palette,
   Pause,
+  Pencil,
   Phone,
   Play,
   Plus,
+  RefreshCw,
   RotateCcw,
   Send,
   SlidersHorizontal,
@@ -48,6 +52,7 @@ import {
   downloadCafeMembersBackup,
   parseCafeMembersImport,
   serializeCafeMembersBackup,
+  serializeCafeMembersCsv,
 } from '../../utils/cafeMembersBackup';
 import {
   downloadFullCafeBackup,
@@ -56,6 +61,20 @@ import {
   parseFullCafeBackup,
   serializeFullCafeBackup,
 } from '../../utils/fullCafeBackup';
+import {
+  clearAccessToken,
+  getAccessToken,
+  googleSignIn,
+  initAuth,
+  logout as googleLogout,
+} from '../../utils/googleAuth';
+import {
+  executeGoogleSheetSyncPlan,
+  GoogleSheetsAuthExpiredError,
+  GoogleSheetSyncPlan,
+  isGoogleSheetsUrl,
+  prepareGoogleSheetSyncPlan,
+} from '../../utils/googleSheetsSync';
 import { triggerHaptic } from '../../utils/haptics';
 import { generateLocalId, hexToRgba, toPersianDigits } from '../../utils/persian';
 import {
@@ -131,6 +150,59 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
   const [membersImportError, setMembersImportError] = useState<string | null>(null);
   const membersImportFileInputRef = useRef<HTMLInputElement | null>(null);
 
+  // URL sync & export-to-link state
+  const [syncUrlInput, setSyncUrlInput] = useState(preferences.membersSyncUrl ?? '');
+  const [isEditingSyncUrl, setIsEditingSyncUrl] = useState(
+    !(preferences.membersSyncUrl ?? '').trim()
+  );
+  const [isSyncingUrl, setIsSyncingUrl] = useState(false);
+  const [urlSyncError, setUrlSyncError] = useState<string | null>(null);
+  const [pendingUrlMembers, setPendingUrlMembers] = useState<CafeMember[] | null>(null);
+  const [pendingPushConfirm, setPendingPushConfirm] = useState(false);
+  const [isPushingUrl, setIsPushingUrl] = useState(false);
+
+  // Google Sheets OAuth & two-way sync state
+  const [needsGoogleAuth, setNeedsGoogleAuth] = useState(true);
+  const [googleUser, setGoogleUser] = useState<User | null>(null);
+  const [isLoggingInGoogle, setIsLoggingInGoogle] = useState(false);
+  const [pendingGoogleSheetPlan, setPendingGoogleSheetPlan] =
+    useState<GoogleSheetSyncPlan | null>(null);
+  const [isApplyingGoogleSheetSync, setIsApplyingGoogleSheetSync] = useState(false);
+
+  // Persistent & editable shareable export link state
+  const savedExportSlug = preferences.membersExportSlug ?? '';
+  const exportLinkFormat = preferences.membersExportFormat ?? 'csv';
+  const [isCreatingExportLink, setIsCreatingExportLink] = useState(false);
+  const [isEditingExportSlug, setIsEditingExportSlug] = useState(false);
+  const [exportSlugDraft, setExportSlugDraft] = useState(savedExportSlug);
+  const [copiedExportLink, setCopiedExportLink] = useState(false);
+
+  useEffect(() => {
+    const saved = preferences.membersSyncUrl ?? '';
+    setSyncUrlInput(saved);
+    if (!saved.trim()) {
+      setIsEditingSyncUrl(true);
+    }
+  }, [preferences.membersSyncUrl]);
+
+  useEffect(() => {
+    setExportSlugDraft(savedExportSlug);
+  }, [savedExportSlug]);
+
+  useEffect(() => {
+    const unsubscribe = initAuth(
+      (signedInUser) => {
+        setGoogleUser(signedInUser);
+        setNeedsGoogleAuth(false);
+      },
+      () => {
+        setGoogleUser(null);
+        setNeedsGoogleAuth(true);
+      }
+    );
+    return () => unsubscribe();
+  }, []);
+
   useEffect(() => {
     return () => {
       if (previewingNight) {
@@ -141,6 +213,18 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
 
   const update = (patch: Partial<AppPreferences>) => {
     onUpdatePreferences({ ...preferences, ...patch });
+  };
+
+  const handleCloseModal = () => {
+    nightAmbient.stop();
+    const trimmed = syncUrlInput.trim();
+    if (
+      trimmed !== (preferences.membersSyncUrl ?? '') &&
+      (!trimmed || /^https?:\/\//i.test(trimmed))
+    ) {
+      update({ membersSyncUrl: trimmed });
+    }
+    onClose();
   };
 
   const handlePreviewNightTrack = async (trackId: NightTrackId) => {
@@ -427,6 +511,355 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
     }
   };
 
+  const runGoogleSheetSyncPlan = async (targetUrl: string, tokenOverride?: string) => {
+    const token = tokenOverride ?? (await getAccessToken());
+    if (!token) {
+      setNeedsGoogleAuth(true);
+      setUrlSyncError('ابتدا با حساب گوگل وارد شوید.');
+      return;
+    }
+
+    setIsSyncingUrl(true);
+    setUrlSyncError(null);
+    setPendingGoogleSheetPlan(null);
+    setPendingUrlMembers(null);
+    setPendingPushConfirm(false);
+
+    try {
+      const plan = await prepareGoogleSheetSyncPlan({
+        spreadsheetUrl: targetUrl,
+        localMembers: cafeMembers,
+        accessToken: token,
+      });
+
+      const hasSheetWrites =
+        plan.isEmptySheet ||
+        plan.rowsToUpdate.length > 0 ||
+        plan.rowsToAppend.length > 0;
+      const hasLocalChanges =
+        plan.addedToLocalCount > 0 || plan.updatedInLocalCount > 0;
+
+      if (!hasSheetWrites && !hasLocalChanges) {
+        triggerHaptic('confirm', preferences.hapticFeedbackEnabled);
+        setAudioStatusMsg(
+          `لیست اعضا و شیت «${plan.spreadsheetTitle}» کاملاً همگام هستند.`
+        );
+        return;
+      }
+
+      setPendingGoogleSheetPlan(plan);
+      triggerHaptic('confirm', preferences.hapticFeedbackEnabled);
+    } catch (err) {
+      if (err instanceof GoogleSheetsAuthExpiredError) {
+        clearAccessToken();
+        setNeedsGoogleAuth(true);
+      }
+      setUrlSyncError(
+        err instanceof Error ? err.message : 'خطا در بررسی فایل گوگل‌شیت.'
+      );
+    } finally {
+      setIsSyncingUrl(false);
+    }
+  };
+
+  const handleGoogleLogin = async () => {
+    triggerHaptic('tap', preferences.hapticFeedbackEnabled);
+    setIsLoggingInGoogle(true);
+    setUrlSyncError(null);
+    try {
+      const res = await googleSignIn();
+      if (res) {
+        setGoogleUser(res.user);
+        setNeedsGoogleAuth(false);
+        const trimmedUrl = syncUrlInput.trim();
+        if (isGoogleSheetsUrl(trimmedUrl)) {
+          update({ membersSyncUrl: trimmedUrl });
+          await runGoogleSheetSyncPlan(trimmedUrl, res.accessToken);
+        }
+      }
+    } catch (err) {
+      setUrlSyncError(
+        err instanceof Error ? err.message : 'ورود با حساب گوگل ناموفق بود.'
+      );
+    } finally {
+      setIsLoggingInGoogle(false);
+    }
+  };
+
+  const handleGoogleLogout = async () => {
+    triggerHaptic('tap', preferences.hapticFeedbackEnabled);
+    await googleLogout();
+    setGoogleUser(null);
+    setNeedsGoogleAuth(true);
+    setPendingGoogleSheetPlan(null);
+  };
+
+  const handleConfirmGoogleSheetSync = async () => {
+    if (!pendingGoogleSheetPlan) return;
+    const token = await getAccessToken();
+    if (!token) {
+      setNeedsGoogleAuth(true);
+      setUrlSyncError('نشست گوگل منقضی شده است؛ دوباره وارد شوید.');
+      return;
+    }
+
+    setIsApplyingGoogleSheetSync(true);
+    setUrlSyncError(null);
+    try {
+      await executeGoogleSheetSyncPlan(pendingGoogleSheetPlan, token);
+      onImportCafeMembers(pendingGoogleSheetPlan.mergedMembers, 'replace');
+      triggerHaptic('confirm', preferences.hapticFeedbackEnabled);
+
+      const sheetWrites =
+        pendingGoogleSheetPlan.rowsToAppend.length +
+        pendingGoogleSheetPlan.rowsToUpdate.length;
+      const localUpdates =
+        pendingGoogleSheetPlan.addedToLocalCount +
+        pendingGoogleSheetPlan.updatedInLocalCount;
+
+      setAudioStatusMsg(
+        `سینک گوگل‌شیت انجام شد: ${toPersianDigits(localUpdates)} مورد در برنامه و ${toPersianDigits(sheetWrites)} ردیف در شیت به‌روزرسانی شد.`
+      );
+      setPendingGoogleSheetPlan(null);
+    } catch (err) {
+      if (err instanceof GoogleSheetsAuthExpiredError) {
+        clearAccessToken();
+        setNeedsGoogleAuth(true);
+      }
+      setUrlSyncError(
+        err instanceof Error ? err.message : 'خطا در همگام‌سازی با گوگل‌شیت.'
+      );
+    } finally {
+      setIsApplyingGoogleSheetSync(false);
+    }
+  };
+
+  const handleFetchMembersFromUrl = async () => {
+    const trimmed = syncUrlInput.trim();
+    if (!trimmed) {
+      setUrlSyncError('لینک را وارد کنید.');
+      return;
+    }
+    if (!/^https?:\/\//i.test(trimmed)) {
+      setUrlSyncError('لینک باید با http:// یا https:// شروع شود.');
+      return;
+    }
+
+    triggerHaptic('tap', preferences.hapticFeedbackEnabled);
+    update({ membersSyncUrl: trimmed });
+    setIsEditingSyncUrl(false);
+
+    if (isGoogleSheetsUrl(trimmed)) {
+      await runGoogleSheetSyncPlan(trimmed);
+      return;
+    }
+
+    setIsSyncingUrl(true);
+    setUrlSyncError(null);
+    setPendingUrlMembers(null);
+    setPendingGoogleSheetPlan(null);
+
+    try {
+      const response = await fetch('/api/members/fetch-url', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ url: trimmed }),
+      });
+      const payload = (await response.json().catch(() => ({}))) as {
+        text?: string;
+        error?: string;
+      };
+      if (!response.ok || typeof payload.text !== 'string') {
+        throw new Error(payload.error || 'خطا در دریافت اطلاعات از لینک.');
+      }
+
+      const parsed = parseCafeMembersImport(payload.text);
+      setPendingUrlMembers(parsed);
+      triggerHaptic('confirm', preferences.hapticFeedbackEnabled);
+    } catch (err) {
+      setUrlSyncError(
+        err instanceof Error ? err.message : 'خطا در دریافت اطلاعات از لینک.'
+      );
+    } finally {
+      setIsSyncingUrl(false);
+    }
+  };
+
+  const handleSaveSyncUrl = () => {
+    const trimmed = syncUrlInput.trim();
+    if (trimmed && !/^https?:\/\//i.test(trimmed)) {
+      setUrlSyncError('لینک باید با http:// یا https:// شروع شود.');
+      return;
+    }
+    triggerHaptic('confirm', preferences.hapticFeedbackEnabled);
+    setUrlSyncError(null);
+    update({ membersSyncUrl: trimmed });
+    setSyncUrlInput(trimmed);
+    setIsEditingSyncUrl(!trimmed);
+    if (trimmed) {
+      setAudioStatusMsg('لینک همگام‌سازی ذخیره شد.');
+    }
+  };
+
+  const handleConfirmUrlSync = (mode: 'merge' | 'replace') => {
+    if (!pendingUrlMembers) return;
+    const summary = onImportCafeMembers(pendingUrlMembers, mode);
+    triggerHaptic('confirm', preferences.hapticFeedbackEnabled);
+    setPendingUrlMembers(null);
+    setUrlSyncError(null);
+    if (mode === 'merge') {
+      setAudioStatusMsg(
+        `سینک انجام شد: ${toPersianDigits(summary.addedCount)} عضو جدید و ${toPersianDigits(summary.updatedCount)} به‌روزرسانی.`
+      );
+    } else {
+      setAudioStatusMsg(
+        `لیست اعضا با ${toPersianDigits(summary.totalCount)} عضو جایگزین شد.`
+      );
+    }
+  };
+
+  const savedExportUrl = useMemo(() => {
+    if (!savedExportSlug) return '';
+    const ext = exportLinkFormat === 'json' ? 'json' : 'csv';
+    return `${window.location.origin}/api/members/share/${savedExportSlug}.${ext}`;
+  }, [savedExportSlug, exportLinkFormat]);
+
+  const handleCreateOrUpdateExportLink = async (customSlug?: string) => {
+    if (cafeMembers.length === 0) return;
+    const nextSlug = customSlug !== undefined ? customSlug.trim() : savedExportSlug;
+    if (customSlug !== undefined && !/^[A-Za-z0-9_-]{3,64}$/.test(nextSlug)) {
+      setUrlSyncError(
+        'نام لینک فقط می‌تواند شامل حروف انگلیسی، عدد، - و _ (حداقل ۳ کاراکتر) باشد.'
+      );
+      return;
+    }
+
+    triggerHaptic('tap', preferences.hapticFeedbackEnabled);
+    setIsCreatingExportLink(true);
+    setUrlSyncError(null);
+    try {
+      const jsonText = serializeCafeMembersBackup(cafeMembers);
+      const csvText = serializeCafeMembersCsv(cafeMembers);
+      const response = await fetch('/api/members/export-link', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          jsonText,
+          csvText,
+          ...(nextSlug ? { slug: nextSlug } : {}),
+          ...(savedExportSlug ? { previousToken: savedExportSlug } : {}),
+        }),
+      });
+      const payload = (await response.json().catch(() => ({}))) as {
+        token?: string;
+        jsonPath?: string;
+        csvPath?: string;
+        error?: string;
+      };
+      if (
+        !response.ok ||
+        !payload.token ||
+        !payload.jsonPath ||
+        !payload.csvPath
+      ) {
+        throw new Error(payload.error || 'خطا در ساخت لینک اکسپورت.');
+      }
+
+      update({
+        membersExportSlug: payload.token,
+        membersExportFormat: exportLinkFormat,
+      });
+      setExportSlugDraft(payload.token);
+      setIsEditingExportSlug(false);
+      setCopiedExportLink(false);
+      triggerHaptic('confirm', preferences.hapticFeedbackEnabled);
+      if (customSlug !== undefined || savedExportSlug) {
+        setAudioStatusMsg('لینک اکسپورت ذخیره و به‌روزرسانی شد.');
+      }
+    } catch (err) {
+      setUrlSyncError(
+        err instanceof Error ? err.message : 'خطا در ساخت لینک اکسپورت.'
+      );
+    } finally {
+      setIsCreatingExportLink(false);
+    }
+  };
+
+  const handleRevokeExportLink = async () => {
+    if (!savedExportSlug) return;
+    const token = savedExportSlug;
+    update({ membersExportSlug: '' });
+    setExportSlugDraft('');
+    setIsEditingExportSlug(false);
+    try {
+      await fetch(`/api/members/export-link/${encodeURIComponent(token)}`, {
+        method: 'DELETE',
+      });
+    } catch {
+      // ignore network error on cleanup
+    }
+  };
+
+  const handleCopyGeneratedExportLink = async () => {
+    if (!savedExportUrl) return;
+    try {
+      await navigator.clipboard.writeText(savedExportUrl);
+    } catch {
+      const el = document.createElement('textarea');
+      el.value = savedExportUrl;
+      document.body.appendChild(el);
+      el.select();
+      document.execCommand('copy');
+      document.body.removeChild(el);
+    }
+    triggerHaptic('confirm', preferences.hapticFeedbackEnabled);
+    setCopiedExportLink(true);
+    window.setTimeout(() => setCopiedExportLink(false), 2000);
+  };
+
+  const handlePushMembersToUrl = async (format: 'csv' | 'json') => {
+    const trimmed = syncUrlInput.trim();
+    if (!trimmed || !/^https?:\/\//i.test(trimmed)) {
+      setUrlSyncError('لینک مقصد معتبر نیست.');
+      setPendingPushConfirm(false);
+      return;
+    }
+
+    triggerHaptic('tap', preferences.hapticFeedbackEnabled);
+    setIsPushingUrl(true);
+    setUrlSyncError(null);
+    update({ membersSyncUrl: trimmed });
+
+    try {
+      const payloadText =
+        format === 'csv'
+          ? serializeCafeMembersCsv(cafeMembers)
+          : serializeCafeMembersBackup(cafeMembers);
+      const response = await fetch('/api/members/push-url', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ url: trimmed, format, payloadText }),
+      });
+      const payload = (await response.json().catch(() => ({}))) as {
+        error?: string;
+      };
+      if (!response.ok) {
+        throw new Error(payload.error || 'ارسال به لینک انجام نشد.');
+      }
+      setPendingPushConfirm(false);
+      triggerHaptic('confirm', preferences.hapticFeedbackEnabled);
+      setAudioStatusMsg(
+        `${toPersianDigits(cafeMembers.length)} عضو به لینک ارسال شد.`
+      );
+    } catch (err) {
+      setUrlSyncError(
+        err instanceof Error ? err.message : 'ارسال به لینک انجام نشد.'
+      );
+    } finally {
+      setIsPushingUrl(false);
+    }
+  };
+
   return (
     <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/70 dark:bg-black/80 backdrop-blur-sm sm:p-4">
       <div className="w-full max-w-2xl max-h-[92dvh] flex flex-col rounded-t-3xl sm:rounded-3xl border border-slate-200 dark:border-white/12 bg-white dark:bg-[#121620] text-slate-900 dark:text-slate-100 shadow-2xl overflow-hidden">
@@ -441,10 +874,7 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
 
           <button
             type="button"
-            onClick={() => {
-              nightAmbient.stop();
-              onClose();
-            }}
+            onClick={handleCloseModal}
             className="min-h-[40px] min-w-[40px] rounded-xl text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-white/5 flex items-center justify-center cursor-pointer"
             aria-label="بستن"
           >
@@ -1413,19 +1843,33 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
                   </button>
                 </div>
 
-                <div className="grid grid-cols-2 gap-2">
+                <div className="grid grid-cols-3 gap-2">
                   <button
                     type="button"
                     disabled={cafeMembers.length === 0}
                     onClick={() => {
                       triggerHaptic('confirm', preferences.hapticFeedbackEnabled);
                       downloadCafeMembersBackup(cafeMembers);
-                      setAudioStatusMsg('فایل پشتیبان بانک اعضا با موفقیت دانلود شد.');
+                      setAudioStatusMsg('فایل اعضا دانلود شد.');
                     }}
-                    className="min-h-11 px-3 rounded-xl bg-blue-600 hover:bg-blue-500 disabled:opacity-45 text-white font-extrabold text-xs sm:text-sm inline-flex items-center justify-center gap-1.5 cursor-pointer shadow-xs whitespace-nowrap"
+                    className="min-h-11 px-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 disabled:opacity-45 text-white font-extrabold text-xs inline-flex items-center justify-center gap-1 cursor-pointer shadow-xs whitespace-nowrap"
                   >
-                    <Download className="w-4 h-4 shrink-0" />
-                    <span>اکسپورت اعضا</span>
+                    <Download className="w-3.5 h-3.5 shrink-0" />
+                    <span>اکسپورت</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={cafeMembers.length === 0 || isCreatingExportLink}
+                    onClick={() => void handleCreateOrUpdateExportLink()}
+                    className={`min-h-11 px-2.5 rounded-xl border font-extrabold text-xs inline-flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap transition-colors disabled:opacity-45 ${
+                      savedExportSlug
+                        ? 'border-amber-500 bg-amber-500 text-slate-950 shadow-xs'
+                        : 'border-amber-500/40 bg-amber-500/12 hover:bg-amber-500/20 text-amber-800 dark:text-amber-200'
+                    }`}
+                  >
+                    <Link2 className="w-3.5 h-3.5 shrink-0" />
+                    <span>لینک اکسپورت</span>
                   </button>
 
                   <button
@@ -1435,15 +1879,462 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
                       setMembersImportError(null);
                       setShowMembersImportPanel((prev) => !prev);
                     }}
-                    className={`min-h-11 px-3 rounded-xl border font-extrabold text-xs sm:text-sm inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors ${
+                    className={`min-h-11 px-2.5 rounded-xl border font-extrabold text-xs inline-flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap transition-colors ${
                       showMembersImportPanel
                         ? 'border-emerald-500 bg-emerald-600 text-white shadow-xs'
                         : 'border-emerald-500/40 bg-emerald-500/12 hover:bg-emerald-500/20 text-emerald-800 dark:text-emerald-200'
                     }`}
                   >
-                    <FileUp className="w-4 h-4 shrink-0" />
-                    <span>ایمپورت / مرج</span>
+                    <FileUp className="w-3.5 h-3.5 shrink-0" />
+                    <span>ایمپورت</span>
                   </button>
+                </div>
+
+                {savedExportSlug && (
+                  <div className="rounded-xl border border-amber-500/40 bg-white dark:bg-[#121620] p-2.5 space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="inline-flex items-center gap-1 p-0.5 rounded-lg border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#090B10]">
+                        {(['csv', 'json'] as const).map((fmt) => (
+                          <button
+                            key={fmt}
+                            type="button"
+                            onClick={() => {
+                              update({ membersExportFormat: fmt });
+                              setCopiedExportLink(false);
+                            }}
+                            className={`min-h-7 px-2.5 rounded-md text-[0.6875rem] font-extrabold uppercase cursor-pointer ${
+                              exportLinkFormat === fmt
+                                ? 'bg-amber-500 text-slate-950'
+                                : 'text-slate-600 dark:text-slate-300'
+                            }`}
+                          >
+                            {fmt}
+                          </button>
+                        ))}
+                      </div>
+                      <button
+                        type="button"
+                        disabled={isCreatingExportLink || cafeMembers.length === 0}
+                        onClick={() => void handleCreateOrUpdateExportLink()}
+                        className="min-h-7 px-2 rounded-lg border border-slate-200 dark:border-white/10 text-[0.6875rem] font-bold text-slate-600 dark:text-slate-300 hover:border-amber-500/50 inline-flex items-center gap-1 cursor-pointer disabled:opacity-45"
+                        title="به‌روزرسانی محتوای لینک"
+                      >
+                        <RefreshCw
+                          className={`w-3 h-3 ${isCreatingExportLink ? 'animate-spin' : ''}`}
+                        />
+                        <span>به‌روزرسانی</span>
+                      </button>
+                    </div>
+
+                    {isEditingExportSlug ? (
+                      <div className="flex items-center gap-1.5">
+                        <div className="flex-1 min-w-0 flex items-center rounded-lg border border-amber-500/60 bg-slate-50 dark:bg-[#090B10] px-2.5 min-h-9">
+                          <span dir="ltr" className="text-[0.6875rem] text-slate-400 shrink-0">
+                            .../share/
+                          </span>
+                          <input
+                            type="text"
+                            dir="ltr"
+                            value={exportSlugDraft}
+                            onChange={(e) => {
+                              setExportSlugDraft(e.target.value);
+                              if (urlSyncError) setUrlSyncError(null);
+                            }}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') {
+                                e.preventDefault();
+                                void handleCreateOrUpdateExportLink(exportSlugDraft);
+                              }
+                            }}
+                            placeholder="dialogue-club"
+                            className="flex-1 min-w-0 bg-transparent px-1 text-xs font-bold text-slate-900 dark:text-slate-100 text-left focus:outline-none"
+                          />
+                          <span dir="ltr" className="text-[0.6875rem] text-slate-400 shrink-0">
+                            .{exportLinkFormat}
+                          </span>
+                        </div>
+                        <button
+                          type="button"
+                          disabled={isCreatingExportLink}
+                          onClick={() => void handleCreateOrUpdateExportLink(exportSlugDraft)}
+                          className="min-h-9 px-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold inline-flex items-center gap-1 cursor-pointer shrink-0"
+                        >
+                          <Check className="w-3.5 h-3.5" />
+                          <span>ذخیره</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setExportSlugDraft(savedExportSlug);
+                            setIsEditingExportSlug(false);
+                          }}
+                          className="min-h-9 w-9 rounded-lg border border-slate-200 dark:border-white/10 text-slate-500 hover:text-slate-900 dark:hover:text-white flex items-center justify-center cursor-pointer shrink-0"
+                          aria-label="انصراف"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    ) : (
+                      <div className="flex items-center gap-1.5">
+                        <input
+                          type="text"
+                          readOnly
+                          dir="ltr"
+                          value={savedExportUrl}
+                          onFocus={(e) => e.currentTarget.select()}
+                          className="flex-1 min-w-0 min-h-9 rounded-lg border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#090B10] px-2.5 text-[0.6875rem] text-slate-800 dark:text-slate-200 text-left focus:outline-none"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => void handleCopyGeneratedExportLink()}
+                          className="min-h-9 px-2.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-extrabold inline-flex items-center gap-1 cursor-pointer shrink-0"
+                        >
+                          {copiedExportLink ? (
+                            <>
+                              <Check className="w-3.5 h-3.5" />
+                              <span>کپی شد</span>
+                            </>
+                          ) : (
+                            <>
+                              <Copy className="w-3.5 h-3.5" />
+                              <span>کپی</span>
+                            </>
+                          )}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setExportSlugDraft(savedExportSlug);
+                            setIsEditingExportSlug(true);
+                          }}
+                          className="min-h-9 w-9 rounded-lg border border-slate-200 dark:border-white/10 text-slate-600 dark:text-slate-300 hover:border-amber-500/60 hover:text-amber-600 dark:hover:text-amber-400 flex items-center justify-center cursor-pointer shrink-0"
+                          title="ویرایش لینک"
+                          aria-label="ویرایش لینک"
+                        >
+                          <Pencil className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => void handleRevokeExportLink()}
+                          className="min-h-9 w-9 rounded-lg border border-slate-200 dark:border-white/10 text-slate-500 hover:text-red-500 flex items-center justify-center cursor-pointer shrink-0"
+                          title="حذف لینک"
+                          aria-label="حذف لینک"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {/* Minimal URL Sync & Google Sheets Two-Way Sync */}
+                <div className="space-y-2 pt-1">
+                  <div className="flex items-center gap-1.5">
+                    {isEditingSyncUrl || !(preferences.membersSyncUrl ?? '').trim() ? (
+                      <>
+                        <div className="relative flex-1 min-w-0">
+                          <Link2 className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                          <input
+                            type="url"
+                            dir="ltr"
+                            value={syncUrlInput}
+                            onChange={(e) => {
+                              const nextVal = e.target.value;
+                              setSyncUrlInput(nextVal);
+                              if (urlSyncError) setUrlSyncError(null);
+                              if (pendingUrlMembers) setPendingUrlMembers(null);
+                              if (pendingPushConfirm) setPendingPushConfirm(false);
+                              if (pendingGoogleSheetPlan) setPendingGoogleSheetPlan(null);
+                            }}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') {
+                                e.preventDefault();
+                                handleSaveSyncUrl();
+                              }
+                            }}
+                            placeholder="https://... (گوگل‌شیت / CSV / JSON)"
+                            className="w-full min-h-10 rounded-xl border border-slate-300 dark:border-white/12 bg-white dark:bg-[#121620] pl-8 pr-3 text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 text-left focus:outline-none focus:border-amber-500"
+                          />
+                        </div>
+                        <button
+                          type="button"
+                          onClick={handleSaveSyncUrl}
+                          className="min-h-10 px-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-xs inline-flex items-center gap-1 cursor-pointer shrink-0"
+                          title="ذخیره لینک"
+                        >
+                          <Check className="w-3.5 h-3.5" />
+                          <span>ذخیره</span>
+                        </button>
+                        {(preferences.membersSyncUrl ?? '').trim() && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSyncUrlInput(preferences.membersSyncUrl ?? '');
+                              setUrlSyncError(null);
+                              setIsEditingSyncUrl(false);
+                            }}
+                            className="min-h-10 w-9 rounded-xl border border-slate-300 dark:border-white/12 text-slate-500 hover:text-slate-900 dark:hover:text-white flex items-center justify-center cursor-pointer shrink-0"
+                            aria-label="انصراف"
+                          >
+                            <X className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                      </>
+                    ) : (
+                      <>
+                        <div className="flex-1 min-w-0 min-h-10 rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#121620] px-2.5 flex items-center gap-1.5">
+                          <Link2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                          <span
+                            dir="ltr"
+                            className="flex-1 min-w-0 text-xs text-slate-800 dark:text-slate-200 text-left truncate"
+                            title={syncUrlInput}
+                          >
+                            {syncUrlInput}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => setIsEditingSyncUrl(true)}
+                            className="min-h-7 w-7 rounded-lg text-slate-500 hover:text-amber-600 dark:hover:text-amber-400 flex items-center justify-center cursor-pointer shrink-0"
+                            title="ویرایش لینک"
+                            aria-label="ویرایش لینک"
+                          >
+                            <Pencil className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </>
+                    )}
+                    <button
+                      type="button"
+                      disabled={
+                        isSyncingUrl ||
+                        isPushingUrl ||
+                        isApplyingGoogleSheetSync ||
+                        !syncUrlInput.trim()
+                      }
+                      onClick={() => {
+                        setPendingPushConfirm(false);
+                        void handleFetchMembersFromUrl();
+                      }}
+                      className="min-h-10 px-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 disabled:opacity-45 text-slate-950 font-extrabold text-xs inline-flex items-center gap-1 cursor-pointer disabled:cursor-not-allowed shrink-0"
+                    >
+                      <RefreshCw
+                        className={`w-3.5 h-3.5 ${isSyncingUrl ? 'animate-spin' : ''}`}
+                      />
+                      <span>سینک</span>
+                    </button>
+                    {!isGoogleSheetsUrl(syncUrlInput) && (
+                      <button
+                        type="button"
+                        disabled={
+                          isPushingUrl ||
+                          isSyncingUrl ||
+                          !syncUrlInput.trim() ||
+                          cafeMembers.length === 0
+                        }
+                        onClick={() => {
+                          setUrlSyncError(null);
+                          setPendingUrlMembers(null);
+                          setPendingPushConfirm((prev) => !prev);
+                        }}
+                        className="min-h-10 px-2.5 rounded-xl border border-blue-500/40 bg-blue-500/12 hover:bg-blue-500/20 disabled:opacity-45 text-blue-800 dark:text-blue-200 font-extrabold text-xs inline-flex items-center gap-1 cursor-pointer disabled:cursor-not-allowed shrink-0"
+                      >
+                        <Send className="w-3.5 h-3.5" />
+                        <span>ارسال</span>
+                      </button>
+                    )}
+                  </div>
+
+                  {(isGoogleSheetsUrl(syncUrlInput) || (!needsGoogleAuth && googleUser)) && (
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      {needsGoogleAuth ? (
+                        <button
+                          type="button"
+                          disabled={isLoggingInGoogle}
+                          onClick={() => void handleGoogleLogin()}
+                          className="gsi-material-button"
+                        >
+                          <div className="gsi-material-button-state" />
+                          <div className="gsi-material-button-content-wrapper">
+                            <div className="gsi-material-button-icon">
+                              <svg
+                                version="1.1"
+                                xmlns="http://www.w3.org/2000/svg"
+                                viewBox="0 0 48 48"
+                                style={{ display: 'block' }}
+                              >
+                                <path
+                                  fill="#EA4335"
+                                  d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"
+                                />
+                                <path
+                                  fill="#4285F4"
+                                  d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"
+                                />
+                                <path
+                                  fill="#FBBC05"
+                                  d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"
+                                />
+                                <path
+                                  fill="#34A853"
+                                  d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"
+                                />
+                                <path fill="none" d="M0 0h48v48H0z" />
+                              </svg>
+                            </div>
+                            <span className="gsi-material-button-contents">
+                              {isLoggingInGoogle ? 'در حال اتصال...' : 'Sign in with Google'}
+                            </span>
+                          </div>
+                        </button>
+                      ) : (
+                        <div className="w-full rounded-xl border border-emerald-500/30 bg-emerald-500/8 px-3 py-1.5 flex items-center justify-between gap-2 text-[0.6875rem]">
+                          <span
+                            dir="ltr"
+                            className="font-bold text-emerald-800 dark:text-emerald-200 truncate"
+                          >
+                            {googleUser?.email || googleUser?.displayName || 'Google متصل'}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => void handleGoogleLogout()}
+                            className="text-slate-500 hover:text-red-500 font-bold shrink-0 cursor-pointer"
+                          >
+                            خروج
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {urlSyncError && (
+                    <div className="rounded-xl border border-red-500/35 bg-red-500/10 px-3 py-2 text-xs font-bold text-red-700 dark:text-red-200">
+                      {urlSyncError}
+                    </div>
+                  )}
+
+                  {pendingGoogleSheetPlan && (
+                    <div className="rounded-xl border border-amber-500/45 bg-amber-500/10 p-3 space-y-2.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-extrabold text-amber-950 dark:text-amber-200 truncate">
+                          {pendingGoogleSheetPlan.spreadsheetTitle} · {pendingGoogleSheetPlan.sheetTitle}
+                        </span>
+                      </div>
+
+                      <div className="space-y-1 text-[0.6875rem] font-bold text-slate-800 dark:text-slate-200 tabular-nums">
+                        <div>
+                          از شیت به برنامه: {toPersianDigits(pendingGoogleSheetPlan.addedToLocalCount)} جدید ·{' '}
+                          {toPersianDigits(pendingGoogleSheetPlan.updatedInLocalCount)} ویرایش
+                        </div>
+                        <div>
+                          به گوگل‌شیت: {toPersianDigits(pendingGoogleSheetPlan.rowsToAppend.length)} ردیف جدید ·{' '}
+                          {toPersianDigits(pendingGoogleSheetPlan.rowsToUpdate.length)} ردیف ویرایش
+                        </div>
+                        {(pendingGoogleSheetPlan.rowsToAppend.length > 0 ||
+                          pendingGoogleSheetPlan.rowsToUpdate.length > 0) && (
+                          <div className="text-slate-600 dark:text-slate-400 truncate">
+                            {[
+                              ...pendingGoogleSheetPlan.rowsToAppend.map((r) => r.memberName),
+                              ...pendingGoogleSheetPlan.rowsToUpdate.map((r) => r.memberName),
+                            ]
+                              .slice(0, 4)
+                              .join('، ')}
+                            {pendingGoogleSheetPlan.rowsToAppend.length +
+                              pendingGoogleSheetPlan.rowsToUpdate.length >
+                            4
+                              ? ' ...'
+                              : ''}
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="flex items-center justify-end gap-2">
+                        <button
+                          type="button"
+                          disabled={isApplyingGoogleSheetSync}
+                          onClick={() => setPendingGoogleSheetPlan(null)}
+                          className="min-h-8 px-3 rounded-lg border border-slate-300 dark:border-white/15 bg-white dark:bg-[#121620] text-xs font-bold text-slate-700 dark:text-slate-200 cursor-pointer"
+                        >
+                          انصراف
+                        </button>
+                        <button
+                          type="button"
+                          disabled={isApplyingGoogleSheetSync}
+                          onClick={() => void handleConfirmGoogleSheetSync()}
+                          className="min-h-8 px-3.5 rounded-lg bg-amber-500 hover:bg-amber-400 disabled:opacity-50 text-slate-950 text-xs font-extrabold cursor-pointer"
+                        >
+                          {isApplyingGoogleSheetSync ? 'در حال ثبت...' : 'تایید و همگام‌سازی'}
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
+                  {pendingPushConfirm && (
+                    <div className="rounded-xl border border-blue-500/40 bg-blue-500/10 p-2.5 flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-xs font-bold text-blue-900 dark:text-blue-200 tabular-nums">
+                        ارسال {toPersianDigits(cafeMembers.length)} عضو به لینک
+                      </span>
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          disabled={isPushingUrl}
+                          onClick={() => void handlePushMembersToUrl('csv')}
+                          className="min-h-8 px-2.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-xs font-extrabold cursor-pointer"
+                        >
+                          CSV
+                        </button>
+                        <button
+                          type="button"
+                          disabled={isPushingUrl}
+                          onClick={() => void handlePushMembersToUrl('json')}
+                          className="min-h-8 px-2.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-extrabold cursor-pointer"
+                        >
+                          JSON
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setPendingPushConfirm(false)}
+                          className="min-h-8 w-8 rounded-lg border border-slate-300 dark:border-white/15 text-slate-500 hover:text-slate-900 dark:hover:text-white flex items-center justify-center cursor-pointer"
+                          aria-label="انصراف"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
+                  {pendingUrlMembers && (
+                    <div className="rounded-xl border border-emerald-500/40 bg-emerald-500/10 p-2.5 flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-xs font-bold text-emerald-900 dark:text-emerald-200 tabular-nums">
+                        {toPersianDigits(pendingUrlMembers.length)} عضو دریافت شد
+                      </span>
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => handleConfirmUrlSync('merge')}
+                          className="min-h-8 px-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold inline-flex items-center gap-1 cursor-pointer"
+                        >
+                          <GitMerge className="w-3.5 h-3.5" />
+                          <span>مرج</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleConfirmUrlSync('replace')}
+                          className="min-h-8 px-2.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-extrabold inline-flex items-center gap-1 cursor-pointer"
+                        >
+                          <RotateCcw className="w-3.5 h-3.5" />
+                          <span>جایگزینی</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setPendingUrlMembers(null)}
+                          className="min-h-8 w-8 rounded-lg border border-slate-300 dark:border-white/15 text-slate-500 hover:text-slate-900 dark:hover:text-white flex items-center justify-center cursor-pointer"
+                          aria-label="انصراف"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                  )}
                 </div>
 
                 {showMembersImportPanel && (
@@ -1451,7 +2342,7 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
                     <input
                       ref={membersImportFileInputRef}
                       type="file"
-                      accept=".json,application/json,text/plain"
+                      accept=".json,.csv,text/csv,application/json,text/plain"
                       onChange={handleSelectMembersImportFile}
                       className="hidden"
                     />
@@ -1462,7 +2353,7 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
                       className="w-full min-h-10 rounded-xl border border-emerald-500/40 bg-emerald-500/12 hover:bg-emerald-500/20 text-emerald-800 dark:text-emerald-200 font-extrabold text-xs inline-flex items-center justify-center gap-1.5 cursor-pointer"
                     >
                       <FileUp className="w-4 h-4" />
-                      <span>انتخاب فایل پشتیبان اعضا (.json)</span>
+                      <span>انتخاب فایل (.json / .csv)</span>
                     </button>
 
                     <textarea
@@ -1473,7 +2364,7 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
                         setMembersImportText(e.target.value);
                         if (membersImportError) setMembersImportError(null);
                       }}
-                      placeholder="یا متن JSON فایل پشتیبان اعضا را اینجا Paste کنید..."
+                      placeholder="یا متن JSON / CSV را اینجا Paste کنید..."
                       className="w-full rounded-xl border border-slate-300 dark:border-white/12 bg-slate-50 dark:bg-[#090B10] p-2.5 text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 text-left focus:outline-none focus:border-amber-500 resize-y"
                     />
 
@@ -1653,10 +2544,7 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
 
           <button
             type="button"
-            onClick={() => {
-              nightAmbient.stop();
-              onClose();
-            }}
+            onClick={handleCloseModal}
             className="min-h-[46px] px-6 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-sm cursor-pointer"
           >
             تایید و بستن

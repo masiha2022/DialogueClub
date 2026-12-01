@@ -1,13 +1,21 @@
 import { buildPortraitAvatarDataUrl } from '../data/defaultCafeMembers';
-import { CafeMember } from '../types/game';
-import { normalizeBirthDate } from './jalali';
+import { CafeMember, MemberGender } from '../types/game';
+import {
+  buildBirthDateString,
+  gregorianToJalali,
+  JALALI_MONTH_NAMES,
+  normalizeBirthDate,
+  parseBirthDate,
+} from './jalali';
 import {
   generateLocalId,
   getMemberPhones,
   memberHasPhone,
   membersShareAnyPhone,
   normalizePhoneForMatch,
+  parsePhoneListInput,
   syncMemberPhoneFields,
+  toEnglishDigits,
 } from './persian';
 
 interface CafeMembersBackupPayload {
@@ -29,6 +37,32 @@ export function serializeCafeMembersBackup(members: CafeMember[]): string {
   return JSON.stringify(payload, null, 2);
 }
 
+function escapeCsvCell(value: string): string {
+  if (/[",\r\n]/.test(value)) {
+    return `"${value.replace(/"/g, '""')}"`;
+  }
+  return value;
+}
+
+export function serializeCafeMembersCsv(members: CafeMember[]): string {
+  const header = ['Name', 'Mob', 'Gender', 'Day', 'Month', 'Year', 'Des', 'ID'];
+  const lines = [header.join(',')];
+
+  for (const m of members) {
+    const phones = getMemberPhones(m).join(', ');
+    const gender = m.gender === 'male' ? 'آقا' : m.gender === 'female' ? 'خانم' : '';
+    const parsedBirth = parseBirthDate(m.birthDate);
+    const day = parsedBirth ? String(parsedBirth.day) : '';
+    const month = parsedBirth ? String(parsedBirth.month) : '';
+    const year = parsedBirth?.year ? String(parsedBirth.year) : '';
+    const notes = m.notes ?? '';
+    const row = [m.name, phones, gender, day, month, year, notes, m.id].map(escapeCsvCell);
+    lines.push(row.join(','));
+  }
+
+  return lines.join('\r\n');
+}
+
 export function downloadCafeMembersBackup(members: CafeMember[]): void {
   const json = serializeCafeMembersBackup(members);
   const blob = new Blob([json], { type: 'application/json;charset=utf-8' });
@@ -43,10 +77,291 @@ export function downloadCafeMembersBackup(members: CafeMember[]): void {
   URL.revokeObjectURL(url);
 }
 
+function detectCsvDelimiter(headerLine: string): string {
+  let commas = 0;
+  let semis = 0;
+  let tabs = 0;
+  let inQuotes = false;
+  for (let i = 0; i < headerLine.length; i++) {
+    const ch = headerLine[i];
+    if (ch === '"') {
+      inQuotes = !inQuotes;
+    } else if (!inQuotes) {
+      if (ch === ',') commas++;
+      else if (ch === ';') semis++;
+      else if (ch === '\t') tabs++;
+    }
+  }
+  if (tabs > commas && tabs >= semis) return '\t';
+  if (semis > commas) return ';';
+  return ',';
+}
+
+function parseCsvRows(rawText: string): string[][] {
+  const cleaned = rawText.replace(/^\uFEFF/, '');
+  const firstLineEnd = cleaned.search(/\r?\n/);
+  const headerLine = firstLineEnd === -1 ? cleaned : cleaned.slice(0, firstLineEnd);
+  const delimiter = detectCsvDelimiter(headerLine);
+
+  const rows: string[][] = [];
+  let row: string[] = [];
+  let cell = '';
+  let inQuotes = false;
+
+  for (let i = 0; i < cleaned.length; i++) {
+    const ch = cleaned[i];
+    if (inQuotes) {
+      if (ch === '"') {
+        if (cleaned[i + 1] === '"') {
+          cell += '"';
+          i++;
+        } else {
+          inQuotes = false;
+        }
+      } else {
+        cell += ch;
+      }
+      continue;
+    }
+
+    if (ch === '"') {
+      inQuotes = true;
+    } else if (ch === delimiter) {
+      row.push(cell.trim());
+      cell = '';
+    } else if (ch === '\r') {
+      if (cleaned[i + 1] === '\n') i++;
+      row.push(cell.trim());
+      if (row.some((v) => v.length > 0)) rows.push(row);
+      row = [];
+      cell = '';
+    } else if (ch === '\n') {
+      row.push(cell.trim());
+      if (row.some((v) => v.length > 0)) rows.push(row);
+      row = [];
+      cell = '';
+    } else {
+      cell += ch;
+    }
+  }
+
+  row.push(cell.trim());
+  if (row.some((v) => v.length > 0)) {
+    rows.push(row);
+  }
+  return rows;
+}
+
+export interface MemberCsvColumnMap {
+  nameIdx: number;
+  phoneIdx: number;
+  genderIdx: number;
+  dayIdx: number;
+  monthIdx: number;
+  yearIdx: number;
+  birthDateIdx: number;
+  notesIdx: number;
+  idIdx: number;
+  submissionIdIdx: number;
+  submittedAtIdx: number;
+}
+
+export function normalizeCsvHeaderKey(header: string): string {
+  return toEnglishDigits(header)
+    .trim()
+    .toLowerCase()
+    .replace(/[\s_-]+/g, '');
+}
+
+export function parseCsvGender(raw: string): MemberGender | undefined {
+  const val = raw.trim().toLowerCase();
+  if (!val) return undefined;
+  if (
+    val === 'آقا' ||
+    val === 'مرد' ||
+    val === 'پسر' ||
+    val === 'male' ||
+    val === 'm' ||
+    val === 'man'
+  ) {
+    return 'male';
+  }
+  if (
+    val === 'خانم' ||
+    val === 'زن' ||
+    val === 'دختر' ||
+    val === 'female' ||
+    val === 'f' ||
+    val === 'woman'
+  ) {
+    return 'female';
+  }
+  return undefined;
+}
+
+export function parseCsvMonth(raw: string): number | undefined {
+  const clean = toEnglishDigits(raw).trim();
+  if (!clean) return undefined;
+  const num = Number(clean);
+  if (Number.isInteger(num) && num >= 1 && num <= 12) return num;
+  const monthIdx = JALALI_MONTH_NAMES.findIndex((m) => m === clean);
+  return monthIdx !== -1 ? monthIdx + 1 : undefined;
+}
+
+export function parseCsvPhoneCell(raw: string): string[] {
+  const items = parsePhoneListInput(raw);
+  return items.map((item) => {
+    const norm = normalizePhoneForMatch(item);
+    if (/^09\d{9}$/.test(norm)) return norm;
+    return item;
+  });
+}
+
+export function findMemberCsvColumnIndices(headerRow: string[]): MemberCsvColumnMap {
+  const headers = headerRow.map(normalizeCsvHeaderKey);
+  const findCol = (aliases: string[]): number =>
+    headers.findIndex((h) => aliases.includes(h));
+
+  return {
+    nameIdx: findCol(['name', 'fullname', 'player', 'نام', 'نامونامخانوادگی', 'نامبازیکن']),
+    phoneIdx: findCol([
+      'mob',
+      'mobile',
+      'phone',
+      'phones',
+      'tel',
+      'cell',
+      'شماره',
+      'شمارهتماس',
+      'موبایل',
+      'تلفن',
+      'شمارهموبایل',
+    ]),
+    genderIdx: findCol(['gender', 'sex', 'جنسیت']),
+    dayIdx: findCol(['day', 'روز', 'روزتولد']),
+    monthIdx: findCol(['month', 'ماه', 'ماهتولد']),
+    yearIdx: findCol(['year', 'سال', 'سالتولد']),
+    birthDateIdx: findCol(['birthdate', 'dob', 'تولد', 'تاریختولد']),
+    notesIdx: findCol(['des', 'desc', 'description', 'notes', 'note', 'توضیحات', 'توضیح', 'یادداشت']),
+    idIdx: findCol(['id']),
+    submissionIdIdx: findCol(['submissionid']),
+    submittedAtIdx: findCol(['submittedat', 'createdat']),
+  };
+}
+
+export function parseCsvRowToCafeMember(
+  cols: string[],
+  colMap: MemberCsvColumnMap,
+  avatarIndex = 0
+): CafeMember | null {
+  if (colMap.nameIdx === -1) return null;
+  const name = (cols[colMap.nameIdx] ?? '').trim();
+  if (!name) return null;
+
+  const rawPhone = colMap.phoneIdx !== -1 ? cols[colMap.phoneIdx] ?? '' : '';
+  const syncedPhones = syncMemberPhoneFields(parseCsvPhoneCell(rawPhone));
+  const gender = colMap.genderIdx !== -1 ? parseCsvGender(cols[colMap.genderIdx] ?? '') : undefined;
+
+  let birthDate =
+    colMap.birthDateIdx !== -1 ? normalizeBirthDate(cols[colMap.birthDateIdx] ?? '') : undefined;
+  if (!birthDate && colMap.dayIdx !== -1 && colMap.monthIdx !== -1) {
+    const dayNum = Number(toEnglishDigits(cols[colMap.dayIdx] ?? '').trim());
+    const monthNum = parseCsvMonth(cols[colMap.monthIdx] ?? '');
+    const rawYearStr =
+      colMap.yearIdx !== -1 ? toEnglishDigits(cols[colMap.yearIdx] ?? '').trim() : '';
+    let yearNum: number | undefined;
+    if (rawYearStr) {
+      const parsedY = Number(rawYearStr);
+      if (Number.isInteger(parsedY)) {
+        if (parsedY >= 1280 && parsedY <= 1420) {
+          yearNum = parsedY;
+        } else if (parsedY >= 1 && parsedY <= 99) {
+          yearNum = parsedY <= 15 ? 1400 + parsedY : 1300 + parsedY;
+        } else if (
+          parsedY >= 1920 &&
+          parsedY <= 2030 &&
+          monthNum &&
+          Number.isInteger(dayNum)
+        ) {
+          const j = gregorianToJalali(parsedY, monthNum, dayNum);
+          birthDate = buildBirthDateString(j.month, j.day, j.year);
+        }
+      }
+    }
+    if (!birthDate && monthNum && Number.isInteger(dayNum) && dayNum >= 1 && dayNum <= 31) {
+      birthDate = buildBirthDateString(monthNum, dayNum, yearNum);
+    }
+  }
+
+  const notesRaw = colMap.notesIdx !== -1 ? (cols[colMap.notesIdx] ?? '').trim() : '';
+  const notes = notesRaw || undefined;
+
+  const explicitId = colMap.idIdx !== -1 ? (cols[colMap.idIdx] ?? '').trim() : '';
+  const submissionId =
+    colMap.submissionIdIdx !== -1 ? (cols[colMap.submissionIdIdx] ?? '').trim() : '';
+  const id = explicitId || (submissionId ? `tally-${submissionId}` : generateLocalId('member'));
+
+  let createdAt = Date.now();
+  if (colMap.submittedAtIdx !== -1 && cols[colMap.submittedAtIdx]) {
+    const rawDate = cols[colMap.submittedAtIdx].trim();
+    const parsedTs = Date.parse(
+      /^\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}/.test(rawDate)
+        ? rawDate.replace(' ', 'T')
+        : rawDate
+    );
+    if (Number.isFinite(parsedTs)) {
+      createdAt = parsedTs;
+    }
+  }
+
+  return {
+    id,
+    name,
+    phone: syncedPhones.phone,
+    ...(syncedPhones.phones ? { phones: syncedPhones.phones } : {}),
+    gender,
+    birthDate,
+    avatarUrl: buildPortraitAvatarDataUrl(avatarIndex),
+    notes,
+    createdAt,
+  };
+}
+
+function parseCsvMembersImport(trimmed: string): CafeMember[] {
+  const rows = parseCsvRows(trimmed);
+  if (rows.length < 2) {
+    throw new Error('فایل CSV باید حداقل یک ردیف سرستون و یک ردیف عضو داشته باشد.');
+  }
+
+  const colMap = findMemberCsvColumnIndices(rows[0]);
+  if (colMap.nameIdx === -1) {
+    throw new Error('ستون نام (Name / نام) در فایل CSV یافت نشد.');
+  }
+
+  const normalized: CafeMember[] = [];
+  for (let r = 1; r < rows.length; r++) {
+    const member = parseCsvRowToCafeMember(rows[r], colMap, normalized.length);
+    if (member) {
+      normalized.push(member);
+    }
+  }
+
+  if (normalized.length === 0) {
+    throw new Error('هیچ عضو معتبری در فایل CSV یافت نشد.');
+  }
+
+  return normalized;
+}
+
 export function parseCafeMembersImport(rawText: string): CafeMember[] {
   const trimmed = rawText.trim();
   if (!trimmed) {
     throw new Error('لطفاً فایل یا متن پشتیبان اعضا را وارد کنید.');
+  }
+
+  const looksLikeJson = trimmed.startsWith('{') || trimmed.startsWith('[');
+  if (!looksLikeJson) {
+    return parseCsvMembersImport(trimmed);
   }
 
   let parsed: unknown;
@@ -155,10 +470,21 @@ export function mergeCafeMembers(
 
     if (matchIdx !== -1) {
       const cur = next[matchIdx];
-      const nextNotes =
-        item.notes && cur.notes && item.notes !== cur.notes
-          ? `${cur.notes}\n${item.notes}`
-          : item.notes || cur.notes;
+      const noteLines: string[] = [];
+      const seenNoteLines = new Set<string>();
+      for (const rawBlock of [cur.notes, item.notes]) {
+        if (!rawBlock?.trim()) continue;
+        for (const line of rawBlock.split('\n')) {
+          const cleanLine = line.trim();
+          if (!cleanLine) continue;
+          const lineKey = cleanLine.toLowerCase();
+          if (!seenNoteLines.has(lineKey)) {
+            seenNoteLines.add(lineKey);
+            noteLines.push(cleanLine);
+          }
+        }
+      }
+      const nextNotes = noteLines.length > 0 ? noteLines.join('\n') : undefined;
       const nextAvatar =
         item.avatarUrl && !item.avatarUrl.startsWith('data:image/svg+xml')
           ? item.avatarUrl

@@ -304,6 +304,18 @@ export function parseFullCafeBackup(rawText: string): FullCafeBackupPayload {
       rawPrefs.memberContactMethod === 'phone'
         ? rawPrefs.memberContactMethod
         : DEFAULT_APP_PREFERENCES.memberContactMethod,
+    membersSyncUrl:
+      typeof rawPrefs.membersSyncUrl === 'string' &&
+      /^https?:\/\//i.test(rawPrefs.membersSyncUrl.trim())
+        ? rawPrefs.membersSyncUrl.trim()
+        : '',
+    membersExportSlug:
+      typeof rawPrefs.membersExportSlug === 'string' &&
+      /^[A-Za-z0-9_-]{3,64}$/.test(rawPrefs.membersExportSlug.trim())
+        ? rawPrefs.membersExportSlug.trim()
+        : '',
+    membersExportFormat:
+      rawPrefs.membersExportFormat === 'json' ? 'json' : 'csv',
   };
 
   const lastMoveCards = Array.isArray(rawData.lastMoveCards)

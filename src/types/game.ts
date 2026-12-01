@@ -114,6 +114,9 @@ export type MemberContactMethod = 'phone' | 'telegram' | 'whatsapp';
 
 export interface AppPreferences {
   memberContactMethod: MemberContactMethod;
+  membersSyncUrl?: string;
+  membersExportSlug?: string;
+  membersExportFormat?: 'csv' | 'json';
   nightTrackId: NightTrackId;
   nightCustomTrackName: string;
   customNightTracks: CustomNightTrack[];

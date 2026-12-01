@@ -26,6 +26,7 @@ export function normalizePhoneForMatch(phone: string): string {
   if (!ascii) return '';
   if (ascii.startsWith('+98')) return `0${ascii.slice(3)}`;
   if (ascii.startsWith('0098')) return `0${ascii.slice(4)}`;
+  if (/^98\d{10}$/.test(ascii)) return `0${ascii.slice(2)}`;
   return ascii;
 }
 
@@ -132,10 +133,12 @@ export function memberMatchesPhoneQuery(
   return getMemberPhones(member).some((p) => {
     const lower = p.toLowerCase();
     const norm = normalizePhoneForMatch(p);
+    const intl = toInternationalPhoneDigits(p);
     return (
       lower.includes(q) ||
       toPersianDigits(p).includes(q) ||
-      Boolean(norm && asciiQ && norm.includes(asciiQ))
+      Boolean(norm && asciiQ && norm.includes(asciiQ)) ||
+      Boolean(intl && asciiQ && intl.includes(asciiQ))
     );
   });
 }

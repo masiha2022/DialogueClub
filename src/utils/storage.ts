@@ -62,6 +62,9 @@ export const DEFAULT_APP_PREFERENCES: AppPreferences = {
   cardVisualTheme: 'auto',
   uiScale: 100,
   memberContactMethod: 'phone',
+  membersSyncUrl: '',
+  membersExportSlug: '',
+  membersExportFormat: 'csv',
 };
 
 export const MIN_UI_SCALE = 75;
@@ -143,6 +146,18 @@ export function loadAppPreferences(): AppPreferences {
         parsed.memberContactMethod === 'phone'
           ? parsed.memberContactMethod
           : DEFAULT_APP_PREFERENCES.memberContactMethod,
+      membersSyncUrl:
+        typeof parsed.membersSyncUrl === 'string' &&
+        /^https?:\/\//i.test(parsed.membersSyncUrl.trim())
+          ? parsed.membersSyncUrl.trim()
+          : '',
+      membersExportSlug:
+        typeof parsed.membersExportSlug === 'string' &&
+        /^[A-Za-z0-9_-]{3,64}$/.test(parsed.membersExportSlug.trim())
+          ? parsed.membersExportSlug.trim()
+          : '',
+      membersExportFormat:
+        parsed.membersExportFormat === 'json' ? 'json' : 'csv',
     };
   } catch {
     return DEFAULT_APP_PREFERENCES;
