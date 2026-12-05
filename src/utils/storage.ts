@@ -1,4 +1,5 @@
 import { DEFAULT_CAFE_MEMBERS } from '../data/defaultCafeMembers';
+import { DEFAULT_CAFE_MENU } from '../data/defaultCafeMenu';
 import { DEFAULT_SCENARIOS } from '../data/defaultScenarios';
 import { DEFAULT_LAST_MOVE_CARDS, DEFAULT_ROSTERS } from '../data/lastMoveCards';
 import {
@@ -6,6 +7,8 @@ import {
   AppPreferences,
   CafeColumnIconName,
   CafeMember,
+  CafeMenuCategory,
+  CafeMenuItem,
   CafeOrderColumn,
   HomeLobbyPlayer,
   LastMoveCard,
@@ -62,6 +65,9 @@ export const DEFAULT_APP_PREFERENCES: AppPreferences = {
   cardVisualTheme: 'auto',
   uiScale: 100,
   memberContactMethod: 'phone',
+  baristaPhone: '',
+  baristaMessageMethod: 'sms',
+  cardDistributionMethod: 'sms',
   membersSyncUrl: '',
   membersExportSlug: '',
   membersExportFormat: 'csv',
@@ -141,11 +147,28 @@ export function loadAppPreferences(): AppPreferences {
       cardVisualTheme: parsed.cardVisualTheme ?? DEFAULT_APP_PREFERENCES.cardVisualTheme,
       uiScale: clampUiScale(parsed.uiScale),
       memberContactMethod:
+        parsed.memberContactMethod === 'bale' ||
         parsed.memberContactMethod === 'telegram' ||
         parsed.memberContactMethod === 'whatsapp' ||
         parsed.memberContactMethod === 'phone'
           ? parsed.memberContactMethod
           : DEFAULT_APP_PREFERENCES.memberContactMethod,
+      baristaPhone:
+        typeof parsed.baristaPhone === 'string' ? parsed.baristaPhone.trim() : '',
+      baristaMessageMethod:
+        parsed.baristaMessageMethod === 'bale' ||
+        parsed.baristaMessageMethod === 'telegram' ||
+        parsed.baristaMessageMethod === 'whatsapp' ||
+        parsed.baristaMessageMethod === 'sms'
+          ? parsed.baristaMessageMethod
+          : DEFAULT_APP_PREFERENCES.baristaMessageMethod,
+      cardDistributionMethod:
+        parsed.cardDistributionMethod === 'bale' ||
+        parsed.cardDistributionMethod === 'telegram' ||
+        parsed.cardDistributionMethod === 'whatsapp' ||
+        parsed.cardDistributionMethod === 'sms'
+          ? parsed.cardDistributionMethod
+          : DEFAULT_APP_PREFERENCES.cardDistributionMethod,
       membersSyncUrl:
         typeof parsed.membersSyncUrl === 'string' &&
         /^https?:\/\//i.test(parsed.membersSyncUrl.trim())
@@ -525,6 +548,123 @@ export function loadCafeOrderColumns(): CafeOrderColumn[] {
   }
 }
 
+const CAFE_MENU_KEY = 'dialogue_cafe_menu_v1';
+const VALID_CAFE_MENU_CATEGORIES = new Set<CafeMenuCategory>([
+  'hot',
+  'cold',
+  'ice-cream',
+  'hookah',
+  'food',
+]);
+
+export function sanitizeMenuOrdersRecord(
+  raw: unknown
+): Record<string, number> | undefined {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
+  const cleaned: Record<string, number> = {};
+  let hasAny = false;
+  for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
+    const qty = typeof v === 'number' && Number.isFinite(v) ? Math.floor(v) : 0;
+    if (k && qty > 0) {
+      cleaned[k] = qty;
+      hasAny = true;
+    }
+  }
+  return hasAny ? cleaned : undefined;
+}
+
+export function normalizeCafeMenuItems(raw: unknown): CafeMenuItem[] {
+  if (!Array.isArray(raw)) return DEFAULT_CAFE_MENU;
+  const items: CafeMenuItem[] = [];
+  const seenIds = new Set<string>();
+  for (const entry of raw) {
+    if (!entry || typeof entry !== 'object') continue;
+    const obj = entry as Record<string, unknown>;
+    const name = typeof obj.name === 'string' ? obj.name.trim() : '';
+    if (!name) continue;
+    const category = VALID_CAFE_MENU_CATEGORIES.has(obj.category as CafeMenuCategory)
+      ? (obj.category as CafeMenuCategory)
+      : 'hot';
+    const rawPrice =
+      typeof obj.price === 'number' && Number.isFinite(obj.price)
+        ? Math.max(0, Math.round(obj.price))
+        : 0;
+    let id =
+      typeof obj.id === 'string' && obj.id.trim()
+        ? obj.id.trim()
+        : generateLocalId('menu');
+    while (seenIds.has(id)) {
+      id = generateLocalId('menu');
+    }
+    seenIds.add(id);
+    items.push({ id, name, category, price: rawPrice });
+  }
+  return items;
+}
+
+const CAFE_MENU_QUICK_SEED_KEY = 'dialogue_cafe_menu_quick_seed_v1';
+
+export function loadCafeMenu(): CafeMenuItem[] {
+  try {
+    const raw = window.localStorage.getItem(CAFE_MENU_KEY);
+    if (!raw) {
+      saveCafeMenu(DEFAULT_CAFE_MENU);
+      window.localStorage.setItem(CAFE_MENU_QUICK_SEED_KEY, '1');
+      return DEFAULT_CAFE_MENU;
+    }
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return DEFAULT_CAFE_MENU;
+    let items = normalizeCafeMenuItems(parsed);
+
+    if (window.localStorage.getItem(CAFE_MENU_QUICK_SEED_KEY) !== '1') {
+      const hasTea = items.some(
+        (i) => i.id === 'menu-hot-tea' || i.name.trim() === 'چای'
+      );
+      const hasWater = items.some(
+        (i) => i.id === 'menu-cold-water' || i.name.trim() === 'آب'
+      );
+      const next = [...items];
+      let changed = false;
+      if (!hasTea) {
+        const defaultTea = DEFAULT_CAFE_MENU.find((i) => i.id === 'menu-hot-tea');
+        if (defaultTea) {
+          next.unshift(defaultTea);
+          changed = true;
+        }
+      }
+      if (!hasWater) {
+        const defaultWater = DEFAULT_CAFE_MENU.find((i) => i.id === 'menu-cold-water');
+        if (defaultWater) {
+          const firstColdIdx = next.findIndex((i) => i.category === 'cold');
+          if (firstColdIdx >= 0) {
+            next.splice(firstColdIdx, 0, defaultWater);
+          } else {
+            next.push(defaultWater);
+          }
+          changed = true;
+        }
+      }
+      if (changed) {
+        items = next;
+        saveCafeMenu(items);
+      }
+      window.localStorage.setItem(CAFE_MENU_QUICK_SEED_KEY, '1');
+    }
+
+    return items;
+  } catch {
+    return DEFAULT_CAFE_MENU;
+  }
+}
+
+export function saveCafeMenu(items: CafeMenuItem[]): void {
+  try {
+    window.localStorage.setItem(CAFE_MENU_KEY, JSON.stringify(items));
+  } catch {
+    // ignore
+  }
+}
+
 export function saveCafeOrderColumns(columns: CafeOrderColumn[]): void {
   try {
     window.localStorage.setItem(CAFE_ORDER_COLUMNS_KEY, JSON.stringify(columns));
@@ -570,6 +710,7 @@ export function loadHomeLobbyPlayers(): HomeLobbyPlayer[] {
           Array.isArray(p?.checks) && p.checks.length === 4
             ? [Boolean(p.checks[0]), Boolean(p.checks[1]), Boolean(p.checks[2]), Boolean(p.checks[3])]
             : [false, false, false, false],
+        menuOrders: sanitizeMenuOrdersRecord(p?.menuOrders),
       };
     });
     while (normalized.length < DEFAULT_SEAT_COUNT) {

@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { motion } from 'motion/react';
 import {
   ArrowRight,
@@ -6,20 +6,31 @@ import {
   Check,
   Eye,
   EyeOff,
+  MessageCircle,
+  MessageCircleMore,
   MessageSquare,
+  Phone,
+  PhoneOff,
   Play,
+  RotateCcw,
   Send,
   Shuffle,
   Users,
   X,
 } from 'lucide-react';
-import { AssignedPlayerRole, ScenarioVisualThemeId } from '../../types/game';
+import {
+  AssignedPlayerRole,
+  BaristaMessageMethod,
+  ScenarioVisualThemeId,
+} from '../../types/game';
 import { triggerHaptic } from '../../utils/haptics';
 import {
+  buildDirectMessageHref,
   getReadableRoleColor,
   getRoleTeamLabel,
   hexToRgba,
   inferRoleTeam,
+  normalizePhoneForMatch,
   toEnglishDigits,
   toPersianDigits,
 } from '../../utils/persian';
@@ -38,6 +49,14 @@ interface ModeratorReadyScreenProps {
   deck: AssignedPlayerRole[];
   playerPhones?: string[];
   playerPhoneOptions?: string[][];
+  playerIsNamed?: boolean[];
+  onSavePlayerPhone?: (
+    seatIndex: number,
+    cleanPlayerName: string,
+    phone: string
+  ) => void;
+  distributionMethod?: BaristaMessageMethod;
+  onDistributionMethodChange?: (method: BaristaMessageMethod) => void;
   visualTheme?: ScenarioVisualThemeId;
   isDark?: boolean;
   hapticEnabled?: boolean;
@@ -55,6 +74,10 @@ export const ModeratorReadyScreen: React.FC<ModeratorReadyScreenProps> = ({
   deck,
   playerPhones = [],
   playerPhoneOptions,
+  playerIsNamed,
+  onSavePlayerPhone,
+  distributionMethod,
+  onDistributionMethodChange,
   visualTheme,
   isDark = true,
   hapticEnabled = true,
@@ -67,8 +90,26 @@ export const ModeratorReadyScreen: React.FC<ModeratorReadyScreenProps> = ({
   const [shuffleCount, setShuffleCount] = useState(0);
   const [showRoleList, setShowRoleList] = useState(false);
   const [showSmsModal, setShowSmsModal] = useState(false);
+  const [editingPhoneTarget, setEditingPhoneTarget] = useState<{
+    seatIndex: number;
+    cleanName: string;
+    displayName: string;
+  } | null>(null);
+  const [phoneDraft, setPhoneDraft] = useState('');
+  const [phoneError, setPhoneError] = useState<string | null>(null);
+  const [localMethod, setLocalMethod] = useState<BaristaMessageMethod>(
+    distributionMethod ?? 'sms'
+  );
+  const activeMethod = distributionMethod ?? localMethod;
+  const setActiveMethod = (method: BaristaMessageMethod) => {
+    setLocalMethod(method);
+    onDistributionMethodChange?.(method);
+  };
   const [sentPlayerNumbers, setSentPlayerNumbers] = useState<number[]>([]);
   const [selectedPhoneIdxByRow, setSelectedPhoneIdxByRow] = useState<Record<number, number>>({});
+  const [isBatchSmsActive, setIsBatchSmsActive] = useState(false);
+  const batchTimerRef = useRef<number | null>(null);
+  const lastAutoAdvanceAtRef = useRef<number>(0);
 
   const themeConfig = resolveScenarioVisualTheme(visualTheme, scenarioName);
   const themeAccent = isDark ? themeConfig.accentHex : themeConfig.lightAccentHex;
@@ -104,12 +145,76 @@ export const ModeratorReadyScreen: React.FC<ModeratorReadyScreenProps> = ({
     [deck, normalizedPhoneOptions, selectedPhoneIdxByRow]
   );
 
-  const missingPhoneCount = useMemo(
-    () => normalizedPhones.filter((p) => !p).length,
-    [normalizedPhones]
+  const playerMeta = useMemo(
+    () =>
+      deck.map((item, idx) => {
+        const displayName = item.playerName || `صندلی ${toPersianDigits(item.playerNumber)}`;
+        const cleanName = displayName.replace(/^صندلی\s+[۰-۹0-9]+\s*·\s*/, '').trim();
+        const isNamed =
+          playerIsNamed?.[idx] ??
+          (Boolean(cleanName) && !/^صندلی\s+[۰-۹0-9]+$/.test(cleanName));
+        return {
+          seatIndex: idx,
+          playerNumber: item.playerNumber,
+          displayName,
+          cleanName,
+          isNamed,
+          hasPhone: Boolean(normalizedPhones[idx]),
+        };
+      }),
+    [deck, normalizedPhones, playerIsNamed]
   );
 
+  const missingPhonePlayers = useMemo(
+    () => playerMeta.filter((entry) => !entry.hasPhone),
+    [playerMeta]
+  );
+
+  const hasAnyNamedMissingPhone = useMemo(
+    () => missingPhonePlayers.some((entry) => entry.isNamed),
+    [missingPhonePlayers]
+  );
+
+  const missingPhoneCount = missingPhonePlayers.length;
+
   const allPlayersHavePhone = deck.length > 0 && missingPhoneCount === 0;
+
+  const openQuickPhoneModal = (meta: {
+    seatIndex: number;
+    cleanName: string;
+    displayName: string;
+    isNamed: boolean;
+  }) => {
+    if (!meta.isNamed || !onSavePlayerPhone) return;
+    triggerHaptic('tap', hapticEnabled);
+    setEditingPhoneTarget({
+      seatIndex: meta.seatIndex,
+      cleanName: meta.cleanName,
+      displayName: meta.displayName,
+    });
+    setPhoneDraft('');
+    setPhoneError(null);
+  };
+
+  const handleSaveQuickPhone = (e?: React.FormEvent) => {
+    e?.preventDefault();
+    if (!editingPhoneTarget || !onSavePlayerPhone) return;
+    const rawDigits = toEnglishDigits(phoneDraft).replace(/\D/g, '');
+    const normalized = normalizePhoneForMatch(phoneDraft);
+    if (rawDigits.length < 8 || !normalized) {
+      setPhoneError('لطفاً شماره موبایل معتبر وارد کنید.');
+      return;
+    }
+    triggerHaptic('confirm', hapticEnabled);
+    onSavePlayerPhone(
+      editingPhoneTarget.seatIndex,
+      editingPhoneTarget.cleanName,
+      phoneDraft.trim()
+    );
+    setEditingPhoneTarget(null);
+    setPhoneDraft('');
+    setPhoneError(null);
+  };
 
   const sentSet = useMemo(() => new Set(sentPlayerNumbers), [sentPlayerNumbers]);
 
@@ -118,7 +223,12 @@ export const ModeratorReadyScreen: React.FC<ModeratorReadyScreenProps> = ({
     [deck, sentSet]
   );
 
-  const buildSmsHref = (phone: string, item: AssignedPlayerRole): string => {
+  const unsentCount = useMemo(
+    () => deck.filter((item) => !sentSet.has(item.playerNumber)).length,
+    [deck, sentSet]
+  );
+
+  const buildRoleMessageText = (item: AssignedPlayerRole): string => {
     const teamLabel = getRoleTeamLabel(inferRoleTeam(item.role));
     const lines = [
       `کافه دیالوگ — ${scenarioName} (${tierLabel})`,
@@ -126,18 +236,162 @@ export const ModeratorReadyScreen: React.FC<ModeratorReadyScreenProps> = ({
       `نقش شما: ${item.role.name} (${teamLabel})`,
       item.role.description ? `توضیح: ${item.role.description}` : '',
     ].filter(Boolean);
-    return `sms:${phone}?body=${encodeURIComponent(lines.join('\n'))}`;
+    return lines.join('\n');
   };
 
-  const markSmsSent = (playerNumber: number) => {
+  const buildRoleHref = (phone: string, item: AssignedPlayerRole): string =>
+    buildDirectMessageHref(phone, activeMethod, buildRoleMessageText(item));
+
+  const triggerSmsAnchor = (href: string) => {
+    const link = document.createElement('a');
+    link.href = href;
+    link.style.display = 'none';
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+  };
+
+  const clearPendingBatchTimer = () => {
+    if (batchTimerRef.current !== null) {
+      window.clearTimeout(batchTimerRef.current);
+      batchTimerRef.current = null;
+    }
+  };
+
+  const stopBatchSms = () => {
+    clearPendingBatchTimer();
+    setIsBatchSmsActive(false);
+  };
+
+  const markMessageSent = (item: AssignedPlayerRole) => {
     triggerHaptic('confirm', hapticEnabled);
+    if (activeMethod === 'bale') {
+      const msg = buildRoleMessageText(item);
+      void navigator.clipboard?.writeText(msg).catch(() => {});
+    }
     setSentPlayerNumbers((prev) =>
-      prev.includes(playerNumber) ? prev : [...prev, playerNumber]
+      prev.includes(item.playerNumber) ? prev : [...prev, item.playerNumber]
     );
   };
 
+  const handleStartBatchSms = () => {
+    if (activeMethod !== 'sms' || nextUnsentIndex === -1) return;
+    clearPendingBatchTimer();
+    const firstItem = deck[nextUnsentIndex];
+    const firstPhone = normalizedPhones[nextUnsentIndex];
+    if (!firstItem || !firstPhone) return;
+
+    const remainingAfterFirst = deck.some(
+      (item, idx) => idx !== nextUnsentIndex && !sentSet.has(item.playerNumber)
+    );
+    lastAutoAdvanceAtRef.current = Date.now();
+    setIsBatchSmsActive(remainingAfterFirst);
+    markMessageSent(firstItem);
+    triggerSmsAnchor(buildRoleHref(firstPhone, firstItem));
+  };
+
+  const batchContextRef = useRef<{
+    active: boolean;
+    showModal: boolean;
+    method: BaristaMessageMethod;
+    nextIdx: number;
+    nextItem: AssignedPlayerRole | undefined;
+    nextPhone: string;
+    nextHref: string;
+    markSent: (item: AssignedPlayerRole) => void;
+  }>({
+    active: false,
+    showModal: false,
+    method: 'sms',
+    nextIdx: -1,
+    nextItem: undefined,
+    nextPhone: '',
+    nextHref: '',
+    markSent: () => {},
+  });
+
+  batchContextRef.current = {
+    active: isBatchSmsActive,
+    showModal: showSmsModal,
+    method: activeMethod,
+    nextIdx: nextUnsentIndex,
+    nextItem: nextUnsentIndex !== -1 ? deck[nextUnsentIndex] : undefined,
+    nextPhone: nextUnsentIndex !== -1 ? normalizedPhones[nextUnsentIndex] ?? '' : '',
+    nextHref:
+      nextUnsentIndex !== -1 && normalizedPhones[nextUnsentIndex]
+        ? buildRoleHref(normalizedPhones[nextUnsentIndex], deck[nextUnsentIndex])
+        : '',
+    markSent: markMessageSent,
+  };
+
+  useEffect(() => {
+    if (!showSmsModal || activeMethod !== 'sms' || nextUnsentIndex === -1) {
+      if (isBatchSmsActive) {
+        clearPendingBatchTimer();
+        setIsBatchSmsActive(false);
+      }
+    }
+  }, [showSmsModal, activeMethod, nextUnsentIndex, isBatchSmsActive]);
+
+  useEffect(() => {
+    if (!isBatchSmsActive || !showSmsModal || activeMethod !== 'sms') return;
+
+    const scheduleNextSms = () => {
+      if (document.visibilityState === 'hidden') return;
+      const now = Date.now();
+      if (now - lastAutoAdvanceAtRef.current < 1200) return;
+
+      const ctx = batchContextRef.current;
+      if (!ctx.active || !ctx.showModal || ctx.method !== 'sms') return;
+      if (!ctx.nextItem || !ctx.nextPhone || !ctx.nextHref) {
+        setIsBatchSmsActive(false);
+        return;
+      }
+
+      clearPendingBatchTimer();
+      batchTimerRef.current = window.setTimeout(() => {
+        batchTimerRef.current = null;
+        const latest = batchContextRef.current;
+        if (
+          !latest.active ||
+          !latest.showModal ||
+          latest.method !== 'sms' ||
+          !latest.nextItem ||
+          !latest.nextHref
+        ) {
+          setIsBatchSmsActive(false);
+          return;
+        }
+        lastAutoAdvanceAtRef.current = Date.now();
+        const itemToSend = latest.nextItem;
+        const hrefToSend = latest.nextHref;
+        latest.markSent(itemToSend);
+        triggerSmsAnchor(hrefToSend);
+      }, 550);
+    };
+
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        scheduleNextSms();
+      }
+    };
+
+    const handleFocus = () => {
+      scheduleNextSms();
+    };
+
+    document.addEventListener('visibilitychange', handleVisibility);
+    window.addEventListener('focus', handleFocus);
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibility);
+      window.removeEventListener('focus', handleFocus);
+      clearPendingBatchTimer();
+    };
+  }, [isBatchSmsActive, showSmsModal, activeMethod]);
+
   const handleReshuffle = () => {
     triggerHaptic('tap', hapticEnabled);
+    stopBatchSms();
     onReshuffle();
     setShuffleCount((c) => c + 1);
     setSentPlayerNumbers([]);
@@ -258,16 +512,38 @@ export const ModeratorReadyScreen: React.FC<ModeratorReadyScreenProps> = ({
 
           {showRoleList && (
             <div className="relative z-10 mt-4 text-right rounded-2xl border border-slate-200 dark:border-white/10 bg-slate-50/95 dark:bg-[#0C0F17]/95 p-3 max-h-[15rem] overflow-y-auto space-y-1.5">
-              {deck.map((item) => {
+              {deck.map((item, idx) => {
                 const readableColor = getReadableRoleColor(item.role.color, isDark);
+                const meta = playerMeta[idx];
+                const hasPhone = Boolean(meta?.hasPhone);
+                const isNamed = Boolean(meta?.isNamed);
                 return (
                   <div
                     key={item.playerNumber}
                     className="flex items-center justify-between gap-2.5 py-1.5 px-2.5 rounded-xl bg-white dark:bg-white/[0.03] border border-slate-200 dark:border-white/6"
                   >
-                    <span className="text-xs sm:text-sm font-medium text-slate-800 dark:text-slate-300 tabular-nums leading-snug">
-                      {item.playerName || `صندلی ${toPersianDigits(item.playerNumber)}`}
-                    </span>
+                    <div className="min-w-0 flex items-center gap-1.5">
+                      <span className="text-xs sm:text-sm font-medium text-slate-800 dark:text-slate-300 tabular-nums leading-snug truncate">
+                        {meta?.displayName ?? (item.playerName || `صندلی ${toPersianDigits(item.playerNumber)}`)}
+                      </span>
+                      {!hasPhone &&
+                        (isNamed && onSavePlayerPhone && meta ? (
+                          <button
+                            type="button"
+                            onClick={() => openQuickPhoneModal(meta)}
+                            title={`ثبت شماره تماس برای ${meta.cleanName}`}
+                            className="inline-flex items-center gap-0.5 rounded-md bg-rose-500/12 hover:bg-rose-500/20 border border-rose-500/35 px-1.5 py-0.5 text-[0.625rem] font-bold text-rose-700 dark:text-rose-300 shrink-0 cursor-pointer transition-colors"
+                          >
+                            <PhoneOff className="w-2.5 h-2.5" />
+                            <span>ثبت شماره</span>
+                          </button>
+                        ) : (
+                          <span className="inline-flex items-center gap-0.5 rounded-md bg-rose-500/12 border border-rose-500/30 px-1.5 py-0.5 text-[0.625rem] font-bold text-rose-700 dark:text-rose-300 shrink-0">
+                            <PhoneOff className="w-2.5 h-2.5" />
+                            <span>بدون شماره</span>
+                          </span>
+                        ))}
+                    </div>
                     <span
                       className="inline-flex items-center gap-1.5 text-xs font-bold px-2 py-0.5 rounded-lg shrink-0"
                       style={{
@@ -319,18 +595,63 @@ export const ModeratorReadyScreen: React.FC<ModeratorReadyScreenProps> = ({
             <MessageSquare className="w-4 h-4 shrink-0" />
             <span>
               {allPlayersHavePhone
-                ? 'توزیع نقش با پیامک'
-                : `توزیع با پیامک (${toPersianDigits(missingPhoneCount)} بدون شماره)`}
+                ? 'توزیع نقش با پیام'
+                : `توزیع با پیام (${toPersianDigits(missingPhoneCount)} بدون شماره)`}
             </span>
           </button>
+
+          {missingPhonePlayers.length > 0 && (
+            <div
+              role="alert"
+              className="rounded-xl border border-rose-500/35 bg-rose-500/10 px-3 py-2.5 text-right space-y-1.5"
+            >
+              <div className="text-xs font-extrabold text-rose-700 dark:text-rose-300 flex items-center gap-1.5">
+                <PhoneOff className="w-3.5 h-3.5 shrink-0" />
+                <span>
+                  شماره تماس این بازیکنان ثبت نشده (مانع ارسال پیام):
+                </span>
+              </div>
+              {hasAnyNamedMissingPhone && onSavePlayerPhone && (
+                <p className="text-[0.6875rem] text-rose-700/85 dark:text-rose-200/80 font-medium">
+                  برای ثبت شماره موبایل در بانک اطلاعات، روی نام بازیکن بزنید:
+                </p>
+              )}
+              <div className="flex flex-wrap gap-1.5">
+                {missingPhonePlayers.map((p) =>
+                  p.isNamed && onSavePlayerPhone ? (
+                    <button
+                      key={p.playerNumber}
+                      type="button"
+                      onClick={() => openQuickPhoneModal(p)}
+                      title={`ثبت شماره تماس برای ${p.cleanName} در بانک اطلاعات`}
+                      className="inline-flex items-center gap-1 rounded-lg border border-rose-500/45 bg-white dark:bg-[#121620] hover:border-emerald-500 hover:bg-emerald-50 dark:hover:bg-emerald-500/15 px-2.5 py-1 text-[0.6875rem] font-extrabold text-rose-800 dark:text-rose-200 hover:text-emerald-700 dark:hover:text-emerald-300 tabular-nums cursor-pointer transition-colors shadow-2xs"
+                    >
+                      <Phone className="w-3 h-3 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                      <span>{p.displayName}</span>
+                    </button>
+                  ) : (
+                    <span
+                      key={p.playerNumber}
+                      className="inline-flex items-center rounded-lg border border-rose-500/25 bg-white/60 dark:bg-[#121620]/60 px-2 py-1 text-[0.6875rem] font-semibold text-rose-700/75 dark:text-rose-200/65 tabular-nums"
+                    >
+                      {p.displayName} (صندلی خالی)
+                    </span>
+                  )
+                )}
+              </div>
+            </div>
+          )}
         </div>
       </main>
 
-      {/* SMS Distribution Modal */}
+      {/* Message Distribution Modal (SMS / Bale / Telegram / WhatsApp) */}
       {showSmsModal && (
         <div
           className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-950/75 backdrop-blur-sm p-3 sm:p-4"
-          onClick={() => setShowSmsModal(false)}
+          onClick={() => {
+            stopBatchSms();
+            setShowSmsModal(false);
+          }}
         >
           <div
             className="w-full max-w-lg max-h-[90dvh] flex flex-col rounded-2xl border border-slate-200 dark:border-white/12 bg-white dark:bg-[#121620] shadow-2xl overflow-hidden"
@@ -338,17 +659,44 @@ export const ModeratorReadyScreen: React.FC<ModeratorReadyScreenProps> = ({
           >
             <div className="px-4 py-3.5 border-b border-slate-200 dark:border-white/10 flex items-center justify-between gap-2 shrink-0">
               <div className="flex items-center gap-2 min-w-0">
-                <MessageSquare className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                {activeMethod === 'bale' ? (
+                  <MessageCircleMore className="w-4 h-4 text-teal-600 dark:text-teal-400 shrink-0" />
+                ) : activeMethod === 'telegram' ? (
+                  <Send className="w-4 h-4 text-sky-600 dark:text-sky-400 shrink-0" />
+                ) : activeMethod === 'whatsapp' ? (
+                  <MessageCircle className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                ) : (
+                  <MessageSquare className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                )}
                 <h2 className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white truncate">
-                  توزیع نقش با پیامک
+                  توزیع نقش با پیام
                 </h2>
                 <span className="text-xs font-bold text-emerald-600 dark:text-emerald-400 tabular-nums shrink-0">
                   {toPersianDigits(sentSet.size)} از {toPersianDigits(deck.length)}
                 </span>
+                {sentSet.size > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      triggerHaptic('tap', hapticEnabled);
+                      stopBatchSms();
+                      setSentPlayerNumbers([]);
+                    }}
+                    title="بازنشانی وضعیت ارسال"
+                    aria-label="بازنشانی وضعیت ارسال"
+                    className="min-h-[28px] px-2 rounded-lg border border-slate-200 dark:border-white/12 bg-slate-50 dark:bg-[#090B10] hover:bg-slate-100 dark:hover:bg-white/10 text-[0.6875rem] font-bold text-slate-600 dark:text-slate-300 inline-flex items-center gap-1 cursor-pointer shrink-0"
+                  >
+                    <RotateCcw className="w-3 h-3" />
+                    <span>ریست</span>
+                  </button>
+                )}
               </div>
               <button
                 type="button"
-                onClick={() => setShowSmsModal(false)}
+                onClick={() => {
+                  stopBatchSms();
+                  setShowSmsModal(false);
+                }}
                 className="min-h-[38px] min-w-[38px] rounded-xl border border-slate-200 dark:border-white/10 flex items-center justify-center text-slate-500 hover:text-slate-900 dark:hover:text-white cursor-pointer"
                 aria-label="بستن"
               >
@@ -357,15 +705,156 @@ export const ModeratorReadyScreen: React.FC<ModeratorReadyScreenProps> = ({
             </div>
 
             <div className="p-4 overflow-y-auto space-y-2.5 flex-1">
-              {nextUnsentIndex !== -1 && (
+              <div className="space-y-1.5">
+                <div className="grid grid-cols-4 gap-1 p-1 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#090B10]">
+                  {(
+                    [
+                      {
+                        id: 'sms' as BaristaMessageMethod,
+                        label: 'پیامک',
+                        icon: <MessageSquare className="w-3.5 h-3.5" />,
+                      },
+                      {
+                        id: 'bale' as BaristaMessageMethod,
+                        label: 'بله',
+                        icon: <MessageCircleMore className="w-3.5 h-3.5" />,
+                      },
+                      {
+                        id: 'telegram' as BaristaMessageMethod,
+                        label: 'تلگرام',
+                        icon: <Send className="w-3.5 h-3.5" />,
+                      },
+                      {
+                        id: 'whatsapp' as BaristaMessageMethod,
+                        label: 'واتساپ',
+                        icon: <MessageCircle className="w-3.5 h-3.5" />,
+                      },
+                    ] as const
+                  ).map((opt) => {
+                    const selected = activeMethod === opt.id;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => {
+                          triggerHaptic('tap', hapticEnabled);
+                          if (opt.id !== 'sms') stopBatchSms();
+                          setActiveMethod(opt.id);
+                        }}
+                        className={`min-h-[38px] rounded-lg text-xs font-bold inline-flex items-center justify-center gap-1 transition-all cursor-pointer ${
+                          selected
+                            ? 'bg-amber-500 text-slate-950 font-extrabold shadow-xs'
+                            : 'text-slate-700 dark:text-slate-300 hover:bg-white dark:hover:bg-white/5'
+                        }`}
+                      >
+                        {opt.icon}
+                        <span>{opt.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+                {activeMethod === 'bale' && (
+                  <p className="text-[0.6875rem] text-teal-700 dark:text-teal-300 font-medium">
+                    هنگام ارسال در بله، متن نقش بازیکن خودکار کپی می‌شود تا در چت الصاق کنید.
+                  </p>
+                )}
+              </div>
+
+              {activeMethod === 'sms' && nextUnsentIndex !== -1 && (
+                <div className="space-y-2">
+                  {isBatchSmsActive ? (
+                    <div className="rounded-xl border border-amber-500/45 bg-amber-500/12 p-3 space-y-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-extrabold text-amber-800 dark:text-amber-200 tabular-nums">
+                          ارسال همزمان فعال است ({toPersianDigits(unsentCount)} نفر باقی‌مانده)
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            triggerHaptic('tap', hapticEnabled);
+                            stopBatchSms();
+                          }}
+                          className="min-h-[30px] px-2.5 rounded-lg border border-rose-500/40 bg-rose-500/12 hover:bg-rose-500/20 text-[0.6875rem] font-bold text-rose-700 dark:text-rose-300 cursor-pointer shrink-0"
+                        >
+                          توقف
+                        </button>
+                      </div>
+                      <p className="text-[0.6875rem] text-amber-900/85 dark:text-amber-100/85 font-medium leading-relaxed">
+                        پس از ارسال هر پیامک و بازگشت به برنامه، پیامک بازیکن بعدی به‌صورت خودکار باز می‌شود یا از دکمه زیر بزنید:
+                      </p>
+                      <a
+                        href={buildRoleHref(normalizedPhones[nextUnsentIndex], deck[nextUnsentIndex])}
+                        onClick={() => {
+                          clearPendingBatchTimer();
+                          lastAutoAdvanceAtRef.current = Date.now();
+                          markMessageSent(deck[nextUnsentIndex]);
+                        }}
+                        className="w-full min-h-[44px] rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-xs sm:text-sm flex items-center justify-center gap-2 shadow-sm transition-colors"
+                      >
+                        <Send className="w-4 h-4" />
+                        <span>
+                          باز کردن پیامک بعدی: {deck[nextUnsentIndex].playerName}
+                        </span>
+                      </a>
+                    </div>
+                  ) : (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      {unsentCount > 1 && (
+                        <button
+                          type="button"
+                          onClick={handleStartBatchSms}
+                          className="w-full min-h-[48px] rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-xs sm:text-sm flex items-center justify-center gap-2 shadow-sm transition-colors cursor-pointer px-3"
+                        >
+                          <Users className="w-4 h-4 shrink-0" />
+                          <span className="truncate">
+                            ارسال همزمان همه ({toPersianDigits(unsentCount)} نفر)
+                          </span>
+                        </button>
+                      )}
+                      <a
+                        href={buildRoleHref(normalizedPhones[nextUnsentIndex], deck[nextUnsentIndex])}
+                        onClick={() => markMessageSent(deck[nextUnsentIndex])}
+                        className={`w-full min-h-[48px] rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-xs sm:text-sm flex items-center justify-center gap-2 shadow-sm transition-colors px-3 ${
+                          unsentCount <= 1 ? 'sm:col-span-2' : ''
+                        }`}
+                      >
+                        <Send className="w-4 h-4 shrink-0" />
+                        <span className="truncate">
+                          ارسال تکی بعدی: {deck[nextUnsentIndex].playerName}
+                        </span>
+                      </a>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {activeMethod !== 'sms' && nextUnsentIndex !== -1 && (
                 <a
-                  href={buildSmsHref(normalizedPhones[nextUnsentIndex], deck[nextUnsentIndex])}
-                  onClick={() => markSmsSent(deck[nextUnsentIndex].playerNumber)}
-                  className="w-full min-h-[48px] rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-xs sm:text-sm flex items-center justify-center gap-2 shadow-sm transition-colors"
+                  href={buildRoleHref(normalizedPhones[nextUnsentIndex], deck[nextUnsentIndex])}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={() => markMessageSent(deck[nextUnsentIndex])}
+                  className={`w-full min-h-[48px] rounded-xl text-white font-extrabold text-xs sm:text-sm flex items-center justify-center gap-2 shadow-sm transition-colors ${
+                    activeMethod === 'bale'
+                      ? 'bg-teal-600 hover:bg-teal-500'
+                      : activeMethod === 'telegram'
+                      ? 'bg-sky-500 hover:bg-sky-400'
+                      : 'bg-emerald-600 hover:bg-emerald-500'
+                  }`}
                 >
-                  <Send className="w-4 h-4" />
+                  {activeMethod === 'bale' ? (
+                    <MessageCircleMore className="w-4 h-4" />
+                  ) : activeMethod === 'whatsapp' ? (
+                    <MessageCircle className="w-4 h-4" />
+                  ) : (
+                    <Send className="w-4 h-4" />
+                  )}
                   <span>
-                    ارسال پیامک بعدی: {deck[nextUnsentIndex].playerName}
+                    {activeMethod === 'bale'
+                      ? `ارسال در بله به: ${deck[nextUnsentIndex].playerName}`
+                      : activeMethod === 'telegram'
+                      ? `ارسال در تلگرام به: ${deck[nextUnsentIndex].playerName}`
+                      : `ارسال در واتساپ به: ${deck[nextUnsentIndex].playerName}`}
                   </span>
                 </a>
               )}
@@ -424,11 +913,19 @@ export const ModeratorReadyScreen: React.FC<ModeratorReadyScreenProps> = ({
                       </div>
 
                       <a
-                        href={buildSmsHref(phone, item)}
-                        onClick={() => markSmsSent(item.playerNumber)}
+                        href={buildRoleHref(phone, item)}
+                        target={activeMethod !== 'sms' ? '_blank' : undefined}
+                        rel={activeMethod !== 'sms' ? 'noopener noreferrer' : undefined}
+                        onClick={() => markMessageSent(item)}
                         className={`min-h-[38px] px-3 rounded-xl font-bold text-xs inline-flex items-center gap-1.5 shrink-0 transition-colors ${
                           isSent
                             ? 'border border-emerald-500/40 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                            : activeMethod === 'bale'
+                            ? 'bg-teal-600 hover:bg-teal-500 text-white'
+                            : activeMethod === 'telegram'
+                            ? 'bg-sky-500 hover:bg-sky-400 text-white'
+                            : activeMethod === 'whatsapp'
+                            ? 'bg-emerald-600 hover:bg-emerald-500 text-white'
                             : 'bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold'
                         }`}
                       >
@@ -439,8 +936,22 @@ export const ModeratorReadyScreen: React.FC<ModeratorReadyScreenProps> = ({
                           </>
                         ) : (
                           <>
-                            <Send className="w-3.5 h-3.5" />
-                            <span>ارسال پیامک</span>
+                            {activeMethod === 'bale' ? (
+                              <MessageCircleMore className="w-3.5 h-3.5" />
+                            ) : activeMethod === 'whatsapp' ? (
+                              <MessageCircle className="w-3.5 h-3.5" />
+                            ) : (
+                              <Send className="w-3.5 h-3.5" />
+                            )}
+                            <span>
+                              {activeMethod === 'bale'
+                                ? 'ارسال در بله'
+                                : activeMethod === 'telegram'
+                                ? 'ارسال در تلگرام'
+                                : activeMethod === 'whatsapp'
+                                ? 'ارسال در واتساپ'
+                                : 'ارسال پیامک'}
+                            </span>
                           </>
                         )}
                       </a>
@@ -455,6 +966,7 @@ export const ModeratorReadyScreen: React.FC<ModeratorReadyScreenProps> = ({
                 type="button"
                 onClick={() => {
                   triggerHaptic('confirm', hapticEnabled);
+                  stopBatchSms();
                   setShowSmsModal(false);
                   onCompleteSmsDistribution();
                 }}
@@ -465,10 +977,93 @@ export const ModeratorReadyScreen: React.FC<ModeratorReadyScreenProps> = ({
                 }`}
               >
                 <Check className="w-4 h-4" strokeWidth={2.5} />
-                <span>اتمام توزیع پیامکی و ورود به پنل گرداننده</span>
+                <span>اتمام توزیع و ورود به پنل گرداننده</span>
               </button>
             </div>
           </div>
+        </div>
+      )}
+
+      {/* Quick Phone Registration Modal for Named Missing-Phone Players */}
+      {editingPhoneTarget && (
+        <div
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-950/75 backdrop-blur-sm p-3 sm:p-4"
+          onClick={() => setEditingPhoneTarget(null)}
+        >
+          <form
+            onSubmit={handleSaveQuickPhone}
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-sm rounded-2xl border border-slate-200 dark:border-white/12 bg-white dark:bg-[#121620] shadow-2xl overflow-hidden"
+          >
+            <div className="px-4 py-3 border-b border-slate-200 dark:border-white/10 flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <Phone className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                <h2 className="text-sm font-extrabold text-slate-900 dark:text-white truncate">
+                  ثبت شماره موبایل در بانک اطلاعات
+                </h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => setEditingPhoneTarget(null)}
+                className="min-h-[36px] min-w-[36px] rounded-lg border border-slate-200 dark:border-white/10 flex items-center justify-center text-slate-500 cursor-pointer"
+                aria-label="بستن"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-4 space-y-3">
+              <div className="rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#090B10] px-3 py-2 flex items-center justify-between gap-2">
+                <span className="text-xs font-bold text-slate-500 dark:text-slate-400">
+                  بازیکن:
+                </span>
+                <span className="text-xs sm:text-sm font-extrabold text-slate-900 dark:text-white truncate">
+                  {editingPhoneTarget.displayName}
+                </span>
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">
+                  شماره موبایل
+                </label>
+                <input
+                  type="tel"
+                  inputMode="tel"
+                  dir="ltr"
+                  autoFocus
+                  value={phoneDraft}
+                  onChange={(e) => {
+                    setPhoneDraft(e.target.value);
+                    if (phoneError) setPhoneError(null);
+                  }}
+                  placeholder="09123456789"
+                  className="w-full min-h-[44px] rounded-xl border border-slate-300 dark:border-white/12 bg-slate-50 dark:bg-[#090B10] px-3 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 text-left tabular-nums focus:outline-none focus:border-emerald-500"
+                />
+                {phoneError && (
+                  <p className="text-xs font-bold text-rose-600 dark:text-rose-400">
+                    {phoneError}
+                  </p>
+                )}
+              </div>
+            </div>
+
+            <div className="px-4 pb-4 flex items-center gap-2">
+              <button
+                type="submit"
+                className="flex-1 min-h-[44px] rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-sm flex items-center justify-center gap-2 cursor-pointer transition-colors"
+              >
+                <Check className="w-4 h-4" strokeWidth={2.5} />
+                <span>ثبت در بانک اطلاعات</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setEditingPhoneTarget(null)}
+                className="min-h-[44px] px-4 rounded-xl border border-slate-300 dark:border-white/12 bg-slate-100 dark:bg-[#161B28] text-xs font-bold text-slate-700 dark:text-slate-200 cursor-pointer"
+              >
+                انصراف
+              </button>
+            </div>
+          </form>
         </div>
       )}
     </div>

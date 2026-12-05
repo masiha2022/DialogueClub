@@ -14,6 +14,7 @@ import {
   GitMerge,
   HelpCircle,
   MessageCircle,
+  MessageCircleMore,
   MessageSquare,
   Pencil,
   Phone,
@@ -27,6 +28,7 @@ import {
 } from 'lucide-react';
 import { buildPortraitAvatarDataUrl } from '../../data/defaultCafeMembers';
 import {
+  BaristaMessageMethod,
   CafeMember,
   HomeLobbyPlayer,
   MemberContactMethod,
@@ -55,6 +57,7 @@ import {
   parseBirthDate,
 } from '../../utils/jalali';
 import {
+  buildDirectMessageHref,
   buildMemberContactHref,
   generateLocalId,
   getMemberPhones,
@@ -167,13 +170,15 @@ export const CafeMembersScreen: React.FC<CafeMembersScreenProps> = ({
   const [saveListSource, setSaveListSource] = useState<'ready' | 'filtered'>('ready');
   const [backupBanner, setBackupBanner] = useState<string | null>(null);
 
-  // Group SMS modal state
+  // Group Message modal state
   const [showGroupSmsModal, setShowGroupSmsModal] = useState(false);
+  const [groupMessageMethod, setGroupMessageMethod] = useState<BaristaMessageMethod>('sms');
   const [groupMessageText, setGroupMessageText] = useState(
     'سلام! امشب دورهمی بازی مافیا در کافه دیالوگ برقراره. برای رزرو صندلی خبر بدید.'
   );
   const [selectedGroupMemberIds, setSelectedGroupMemberIds] = useState<string[]>([]);
   const [groupPhoneByMemberId, setGroupPhoneByMemberId] = useState<Record<string, string>>({});
+  const [sentGroupMemberIds, setSentGroupMemberIds] = useState<string[]>([]);
   const [copiedGroupPhones, setCopiedGroupPhones] = useState(false);
   const [copiedGroupText, setCopiedGroupText] = useState(false);
 
@@ -402,6 +407,35 @@ export const CafeMembersScreen: React.FC<CafeMembersScreenProps> = ({
 
   const previewNewAvatar = avatarInput || buildPortraitAvatarDataUrl(members.length);
 
+  const selectedGroupRecipients = useMemo(() => {
+    const selectedSet = new Set(selectedGroupMemberIds);
+    return membersWithPhone
+      .filter((member) => selectedSet.has(member.id))
+      .map((member) => {
+        const chosenRaw = groupPhoneByMemberId[member.id];
+        const all = getMemberPhones(member);
+        const targetRaw = chosenRaw && all.includes(chosenRaw) ? chosenRaw : all[0] ?? '';
+        const cleanPhone = normalizePhoneForMatch(targetRaw) || targetRaw.trim();
+        return { member, phone: cleanPhone };
+      })
+      .filter((item) => Boolean(item.phone));
+  }, [membersWithPhone, selectedGroupMemberIds, groupPhoneByMemberId]);
+
+  const sentGroupSet = useMemo(() => new Set(sentGroupMemberIds), [sentGroupMemberIds]);
+
+  const nextUnsentGroupRecipient = useMemo(
+    () => selectedGroupRecipients.find((item) => !sentGroupSet.has(item.member.id)) ?? null,
+    [selectedGroupRecipients, sentGroupSet]
+  );
+
+  const markGroupMemberSent = (memberId: string) => {
+    triggerHaptic('confirm', hapticEnabled);
+    if (groupMessageMethod === 'bale' && groupMessageText.trim()) {
+      void navigator.clipboard?.writeText(groupMessageText.trim()).catch(() => {});
+    }
+    setSentGroupMemberIds((prev) => (prev.includes(memberId) ? prev : [...prev, memberId]));
+  };
+
   const openGroupSmsModal = () => {
     triggerHaptic('tap', hapticEnabled);
     const defaultRecipients =
@@ -410,6 +444,14 @@ export const CafeMembersScreen: React.FC<CafeMembersScreenProps> = ({
         : membersWithPhone;
     setSelectedGroupMemberIds(defaultRecipients.map((m) => m.id));
     setGroupPhoneByMemberId({});
+    setSentGroupMemberIds([]);
+    setGroupMessageMethod(
+      memberContactMethod === 'bale' ||
+        memberContactMethod === 'telegram' ||
+        memberContactMethod === 'whatsapp'
+        ? memberContactMethod
+        : 'sms'
+    );
     setCopiedGroupPhones(false);
     setCopiedGroupText(false);
     setShowGroupSmsModal(true);
@@ -1205,7 +1247,9 @@ export const CafeMembersScreen: React.FC<CafeMembersScreenProps> = ({
                     <div className="flex items-center gap-1.5 shrink-0">
                       {(() => {
                         const contactIcon =
-                          memberContactMethod === 'telegram' ? (
+                          memberContactMethod === 'bale' ? (
+                            <MessageCircleMore className="w-4 h-4" />
+                          ) : memberContactMethod === 'telegram' ? (
                             <Send className="w-4 h-4" />
                           ) : memberContactMethod === 'whatsapp' ? (
                             <MessageCircle className="w-4 h-4" />
@@ -1213,19 +1257,25 @@ export const CafeMembersScreen: React.FC<CafeMembersScreenProps> = ({
                             <Phone className="w-4 h-4" />
                           );
                         const contactActionLabel =
-                          memberContactMethod === 'telegram'
+                          memberContactMethod === 'bale'
+                            ? 'بله'
+                            : memberContactMethod === 'telegram'
                             ? 'تلگرام'
                             : memberContactMethod === 'whatsapp'
                             ? 'واتساپ'
                             : 'تماس';
                         const activeColorClass =
-                          memberContactMethod === 'telegram'
+                          memberContactMethod === 'bale'
+                            ? 'border-teal-500/35 bg-teal-500/10 hover:bg-teal-500/20 text-teal-700 dark:text-teal-300'
+                            : memberContactMethod === 'telegram'
                             ? 'border-sky-500/35 bg-sky-500/10 hover:bg-sky-500/20 text-sky-700 dark:text-sky-300'
                             : memberContactMethod === 'whatsapp'
                             ? 'border-emerald-500/35 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300'
                             : 'border-amber-500/35 bg-amber-500/10 hover:bg-amber-500/20 text-amber-700 dark:text-amber-300';
                         const badgeColorClass =
-                          memberContactMethod === 'telegram'
+                          memberContactMethod === 'bale'
+                            ? 'bg-teal-500 text-white'
+                            : memberContactMethod === 'telegram'
                             ? 'bg-sky-500 text-white'
                             : memberContactMethod === 'whatsapp'
                             ? 'bg-emerald-500 text-white'
@@ -2031,6 +2081,64 @@ export const CafeMembersScreen: React.FC<CafeMembersScreenProps> = ({
                 </button>
               </div>
 
+              {/* Messaging App Selector */}
+              <div className="space-y-1.5">
+                <span className="block text-xs font-bold text-slate-600 dark:text-slate-300">
+                  برنامه ارسال پیام
+                </span>
+                <div className="grid grid-cols-4 gap-1 p-1 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#090B10]">
+                  {(
+                    [
+                      {
+                        id: 'sms' as BaristaMessageMethod,
+                        label: 'پیامک',
+                        icon: <MessageSquare className="w-3.5 h-3.5" />,
+                      },
+                      {
+                        id: 'bale' as BaristaMessageMethod,
+                        label: 'بله',
+                        icon: <MessageCircleMore className="w-3.5 h-3.5" />,
+                      },
+                      {
+                        id: 'telegram' as BaristaMessageMethod,
+                        label: 'تلگرام',
+                        icon: <Send className="w-3.5 h-3.5" />,
+                      },
+                      {
+                        id: 'whatsapp' as BaristaMessageMethod,
+                        label: 'واتساپ',
+                        icon: <MessageCircle className="w-3.5 h-3.5" />,
+                      },
+                    ] as const
+                  ).map((opt) => {
+                    const selected = groupMessageMethod === opt.id;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => {
+                          triggerHaptic('tap', hapticEnabled);
+                          setGroupMessageMethod(opt.id);
+                        }}
+                        className={`min-h-[36px] rounded-lg text-xs font-bold inline-flex items-center justify-center gap-1 transition-all cursor-pointer ${
+                          selected
+                            ? 'bg-amber-500 text-slate-950 font-extrabold shadow-xs'
+                            : 'text-slate-700 dark:text-slate-300 hover:bg-white dark:hover:bg-white/5'
+                        }`}
+                      >
+                        {opt.icon}
+                        <span>{opt.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+                {groupMessageMethod === 'bale' && (
+                  <p className="text-[0.6875rem] text-teal-700 dark:text-teal-300 font-medium">
+                    هنگام ارسال در بله، متن پیام خودکار کپی می‌شود تا در چت الصاق کنید.
+                  </p>
+                )}
+              </div>
+
               {/* Message Textarea */}
               <div>
                 <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1.5">
@@ -2101,13 +2209,21 @@ export const CafeMembersScreen: React.FC<CafeMembersScreenProps> = ({
                     const checked = selectedGroupMemberIds.includes(member.id);
                     const memberPhones = getMemberPhones(member);
                     const chosenPhone = getSelectedGroupPhone(member);
+                    const isSent = sentGroupSet.has(member.id);
+                    const directHref = buildDirectMessageHref(
+                      chosenPhone,
+                      groupMessageMethod,
+                      groupMessageText
+                    );
                     return (
                       <div
                         key={member.id}
-                        className="px-3 py-2 flex flex-col gap-1.5 hover:bg-slate-100/70 dark:hover:bg-white/5"
+                        className={`px-3 py-2 flex flex-col gap-1.5 hover:bg-slate-100/70 dark:hover:bg-white/5 ${
+                          isSent && groupMessageMethod !== 'sms' ? 'bg-emerald-500/8' : ''
+                        }`}
                       >
-                        <label className="flex items-center justify-between gap-2 cursor-pointer">
-                          <div className="flex items-center gap-2 min-w-0">
+                        <div className="flex items-center justify-between gap-2">
+                          <label className="flex items-center gap-2 min-w-0 flex-1 cursor-pointer">
                             <input
                               type="checkbox"
                               checked={checked}
@@ -2117,14 +2233,42 @@ export const CafeMembersScreen: React.FC<CafeMembersScreenProps> = ({
                             <span className="text-xs font-bold text-slate-900 dark:text-slate-100 truncate">
                               {member.name}
                             </span>
+                          </label>
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            <span
+                              dir="ltr"
+                              className="text-[0.6875rem] text-slate-500 dark:text-slate-400 tabular-nums shrink-0"
+                            >
+                              {toPersianDigits(normalizePhoneForMatch(chosenPhone))}
+                            </span>
+                            {groupMessageMethod !== 'sms' && checked && directHref && (
+                              <a
+                                href={directHref}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                onClick={() => markGroupMemberSent(member.id)}
+                                className={`min-h-[28px] px-2 rounded-lg text-[0.6875rem] font-bold inline-flex items-center gap-1 transition-colors ${
+                                  isSent
+                                    ? 'border border-emerald-500/40 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                                    : groupMessageMethod === 'bale'
+                                    ? 'bg-teal-600 hover:bg-teal-500 text-white'
+                                    : groupMessageMethod === 'telegram'
+                                    ? 'bg-sky-500 hover:bg-sky-400 text-white'
+                                    : 'bg-emerald-600 hover:bg-emerald-500 text-white'
+                                }`}
+                              >
+                                {isSent ? (
+                                  <>
+                                    <Check className="w-3 h-3" />
+                                    <span>ارسال شد</span>
+                                  </>
+                                ) : (
+                                  <span>ارسال</span>
+                                )}
+                              </a>
+                            )}
                           </div>
-                          <span
-                            dir="ltr"
-                            className="text-[0.6875rem] text-slate-500 dark:text-slate-400 tabular-nums shrink-0"
-                          >
-                            {toPersianDigits(normalizePhoneForMatch(chosenPhone))}
-                          </span>
-                        </label>
+                        </div>
                         {memberPhones.length > 1 && (
                           <div className="pr-6 flex flex-wrap items-center gap-1">
                             {memberPhones.map((optPhone, optIdx) => {
@@ -2159,7 +2303,7 @@ export const CafeMembersScreen: React.FC<CafeMembersScreenProps> = ({
                 </div>
               </div>
 
-              {/* Copy Helpers + Primary Send SMS */}
+              {/* Copy Helpers + Primary Send */}
               <div className="space-y-2 pt-1">
                 <div className="grid grid-cols-2 gap-2">
                   <button
@@ -2203,7 +2347,16 @@ export const CafeMembersScreen: React.FC<CafeMembersScreenProps> = ({
                   </button>
                 </div>
 
-                {selectedGroupPhones.length > 0 ? (
+                {selectedGroupPhones.length === 0 ? (
+                  <button
+                    type="button"
+                    disabled
+                    className="w-full min-h-[46px] rounded-xl bg-slate-200 dark:bg-slate-800 text-slate-400 font-extrabold text-xs sm:text-sm inline-flex items-center justify-center gap-2 cursor-not-allowed"
+                  >
+                    <Send className="w-4 h-4" />
+                    <span>حداقل یک عضو شماره‌دار انتخاب کنید</span>
+                  </button>
+                ) : groupMessageMethod === 'sms' ? (
                   <a
                     href={groupSmsHref}
                     onClick={() => triggerHaptic('confirm', hapticEnabled)}
@@ -2214,14 +2367,52 @@ export const CafeMembersScreen: React.FC<CafeMembersScreenProps> = ({
                       ارسال پیامک گروهی ({toPersianDigits(selectedGroupPhones.length)} نفر)
                     </span>
                   </a>
+                ) : nextUnsentGroupRecipient ? (
+                  <a
+                    href={buildDirectMessageHref(
+                      nextUnsentGroupRecipient.phone,
+                      groupMessageMethod,
+                      groupMessageText
+                    )}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    onClick={() => markGroupMemberSent(nextUnsentGroupRecipient.member.id)}
+                    className={`w-full min-h-[46px] rounded-xl text-white font-extrabold text-xs sm:text-sm inline-flex items-center justify-center gap-2 shadow-sm transition-colors ${
+                      groupMessageMethod === 'bale'
+                        ? 'bg-teal-600 hover:bg-teal-500'
+                        : groupMessageMethod === 'telegram'
+                        ? 'bg-sky-500 hover:bg-sky-400'
+                        : 'bg-emerald-600 hover:bg-emerald-500'
+                    }`}
+                  >
+                    {groupMessageMethod === 'bale' ? (
+                      <MessageCircleMore className="w-4 h-4" />
+                    ) : groupMessageMethod === 'telegram' ? (
+                      <Send className="w-4 h-4" />
+                    ) : (
+                      <MessageCircle className="w-4 h-4" />
+                    )}
+                    <span>
+                      {groupMessageMethod === 'bale'
+                        ? `ارسال در بله به: ${nextUnsentGroupRecipient.member.name}`
+                        : groupMessageMethod === 'telegram'
+                        ? `ارسال در تلگرام به: ${nextUnsentGroupRecipient.member.name}`
+                        : `ارسال در واتساپ به: ${nextUnsentGroupRecipient.member.name}`}
+                    </span>
+                  </a>
                 ) : (
                   <button
                     type="button"
-                    disabled
-                    className="w-full min-h-[46px] rounded-xl bg-slate-200 dark:bg-slate-800 text-slate-400 font-extrabold text-xs sm:text-sm inline-flex items-center justify-center gap-2 cursor-not-allowed"
+                    onClick={() => {
+                      triggerHaptic('tap', hapticEnabled);
+                      setSentGroupMemberIds([]);
+                    }}
+                    className="w-full min-h-[46px] rounded-xl border border-emerald-500/40 bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-700 dark:text-emerald-300 font-extrabold text-xs sm:text-sm inline-flex items-center justify-center gap-2 cursor-pointer transition-colors"
                   >
-                    <Send className="w-4 h-4" />
-                    <span>حداقل یک عضو شماره‌دار انتخاب کنید</span>
+                    <Check className="w-4 h-4" />
+                    <span>
+                      ارسال برای {toPersianDigits(selectedGroupRecipients.length)} عضو انجام شد (ارسال مجدد)
+                    </span>
                   </button>
                 )}
               </div>
@@ -2404,7 +2595,9 @@ export const CafeMembersScreen: React.FC<CafeMembersScreenProps> = ({
           >
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2 min-w-0">
-                {memberContactMethod === 'telegram' ? (
+                {memberContactMethod === 'bale' ? (
+                  <MessageCircleMore className="w-4 h-4 text-teal-600 dark:text-teal-400 shrink-0" />
+                ) : memberContactMethod === 'telegram' ? (
                   <Send className="w-4 h-4 text-sky-600 dark:text-sky-400 shrink-0" />
                 ) : memberContactMethod === 'whatsapp' ? (
                   <MessageCircle className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
@@ -2412,7 +2605,9 @@ export const CafeMembersScreen: React.FC<CafeMembersScreenProps> = ({
                   <Phone className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
                 )}
                 <h2 className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white truncate">
-                  {memberContactMethod === 'telegram'
+                  {memberContactMethod === 'bale'
+                    ? `بله با ${callPickerMember.name}`
+                    : memberContactMethod === 'telegram'
                     ? `تلگرام با ${callPickerMember.name}`
                     : memberContactMethod === 'whatsapp'
                     ? `واتساپ با ${callPickerMember.name}`
@@ -2434,13 +2629,17 @@ export const CafeMembersScreen: React.FC<CafeMembersScreenProps> = ({
                 const href = buildMemberContactHref(phoneItem, memberContactMethod);
                 const isExternal = memberContactMethod !== 'phone';
                 const rowTheme =
-                  memberContactMethod === 'telegram'
+                  memberContactMethod === 'bale'
+                    ? 'border-teal-500/35 bg-teal-500/10 hover:bg-teal-500/20'
+                    : memberContactMethod === 'telegram'
                     ? 'border-sky-500/35 bg-sky-500/10 hover:bg-sky-500/20'
                     : memberContactMethod === 'whatsapp'
                     ? 'border-emerald-500/35 bg-emerald-500/10 hover:bg-emerald-500/20'
                     : 'border-amber-500/35 bg-amber-500/10 hover:bg-amber-500/20';
                 const labelTheme =
-                  memberContactMethod === 'telegram'
+                  memberContactMethod === 'bale'
+                    ? 'text-teal-800 dark:text-teal-300'
+                    : memberContactMethod === 'telegram'
                     ? 'text-sky-800 dark:text-sky-300'
                     : memberContactMethod === 'whatsapp'
                     ? 'text-emerald-800 dark:text-emerald-300'

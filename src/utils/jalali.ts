@@ -188,6 +188,44 @@ export function getTodayJalaliInIran(now = new Date()): JalaliDate & {
   };
 }
 
+/**
+ * Returns formatted Jalali date and current 24-hour time in Asia/Tehran timezone.
+ */
+export function getCurrentIranDateTimeLabel(now = new Date()): string {
+  const today = getTodayJalaliInIran(now);
+  const pad2 = (n: number) => String(n).padStart(2, '0');
+  let hourStr = '';
+  let minStr = '';
+
+  try {
+    const timeFmt = new Intl.DateTimeFormat('en-US', {
+      timeZone: 'Asia/Tehran',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
+    });
+    const parts = timeFmt.formatToParts(now);
+    const h = parts.find((p) => p.type === 'hour')?.value ?? '';
+    const m = parts.find((p) => p.type === 'minute')?.value ?? '';
+    if (/^\d{2}$/.test(h) && /^\d{2}$/.test(m)) {
+      hourStr = h === '24' ? '00' : h;
+      minStr = m;
+    }
+  } catch {
+    // fallback below
+  }
+
+  if (!hourStr || !minStr) {
+    const tehranDate = new Date(now.getTime() + 210 * 60 * 1000);
+    hourStr = pad2(tehranDate.getUTCHours());
+    minStr = pad2(tehranDate.getUTCMinutes());
+  }
+
+  const datePart = `${toPersianDigits(today.year)}/${toPersianDigits(pad2(today.month))}/${toPersianDigits(pad2(today.day))}`;
+  const timePart = `${toPersianDigits(hourStr)}:${toPersianDigits(minStr)}`;
+  return `${datePart} · ساعت ${timePart}`;
+}
+
 export function buildBirthDateString(
   month?: number,
   day?: number,

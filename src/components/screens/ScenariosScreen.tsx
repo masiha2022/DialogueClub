@@ -270,18 +270,6 @@ export const ScenariosScreen: React.FC<ScenariosScreenProps> = ({
                       <button
                         type="button"
                         onClick={() => {
-                          triggerHaptic('confirm', hapticEnabled);
-                          onStartGame(scenario);
-                        }}
-                        className="flex-1 min-w-0 min-h-13 px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 active:scale-[0.98] text-slate-950 font-extrabold text-sm sm:text-base flex items-center justify-start gap-2.5 transition-all cursor-pointer shadow-sm text-right"
-                      >
-                        <Play className="w-5 h-5 fill-slate-950 shrink-0" />
-                        <span className="leading-snug truncate">{scenario.name}</span>
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => {
                           triggerHaptic('tap', hapticEnabled);
                           onOpenRules(scenario);
                         }}
@@ -290,6 +278,18 @@ export const ScenariosScreen: React.FC<ScenariosScreenProps> = ({
                         title={`قوانین ${scenario.name}`}
                       >
                         <BookOpen className="w-5 h-5 shrink-0 text-blue-600 dark:text-blue-300" />
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          triggerHaptic('confirm', hapticEnabled);
+                          onStartGame(scenario);
+                        }}
+                        className="flex-1 min-w-0 min-h-13 px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 active:scale-[0.98] text-slate-950 font-extrabold text-sm sm:text-base flex items-center justify-start gap-2.5 transition-all cursor-pointer shadow-sm text-right"
+                      >
+                        <Play className="w-5 h-5 fill-slate-950 shrink-0" />
+                        <span className="leading-snug truncate">{scenario.name}</span>
                       </button>
 
                       <button

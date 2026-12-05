@@ -1,4 +1,13 @@
-import { AssignedPlayerRole, MemberContactMethod, RoleDefinition, RoleTeam } from '../types/game';
+import {
+  AssignedPlayerRole,
+  BaristaMessageMethod,
+  CafeMenuItem,
+  CafeOrderColumn,
+  HomeLobbyPlayer,
+  MemberContactMethod,
+  RoleDefinition,
+  RoleTeam,
+} from '../types/game';
 
 const PERSIAN_DIGITS = ['۰', '۱', '۲', '۳', '۴', '۵', '۶', '۷', '۸', '۹'];
 
@@ -179,12 +188,23 @@ export function toInternationalPhoneDigits(phone: string): string {
 }
 
 /**
+ * Builds a Bale chat URL using international phone digits (e.g. https://ble.ir/989100043503).
+ */
+export function buildBaleHref(phone: string): string {
+  const intl = toInternationalPhoneDigits(phone);
+  return intl ? `https://ble.ir/${intl}` : '';
+}
+
+/**
  * Builds the href for contacting a member according to the selected contact method.
  */
 export function buildMemberContactHref(
   phone: string,
   method: MemberContactMethod = 'phone'
 ): string {
+  if (method === 'bale') {
+    return buildBaleHref(phone) || '#';
+  }
   if (method === 'telegram') {
     const intl = toInternationalPhoneDigits(phone);
     return intl ? `https://t.me/${intl}` : '#';
@@ -195,6 +215,214 @@ export function buildMemberContactHref(
   }
   const dial = toEnglishDigits(phone).replace(/[^\d+]/g, '');
   return dial ? `tel:${dial}` : `tel:${phone}`;
+}
+
+/**
+ * Formats a Toman amount with Persian digits and thousands separators.
+ */
+export function formatTomanPrice(price: number): string {
+  const safe = Number.isFinite(price) ? Math.max(0, Math.round(price)) : 0;
+  if (safe === 0) return 'رایگان';
+  const withCommas = safe.toString().replace(/\B(?=(\d{3})+(?!\d))/g, '٬');
+  return `${toPersianDigits(withCommas)} تومان`;
+}
+
+function formatFallbackIranDateTime(now = new Date()): string {
+  try {
+    const fmt = new Intl.DateTimeFormat('fa-IR-u-ca-persian', {
+      timeZone: 'Asia/Tehran',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
+    });
+    const parts = fmt.formatToParts(now);
+    const get = (t: Intl.DateTimeFormatPartTypes) =>
+      parts.find((p) => p.type === t)?.value ?? '';
+    const y = get('year');
+    const m = get('month');
+    const d = get('day');
+    const h = get('hour');
+    const min = get('minute');
+    if (y && m && d && h && min) {
+      return `${y}/${m}/${d} · ساعت ${h}:${min}`;
+    }
+  } catch {
+    // fallback below
+  }
+  const tehran = new Date(now.getTime() + 210 * 60 * 1000);
+  const pad2 = (n: number) => String(n).padStart(2, '0');
+  return toPersianDigits(
+    `${tehran.getUTCFullYear()}/${pad2(tehran.getUTCMonth() + 1)}/${pad2(tehran.getUTCDate())} · ساعت ${pad2(tehran.getUTCHours())}:${pad2(tehran.getUTCMinutes())}`
+  );
+}
+
+export const QUICK_ORDER_DEFAULT_MENU_IDS: Readonly<[string, string]> = [
+  'menu-hot-tea',
+  'menu-cold-water',
+];
+
+/**
+ * Resolves the CafeMenuItem corresponding to quick column 0 (Tea) or 1 (Water).
+ */
+export function findQuickOrderMenuItem(
+  cafeMenu: CafeMenuItem[],
+  colIndex: 0 | 1,
+  colLabel?: string
+): CafeMenuItem | undefined {
+  if (cafeMenu.length === 0) return undefined;
+  const preferredId = QUICK_ORDER_DEFAULT_MENU_IDS[colIndex];
+  const byId = cafeMenu.find((item) => item.id === preferredId);
+  if (byId) return byId;
+
+  const cleanLabel = (colLabel ?? '').trim().toLowerCase();
+  if (cleanLabel) {
+    const exactByName = cafeMenu.find(
+      (item) => item.name.trim().toLowerCase() === cleanLabel
+    );
+    if (exactByName) return exactByName;
+  }
+
+  if (colIndex === 0) {
+    return cafeMenu.find((item) => {
+      const n = item.name.trim().toLowerCase();
+      return n === 'چای' || n === 'چایی' || n.startsWith('چای ');
+    });
+  }
+  return cafeMenu.find((item) => {
+    const n = item.name.trim().toLowerCase();
+    return n === 'آب' || n === 'آب معدنی' || n.startsWith('آب ');
+  });
+}
+
+/**
+ * Formats the complete list of seated players (for game entry fee calculation)
+ * with current date/time and each player's orders (without prices).
+ */
+export function buildBaristaOrderMessage(
+  players: HomeLobbyPlayer[],
+  orderColumns: CafeOrderColumn[],
+  cafeMenu: CafeMenuItem[] = [],
+  dateTimeLabel?: string
+): string {
+  const quickColumns = orderColumns.slice(0, 2);
+  const quickMenuItems = quickColumns.map((col, idx) =>
+    findQuickOrderMenuItem(cafeMenu, idx === 0 ? 0 : 1, col.label)
+  );
+  const menuById = new Map(cafeMenu.map((item) => [item.id, item]));
+  const menuTotals = new Map<string, number>();
+  const quickFallbackTotals = [0, 0];
+
+  const includedEntries = players
+    .map((player, idx) => {
+      const items: string[] = [];
+      quickColumns.forEach((col, colIdx) => {
+        const linkedMenuId = quickMenuItems[colIdx]?.id;
+        const linkedMenuQty = linkedMenuId
+          ? Math.max(0, Math.floor(player.menuOrders?.[linkedMenuId] ?? 0))
+          : 0;
+        if (player.checks[colIdx] && linkedMenuQty === 0) {
+          items.push(col.label);
+          quickFallbackTotals[colIdx] += 1;
+        }
+      });
+
+      if (player.menuOrders) {
+        for (const [itemId, rawQty] of Object.entries(player.menuOrders)) {
+          const qty = typeof rawQty === 'number' && rawQty > 0 ? Math.floor(rawQty) : 0;
+          if (qty <= 0) continue;
+          const menuItem = menuById.get(itemId);
+          if (!menuItem) continue;
+          menuTotals.set(itemId, (menuTotals.get(itemId) ?? 0) + qty);
+          items.push(qty > 1 ? `${menuItem.name} ×${toPersianDigits(qty)}` : menuItem.name);
+        }
+      }
+
+      const hasPlayer = !player.isSeatPlaceholder && Boolean(player.name.trim());
+      if (!hasPlayer && items.length === 0) return null;
+      const seatNum = toPersianDigits(idx + 1);
+      const label = hasPlayer ? player.name.trim() : `صندلی ${seatNum}`;
+      return { seatNum, label, items };
+    })
+    .filter((entry): entry is NonNullable<typeof entry> => entry !== null);
+
+  if (includedEntries.length === 0) return '';
+
+  const timestampLine = `تاریخ: ${dateTimeLabel?.trim() || formatFallbackIranDateTime()}`;
+
+  const orderSummaryLines: string[] = [];
+  quickColumns.forEach((col, colIdx) => {
+    const count = quickFallbackTotals[colIdx] ?? 0;
+    if (count > 0) {
+      orderSummaryLines.push(`• ${col.label}: ${toPersianDigits(count)}`);
+    }
+  });
+  cafeMenu.forEach((item) => {
+    const qty = menuTotals.get(item.id) ?? 0;
+    if (qty > 0) {
+      orderSummaryLines.push(`• ${item.name}: ${toPersianDigits(qty)}`);
+    }
+  });
+
+  const playerLines = includedEntries.map(({ seatNum, label, items }) => {
+    if (items.length === 0) return `${seatNum}. ${label}: —`;
+    return `${seatNum}. ${label}: ${items.join('، ')}`;
+  });
+
+  const lines = ['گزارش کافه دیالوگ', timestampLine];
+  if (orderSummaryLines.length > 0) {
+    lines.push('', 'خلاصه سفارشات:', ...orderSummaryLines);
+  }
+  lines.push('', 'لیست بازیکنان و سفارش‌ها:', ...playerLines);
+
+  return lines.join('\n');
+}
+
+/**
+ * Builds an SMS, Bale, Telegram, or WhatsApp deep link for sending a message to a phone number.
+ */
+export function buildDirectMessageHref(
+  phone: string,
+  method: BaristaMessageMethod,
+  message: string
+): string {
+  const trimmed = phone.trim();
+  if (!trimmed) return '';
+  if (method === 'bale') {
+    return buildBaleHref(trimmed);
+  }
+  const body = message.trim();
+  if (method === 'telegram') {
+    const intl = toInternationalPhoneDigits(trimmed);
+    if (!intl) return '';
+    return body
+      ? `https://t.me/+${intl}?text=${encodeURIComponent(body)}`
+      : `https://t.me/+${intl}`;
+  }
+  if (method === 'whatsapp') {
+    const intl = toInternationalPhoneDigits(trimmed);
+    if (!intl) return '';
+    return body
+      ? `https://wa.me/${intl}?text=${encodeURIComponent(body)}`
+      : `https://wa.me/${intl}`;
+  }
+  const dial = normalizePhoneForMatch(trimmed) || toEnglishDigits(trimmed).replace(/[^\d+]/g, '');
+  if (!dial) return '';
+  return body ? `sms:${dial}?body=${encodeURIComponent(body)}` : `sms:${dial}`;
+}
+
+/**
+ * Builds an SMS, Bale, Telegram, or WhatsApp deep link pre-filled with the formatted barista order.
+ */
+export function buildBaristaOrderHref(
+  phone: string,
+  method: BaristaMessageMethod,
+  message: string
+): string {
+  if (!message.trim()) return '';
+  return buildDirectMessageHref(phone, method, message);
 }
 
 /**

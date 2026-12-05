@@ -26,6 +26,7 @@ import {
   AppPreferences,
   AppScreen,
   CafeMember,
+  CafeMenuItem,
   CafeOrderColumn,
   HomeLobbyPlayer,
   MemberGender,
@@ -40,6 +41,7 @@ import { MemberMergePlan, mergeCafeMembers } from './utils/cafeMembersBackup';
 import { FullCafeBackupData } from './utils/fullCafeBackup';
 import {
   buildShuffledDeck,
+  findQuickOrderMenuItem,
   generateLocalId,
   getMemberPhones,
   getMemberPrimaryPhone,
@@ -59,6 +61,7 @@ import {
   loadActiveSession,
   loadAppPreferences,
   loadCafeMembers,
+  loadCafeMenu,
   loadCafeOrderColumns,
   loadCustomRoleBank,
   loadHomeLobbyPlayers,
@@ -68,6 +71,7 @@ import {
   saveActiveSession,
   saveAppPreferences,
   saveCafeMembers,
+  saveCafeMenu,
   saveCafeOrderColumns,
   saveCustomRoleBank,
   saveGuideDismissed,
@@ -95,9 +99,36 @@ export default function App() {
   const [cafeOrderColumns, setCafeOrderColumns] = useState<CafeOrderColumn[]>(() =>
     loadCafeOrderColumns()
   );
-  const [homeLobbyPlayers, setHomeLobbyPlayers] = useState<HomeLobbyPlayer[]>(() =>
-    loadHomeLobbyPlayers()
-  );
+  const [cafeMenu, setCafeMenu] = useState<CafeMenuItem[]>(() => loadCafeMenu());
+  const [homeLobbyPlayers, setHomeLobbyPlayers] = useState<HomeLobbyPlayer[]>(() => {
+    const loaded = loadHomeLobbyPlayers();
+    const quick0 = findQuickOrderMenuItem(cafeMenu, 0, cafeOrderColumns[0]?.label);
+    const quick1 = findQuickOrderMenuItem(cafeMenu, 1, cafeOrderColumns[1]?.label);
+    if (!quick0 && !quick1) return loaded;
+
+    return loaded.map((p) => {
+      let nextOrders = p.menuOrders ? { ...p.menuOrders } : undefined;
+      const nextChecks: [boolean, boolean, boolean, boolean] = [...p.checks];
+      let changed = false;
+
+      const pairs: Array<[0 | 1, CafeMenuItem | undefined]> = [
+        [0, quick0],
+        [1, quick1],
+      ];
+      for (const [colIdx, item] of pairs) {
+        if (!item) continue;
+        const qty = Math.max(0, Math.floor(nextOrders?.[item.id] ?? 0));
+        if (nextChecks[colIdx] && qty === 0) {
+          nextOrders = { ...(nextOrders ?? {}), [item.id]: 1 };
+          changed = true;
+        } else if (!nextChecks[colIdx] && qty > 0) {
+          nextChecks[colIdx] = true;
+          changed = true;
+        }
+      }
+      return changed ? { ...p, checks: nextChecks, menuOrders: nextOrders } : p;
+    });
+  });
   const [savedRosters, setSavedRosters] = useState<SavedRoster[]>(() => loadRosters());
 
   // Modals state
@@ -130,6 +161,10 @@ export default function App() {
   useEffect(() => {
     saveCafeOrderColumns(cafeOrderColumns);
   }, [cafeOrderColumns]);
+
+  useEffect(() => {
+    saveCafeMenu(cafeMenu);
+  }, [cafeMenu]);
 
   useEffect(() => {
     saveHomeLobbyPlayers(homeLobbyPlayers);
@@ -229,6 +264,8 @@ export default function App() {
             phone: undefined,
             name: `سیت ${toPersianDigits(idx + 1)}`,
             isSeatPlaceholder: true,
+            checks: [false, false, false, false] as [boolean, boolean, boolean, boolean],
+            menuOrders: undefined,
           }
         : p
     );
@@ -724,19 +761,76 @@ export default function App() {
   };
 
   const handleToggleLobbyPlayerCheck = (playerId: string, colIndex: 0 | 1 | 2 | 3) => {
+    const targetMenu =
+      colIndex === 0 || colIndex === 1
+        ? findQuickOrderMenuItem(cafeMenu, colIndex, cafeOrderColumns[colIndex]?.label)
+        : undefined;
+
+    setHomeLobbyPlayers((prev) =>
+      prev.map((p) => {
+        if (p.id !== playerId) return p;
+        const currentQty = targetMenu
+          ? Math.max(0, Math.floor(p.menuOrders?.[targetMenu.id] ?? 0))
+          : 0;
+        const currentlyActive = Boolean(p.checks[colIndex]) || currentQty > 0;
+        const nextChecked = !currentlyActive;
+
+        const nextChecks: [boolean, boolean, boolean, boolean] = [...p.checks];
+        nextChecks[colIndex] = nextChecked;
+
+        let nextMenuOrders = p.menuOrders ? { ...p.menuOrders } : undefined;
+        if (targetMenu) {
+          if (nextChecked) {
+            nextMenuOrders = {
+              ...(nextMenuOrders ?? {}),
+              [targetMenu.id]: Math.max(1, currentQty),
+            };
+          } else if (nextMenuOrders) {
+            delete nextMenuOrders[targetMenu.id];
+            if (Object.keys(nextMenuOrders).length === 0) {
+              nextMenuOrders = undefined;
+            }
+          }
+        }
+
+        return {
+          ...p,
+          checks: nextChecks,
+          menuOrders: nextMenuOrders,
+        };
+      })
+    );
+  };
+
+  const handleUpdatePlayerMenuOrders = (
+    playerId: string,
+    nextOrders: Record<string, number> | undefined
+  ) => {
+    const quick0 = findQuickOrderMenuItem(cafeMenu, 0, cafeOrderColumns[0]?.label);
+    const quick1 = findQuickOrderMenuItem(cafeMenu, 1, cafeOrderColumns[1]?.label);
+
     setHomeLobbyPlayers((prev) =>
       prev.map((p) => {
         if (p.id !== playerId) return p;
         const nextChecks: [boolean, boolean, boolean, boolean] = [...p.checks];
-        nextChecks[colIndex] = !nextChecks[colIndex];
-        return { ...p, checks: nextChecks };
+        if (quick0) {
+          nextChecks[0] = Math.max(0, Math.floor(nextOrders?.[quick0.id] ?? 0)) > 0;
+        }
+        if (quick1) {
+          nextChecks[1] = Math.max(0, Math.floor(nextOrders?.[quick1.id] ?? 0)) > 0;
+        }
+        return { ...p, checks: nextChecks, menuOrders: nextOrders };
       })
     );
   };
 
   const handleResetAllLobbyChecks = () => {
     setHomeLobbyPlayers((prev) =>
-      prev.map((p) => ({ ...p, checks: [false, false, false, false] }))
+      prev.map((p) => ({
+        ...p,
+        checks: [false, false, false, false],
+        menuOrders: undefined,
+      }))
     );
   };
 
@@ -1049,6 +1143,99 @@ export default function App() {
     setScreen('ready');
   };
 
+  const handleSaveDistributionPlayerPhone = (
+    seatIndex: number,
+    cleanPlayerName: string,
+    phoneInput: string
+  ) => {
+    const cleanName = cleanPlayerName.trim();
+    if (!cleanName || /^صندلی\s+[۰-۹0-9]+$/.test(cleanName)) return;
+    const syncedIncoming = syncMemberPhoneFields(parsePhoneListInput(phoneInput));
+    if (!memberHasPhone(syncedIncoming)) return;
+
+    const seat = homeLobbyPlayers[seatIndex];
+    const candidateId =
+      activeSession?.playerMemberIds?.[seatIndex] ??
+      (seat && !seat.isSeatPlaceholder ? seat.memberId : undefined);
+    const existingById = candidateId
+      ? cafeMembers.find((m) => m.id === candidateId)
+      : undefined;
+    const sameNameNoPhoneMatches = !existingById
+      ? cafeMembers.filter(
+          (m) => m.name.trim() === cleanName && getMemberPhones(m).length === 0
+        )
+      : [];
+    const targetMember =
+      existingById ??
+      (sameNameNoPhoneMatches.length === 1 ? sameNameNoPhoneMatches[0] : undefined);
+
+    let resolvedMemberId: string;
+    if (targetMember) {
+      resolvedMemberId = targetMember.id;
+      const mergedPhones = syncMemberPhoneFields([
+        ...getMemberPhones(targetMember),
+        ...getMemberPhones(syncedIncoming),
+      ]);
+      setCafeMembers((prev) =>
+        prev.map((m) =>
+          m.id === targetMember.id
+            ? {
+                ...m,
+                phone: mergedPhones.phone,
+                phones: mergedPhones.phones,
+              }
+            : m
+        )
+      );
+    } else {
+      const created = createCafeMember(
+        cleanName,
+        syncedIncoming.phone,
+        undefined,
+        cafeMembers.length,
+        undefined,
+        undefined,
+        undefined,
+        syncedIncoming.phones
+      );
+      resolvedMemberId = created.id;
+      setCafeMembers((prev) => [created, ...prev]);
+    }
+
+    if (seat && !seat.isSeatPlaceholder) {
+      setHomeLobbyPlayers((prev) =>
+        prev.map((p, idx) =>
+          idx === seatIndex
+            ? {
+                ...p,
+                memberId: resolvedMemberId,
+                phone: syncedIncoming.phone || p.phone,
+              }
+            : p
+        )
+      );
+    }
+
+    setActiveSession((prev) => {
+      if (!prev) return prev;
+      const nextMemberIds = Array.from(
+        { length: prev.playerCount },
+        (_, idx) => prev.playerMemberIds?.[idx]
+      );
+      nextMemberIds[seatIndex] = resolvedMemberId;
+      const nextPhones = Array.from(
+        { length: prev.playerCount },
+        (_, idx) => prev.playerPhones?.[idx] ?? ''
+      );
+      nextPhones[seatIndex] = syncedIncoming.phone;
+      return {
+        ...prev,
+        playerMemberIds: nextMemberIds,
+        playerPhones: nextPhones,
+      };
+    });
+  };
+
   const handleReshuffleSession = () => {
     if (!activeSession) return;
     setActiveSession({
@@ -1090,6 +1277,9 @@ export default function App() {
     setCustomBankRoles(data.customBankRoles);
     setCafeMembers(data.cafeMembers);
     setCafeOrderColumns(data.cafeOrderColumns);
+    if (data.cafeMenu) {
+      setCafeMenu(data.cafeMenu);
+    }
     setHomeLobbyPlayers(normalizeSeatPlaceholders(data.homeLobbyPlayers));
     setPreferences(data.preferences);
     if (data.lastMoveCards) {
@@ -1245,6 +1435,23 @@ export default function App() {
             }
           );
 
+          const playerIsNamed = Array.from(
+            { length: activeSession.playerCount },
+            (_, idx) => {
+              const seat = homeLobbyPlayers[idx];
+              if (seat && !seat.isSeatPlaceholder && seat.name.trim()) {
+                return true;
+              }
+              const rawSessionName = (activeSession.playerNames?.[idx] ?? '')
+                .replace(/^صندلی\s+[۰-۹0-9]+\s*·\s*/, '')
+                .trim();
+              return (
+                Boolean(rawSessionName) &&
+                !/^صندلی\s+[۰-۹0-9]+$/.test(rawSessionName)
+              );
+            }
+          );
+
           return (
             <ModeratorReadyScreen
               scenarioName={activeSession.scenarioName}
@@ -1253,6 +1460,12 @@ export default function App() {
               deck={activeSession.deck}
               playerPhones={playerPhoneOptions.map((opts) => opts[0] ?? '')}
               playerPhoneOptions={playerPhoneOptions}
+              playerIsNamed={playerIsNamed}
+              onSavePlayerPhone={handleSaveDistributionPlayerPhone}
+              distributionMethod={preferences.cardDistributionMethod ?? 'sms'}
+              onDistributionMethodChange={(method) =>
+                setPreferences((prev) => ({ ...prev, cardDistributionMethod: method }))
+              }
               visualTheme={preferences.cardVisualTheme}
               isDark={preferences.themeMode !== 'light'}
               hapticEnabled={preferences.hapticFeedbackEnabled}
@@ -1380,7 +1593,14 @@ export default function App() {
           lobbyPlayers={homeLobbyPlayers}
           cafeMembers={cafeMembers}
           orderColumns={cafeOrderColumns}
+          cafeMenu={cafeMenu}
+          baristaPhone={preferences.baristaPhone}
+          baristaMessageMethod={preferences.baristaMessageMethod}
           hapticEnabled={preferences.hapticFeedbackEnabled}
+          onUpdateBaristaConfig={(next) =>
+            setPreferences((prev) => ({ ...prev, ...next }))
+          }
+          onUpdatePlayerMenuOrders={handleUpdatePlayerMenuOrders}
           onOpenScenarios={() => setScreen('scenarios')}
           onOpenTools={() => {
             setToolsWithSession(Boolean(activeSession));
@@ -1447,6 +1667,7 @@ export default function App() {
         <CustomizationModal
           preferences={preferences}
           orderColumns={cafeOrderColumns}
+          cafeMenu={cafeMenu}
           scenarios={scenarios}
           customBankRoles={customBankRoles}
           cafeMembers={cafeMembers}
@@ -1454,6 +1675,7 @@ export default function App() {
           savedRostersCount={savedRosters.length}
           onUpdatePreferences={setPreferences}
           onUpdateOrderColumns={setCafeOrderColumns}
+          onUpdateCafeMenu={setCafeMenu}
           onImportCafeMembers={handleImportCafeMembers}
           onRestoreFullBackup={handleRestoreFullBackup}
           onClose={() => setShowCustomizationModal(false)}

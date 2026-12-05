@@ -110,10 +110,14 @@ export type ScenarioVisualThemeId =
   | 'cyber-neon'
   | 'desert-western';
 
-export type MemberContactMethod = 'phone' | 'telegram' | 'whatsapp';
+export type MemberContactMethod = 'phone' | 'bale' | 'telegram' | 'whatsapp';
+export type BaristaMessageMethod = 'sms' | 'bale' | 'telegram' | 'whatsapp';
 
 export interface AppPreferences {
   memberContactMethod: MemberContactMethod;
+  baristaPhone?: string;
+  baristaMessageMethod?: BaristaMessageMethod;
+  cardDistributionMethod?: BaristaMessageMethod;
   membersSyncUrl?: string;
   membersExportSlug?: string;
   membersExportFormat?: 'csv' | 'json';
@@ -320,6 +324,15 @@ export interface CafeOrderColumn {
   icon: CafeColumnIconName;
 }
 
+export type CafeMenuCategory = 'hot' | 'cold' | 'ice-cream' | 'hookah' | 'food';
+
+export interface CafeMenuItem {
+  id: string;
+  name: string;
+  category: CafeMenuCategory;
+  price: number;
+}
+
 export interface HomeLobbyPlayer {
   id: string;
   memberId?: string;
@@ -327,4 +340,5 @@ export interface HomeLobbyPlayer {
   phone?: string;
   isSeatPlaceholder?: boolean;
   checks: [boolean, boolean, boolean, boolean];
+  menuOrders?: Record<string, number>;
 }

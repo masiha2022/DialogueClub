@@ -3,6 +3,7 @@ import {
   AppPreferences,
   CafeColumnIconName,
   CafeMember,
+  CafeMenuItem,
   CafeOrderColumn,
   HomeLobbyPlayer,
   LastMoveCard,
@@ -27,6 +28,8 @@ import {
   ensureUniqueSeatIds,
   loadLastMoveCards,
   loadRosters,
+  normalizeCafeMenuItems,
+  sanitizeMenuOrdersRecord,
 } from './storage';
 
 export interface FullCafeBackupData {
@@ -34,6 +37,7 @@ export interface FullCafeBackupData {
   customBankRoles: RoleBankItem[];
   cafeMembers: CafeMember[];
   cafeOrderColumns: CafeOrderColumn[];
+  cafeMenu?: CafeMenuItem[];
   homeLobbyPlayers: HomeLobbyPlayer[];
   preferences: AppPreferences;
   lastMoveCards?: LastMoveCard[];
@@ -74,6 +78,7 @@ export function buildFullCafeBackupPayload(
     | 'customBankRoles'
     | 'cafeMembers'
     | 'cafeOrderColumns'
+    | 'cafeMenu'
     | 'homeLobbyPlayers'
     | 'preferences'
   >
@@ -88,6 +93,7 @@ export function buildFullCafeBackupPayload(
       customBankRoles: input.customBankRoles,
       cafeMembers: input.cafeMembers,
       cafeOrderColumns: input.cafeOrderColumns,
+      ...(input.cafeMenu ? { cafeMenu: input.cafeMenu } : {}),
       homeLobbyPlayers: input.homeLobbyPlayers,
       preferences: input.preferences,
       lastMoveCards: loadLastMoveCards(),
@@ -103,6 +109,7 @@ export function serializeFullCafeBackup(
     | 'customBankRoles'
     | 'cafeMembers'
     | 'cafeOrderColumns'
+    | 'cafeMenu'
     | 'homeLobbyPlayers'
     | 'preferences'
   >
@@ -117,6 +124,7 @@ export function downloadFullCafeBackup(
     | 'customBankRoles'
     | 'cafeMembers'
     | 'cafeOrderColumns'
+    | 'cafeMenu'
     | 'homeLobbyPlayers'
     | 'preferences'
   >
@@ -238,6 +246,10 @@ export function parseFullCafeBackup(rawText: string): FullCafeBackupPayload {
         })
       : DEFAULT_CAFE_ORDER_COLUMNS;
 
+  const cafeMenu: CafeMenuItem[] | undefined = Array.isArray(rawData.cafeMenu)
+    ? normalizeCafeMenuItems(rawData.cafeMenu)
+    : undefined;
+
   let homeLobbyPlayers: HomeLobbyPlayer[] = Array.isArray(rawData.homeLobbyPlayers)
     ? rawData.homeLobbyPlayers
         .filter((p): p is Record<string, unknown> => Boolean(p && typeof p === 'object'))
@@ -265,6 +277,7 @@ export function parseFullCafeBackup(rawText: string): FullCafeBackupPayload {
                     Boolean(p.checks[3]),
                   ]
                 : [false, false, false, false],
+            menuOrders: sanitizeMenuOrdersRecord(p.menuOrders),
           };
         })
     : createDefaultLobbySeats(DEFAULT_SEAT_COUNT);
@@ -299,11 +312,28 @@ export function parseFullCafeBackup(rawText: string): FullCafeBackupPayload {
         : DEFAULT_APP_PREFERENCES.customTimerPresets,
     uiScale: clampUiScale(rawPrefs.uiScale),
     memberContactMethod:
+      rawPrefs.memberContactMethod === 'bale' ||
       rawPrefs.memberContactMethod === 'telegram' ||
       rawPrefs.memberContactMethod === 'whatsapp' ||
       rawPrefs.memberContactMethod === 'phone'
         ? rawPrefs.memberContactMethod
         : DEFAULT_APP_PREFERENCES.memberContactMethod,
+    baristaPhone:
+      typeof rawPrefs.baristaPhone === 'string' ? rawPrefs.baristaPhone.trim() : '',
+    baristaMessageMethod:
+      rawPrefs.baristaMessageMethod === 'bale' ||
+      rawPrefs.baristaMessageMethod === 'telegram' ||
+      rawPrefs.baristaMessageMethod === 'whatsapp' ||
+      rawPrefs.baristaMessageMethod === 'sms'
+        ? rawPrefs.baristaMessageMethod
+        : DEFAULT_APP_PREFERENCES.baristaMessageMethod,
+    cardDistributionMethod:
+      rawPrefs.cardDistributionMethod === 'bale' ||
+      rawPrefs.cardDistributionMethod === 'telegram' ||
+      rawPrefs.cardDistributionMethod === 'whatsapp' ||
+      rawPrefs.cardDistributionMethod === 'sms'
+        ? rawPrefs.cardDistributionMethod
+        : DEFAULT_APP_PREFERENCES.cardDistributionMethod,
     membersSyncUrl:
       typeof rawPrefs.membersSyncUrl === 'string' &&
       /^https?:\/\//i.test(rawPrefs.membersSyncUrl.trim())
@@ -366,6 +396,7 @@ export function parseFullCafeBackup(rawText: string): FullCafeBackupPayload {
       customBankRoles,
       cafeMembers,
       cafeOrderColumns,
+      ...(cafeMenu ? { cafeMenu } : {}),
       homeLobbyPlayers,
       preferences,
       lastMoveCards,

@@ -4,6 +4,8 @@ import {
   Bell,
   BellRing,
   Check,
+  ChevronDown,
+  ChevronUp,
   Coffee,
   Copy,
   Download,
@@ -13,6 +15,8 @@ import {
   Link2,
   Maximize2,
   MessageCircle,
+  MessageCircleMore,
+  MessageSquare,
   Minus,
   Moon,
   Music,
@@ -31,12 +35,17 @@ import {
   Trash2,
   Upload,
   Users,
+  UtensilsCrossed,
   Volume2,
   X,
 } from 'lucide-react';
+import { CAFE_MENU_CATEGORIES, DEFAULT_CAFE_MENU } from '../../data/defaultCafeMenu';
 import {
   AppPreferences,
+  BaristaMessageMethod,
   CafeMember,
+  CafeMenuCategory,
+  CafeMenuItem,
   CafeOrderColumn,
   CustomNightTrack,
   HomeBackdropId,
@@ -54,6 +63,10 @@ import {
   serializeCafeMembersBackup,
   serializeCafeMembersCsv,
 } from '../../utils/cafeMembersBackup';
+import {
+  downloadCafeMenuCsv,
+  parseCafeMenuImport,
+} from '../../utils/cafeMenuBackup';
 import {
   downloadFullCafeBackup,
   FullCafeBackupData,
@@ -76,7 +89,13 @@ import {
   prepareGoogleSheetSyncPlan,
 } from '../../utils/googleSheetsSync';
 import { triggerHaptic } from '../../utils/haptics';
-import { generateLocalId, hexToRgba, toPersianDigits } from '../../utils/persian';
+import {
+  formatTomanPrice,
+  generateLocalId,
+  hexToRgba,
+  toEnglishDigits,
+  toPersianDigits,
+} from '../../utils/persian';
 import {
   getThemePatternBackground,
   getThemePatternSize,
@@ -105,6 +124,7 @@ import { HomeBackdropArt } from '../HomeBackdropArt';
 interface CustomizationModalProps {
   preferences: AppPreferences;
   orderColumns: CafeOrderColumn[];
+  cafeMenu: CafeMenuItem[];
   scenarios: Scenario[];
   customBankRoles: RoleBankItem[];
   cafeMembers: CafeMember[];
@@ -112,6 +132,7 @@ interface CustomizationModalProps {
   savedRostersCount?: number;
   onUpdatePreferences: (next: AppPreferences) => void;
   onUpdateOrderColumns: (next: CafeOrderColumn[]) => void;
+  onUpdateCafeMenu: (next: CafeMenuItem[]) => void;
   onImportCafeMembers: (
     incoming: CafeMember[],
     mode: 'merge' | 'replace'
@@ -123,6 +144,7 @@ interface CustomizationModalProps {
 export const CustomizationModal: React.FC<CustomizationModalProps> = ({
   preferences,
   orderColumns,
+  cafeMenu,
   scenarios,
   customBankRoles,
   cafeMembers,
@@ -130,6 +152,7 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
   savedRostersCount = 0,
   onUpdatePreferences,
   onUpdateOrderColumns,
+  onUpdateCafeMenu,
   onImportCafeMembers,
   onRestoreFullBackup,
   onClose,
@@ -138,6 +161,17 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
   const [newPresetSec, setNewPresetSec] = useState('120');
   const [audioStatusMsg, setAudioStatusMsg] = useState<string | null>(null);
   const [editingIconColIndex, setEditingIconColIndex] = useState<number | null>(null);
+  const [showCafeMenuEditor, setShowCafeMenuEditor] = useState(false);
+  const [menuEditorCategory, setMenuEditorCategory] = useState<'all' | CafeMenuCategory>('all');
+  const [newMenuItemName, setNewMenuItemName] = useState('');
+  const [newMenuItemCategory, setNewMenuItemCategory] = useState<CafeMenuCategory>('hot');
+  const [newMenuItemPrice, setNewMenuItemPrice] = useState('');
+  const [editingMenuItemId, setEditingMenuItemId] = useState<string | null>(null);
+  const [editMenuName, setEditMenuName] = useState('');
+  const [editMenuCategory, setEditMenuCategory] = useState<CafeMenuCategory>('hot');
+  const [editMenuPrice, setEditMenuPrice] = useState('');
+  const [menuImportError, setMenuImportError] = useState<string | null>(null);
+  const menuImportFileInputRef = useRef<HTMLInputElement | null>(null);
   const [pendingBackupRestore, setPendingBackupRestore] = useState<FullCafeBackupPayload | null>(null);
   const [backupRestoreError, setBackupRestoreError] = useState<string | null>(null);
   const [copiedFullBackup, setCopiedFullBackup] = useState(false);
@@ -385,6 +419,7 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
       customBankRoles,
       cafeMembers,
       cafeOrderColumns: orderColumns,
+      cafeMenu,
       homeLobbyPlayers,
       preferences,
     });
@@ -397,6 +432,7 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
       customBankRoles,
       cafeMembers,
       cafeOrderColumns: orderColumns,
+      cafeMenu,
       homeLobbyPlayers,
       preferences,
     });
@@ -950,13 +986,18 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
                   <span>نحوه تماس اعضا</span>
                 </h3>
 
-                <div className="grid grid-cols-3 gap-2 p-1.5 rounded-2xl border border-slate-200 dark:border-white/8 bg-slate-50 dark:bg-[#090B10]">
+                <div className="grid grid-cols-4 gap-1.5 p-1.5 rounded-2xl border border-slate-200 dark:border-white/8 bg-slate-50 dark:bg-[#090B10]">
                   {(
                     [
                       {
                         id: 'phone' as MemberContactMethod,
                         label: 'تلفن',
                         icon: <Phone className="w-4 h-4" />,
+                      },
+                      {
+                        id: 'bale' as MemberContactMethod,
+                        label: 'بله',
+                        icon: <MessageCircleMore className="w-4 h-4" />,
                       },
                       {
                         id: 'telegram' as MemberContactMethod,
@@ -1084,15 +1125,15 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
                 })()}
               </section>
 
-              {/* Cafe Menu Order Columns */}
+              {/* Cafe Menu Quick Columns & Full Cafe Menu */}
               <section className="space-y-2.5 pb-4 border-b border-slate-200 dark:border-white/8">
                 <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
                   <Coffee className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
                   <span>ستون‌های منوی کافه</span>
                 </h3>
 
-                <div className="grid grid-cols-4 gap-2">
-                  {orderColumns.map((col, idx) => {
+                <div className="grid grid-cols-2 gap-2">
+                  {orderColumns.slice(0, 2).map((col, idx) => {
                     const isPickingIcon = editingIconColIndex === idx;
                     return (
                       <button
@@ -1102,7 +1143,7 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
                           triggerHaptic('tap', preferences.hapticFeedbackEnabled);
                           setEditingIconColIndex(isPickingIcon ? null : idx);
                         }}
-                        className={`min-h-[48px] rounded-xl border flex items-center justify-center transition-colors cursor-pointer ${
+                        className={`min-h-[44px] px-3 rounded-xl border flex items-center justify-center gap-2 text-xs font-bold transition-colors cursor-pointer ${
                           isPickingIcon
                             ? 'border-amber-500 bg-amber-500 text-slate-950 shadow-sm'
                             : 'border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#090B10] text-amber-600 dark:text-amber-400 hover:border-amber-500/50'
@@ -1110,7 +1151,8 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
                         aria-label={`ستون ${toPersianDigits(idx + 1)}: تغییر آیکون`}
                         title={`تغییر آیکون ستون ${toPersianDigits(idx + 1)}`}
                       >
-                        <CafeColumnIcon icon={col.icon} className="w-5 h-5" />
+                        <CafeColumnIcon icon={col.icon} className="w-4 h-4 shrink-0" />
+                        <span>{col.label}</span>
                       </button>
                     );
                   })}
@@ -1164,6 +1206,418 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
                     </div>
                   </div>
                 )}
+              </section>
+
+              {/* Full Cafe Menu CRUD */}
+              <section className="space-y-2.5 pb-4 border-b border-slate-200 dark:border-white/8">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
+                    <UtensilsCrossed className="w-4 h-4 text-amber-600 dark:text-amber-400" />
+                    <span>منوی کامل کافه</span>
+                    <span className="text-[0.6875rem] font-extrabold text-amber-700 dark:text-amber-300 tabular-nums">
+                      ({toPersianDigits(cafeMenu.length)})
+                    </span>
+                  </h3>
+
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        triggerHaptic('confirm', preferences.hapticFeedbackEnabled);
+                        setMenuImportError(null);
+                        downloadCafeMenuCsv(cafeMenu);
+                        setAudioStatusMsg('فایل منوی کافه دانلود شد.');
+                      }}
+                      title="خروجی فایل منو"
+                      aria-label="خروجی منو"
+                      className="min-h-[34px] px-2.5 rounded-xl border border-slate-300 dark:border-white/12 bg-slate-100 dark:bg-[#161B28] hover:bg-slate-200 dark:hover:bg-white/10 text-[0.6875rem] font-bold text-slate-700 dark:text-slate-200 inline-flex items-center gap-1 cursor-pointer"
+                    >
+                      <Download className="w-3.5 h-3.5" />
+                      <span>خروجی</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        triggerHaptic('tap', preferences.hapticFeedbackEnabled);
+                        setMenuImportError(null);
+                        menuImportFileInputRef.current?.click();
+                      }}
+                      title="ایمپورت فایل منو"
+                      aria-label="ورودی منو"
+                      className="min-h-[34px] px-2.5 rounded-xl border border-slate-300 dark:border-white/12 bg-slate-100 dark:bg-[#161B28] hover:bg-slate-200 dark:hover:bg-white/10 text-[0.6875rem] font-bold text-slate-700 dark:text-slate-200 inline-flex items-center gap-1 cursor-pointer"
+                    >
+                      <FileUp className="w-3.5 h-3.5" />
+                      <span>ورودی</span>
+                    </button>
+
+                    <input
+                      ref={menuImportFileInputRef}
+                      type="file"
+                      accept=".csv,.json,.txt,text/csv,application/json,text/plain"
+                      className="hidden"
+                      onChange={(e) => {
+                        const file = e.target.files?.[0];
+                        e.target.value = '';
+                        if (!file) return;
+                        const reader = new FileReader();
+                        reader.onload = () => {
+                          try {
+                            const text = typeof reader.result === 'string' ? reader.result : '';
+                            const imported = parseCafeMenuImport(text);
+                            onUpdateCafeMenu(imported);
+                            setMenuImportError(null);
+                            setEditingMenuItemId(null);
+                            triggerHaptic('confirm', preferences.hapticFeedbackEnabled);
+                            setAudioStatusMsg(
+                              `منوی کافه با ${toPersianDigits(imported.length)} آیتم به‌روزرسانی شد.`
+                            );
+                          } catch (err) {
+                            setMenuImportError(
+                              err instanceof Error ? err.message : 'فایل منو معتبر نیست.'
+                            );
+                          }
+                        };
+                        reader.readAsText(file, 'utf-8');
+                      }}
+                    />
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        triggerHaptic('tap', preferences.hapticFeedbackEnabled);
+                        setShowCafeMenuEditor((prev) => !prev);
+                      }}
+                      className="min-h-[34px] px-2.5 rounded-xl border border-slate-300 dark:border-white/12 bg-slate-100 dark:bg-[#161B28] hover:bg-slate-200 dark:hover:bg-white/10 text-[0.6875rem] font-bold text-slate-800 dark:text-slate-200 inline-flex items-center gap-1 cursor-pointer"
+                    >
+                      <span>{showCafeMenuEditor ? 'بستن' : 'ویرایش'}</span>
+                      {showCafeMenuEditor ? (
+                        <ChevronUp className="w-3.5 h-3.5" />
+                      ) : (
+                        <ChevronDown className="w-3.5 h-3.5" />
+                      )}
+                    </button>
+                  </div>
+                </div>
+
+                {menuImportError && (
+                  <p className="text-xs font-bold text-red-600 dark:text-red-400">
+                    {menuImportError}
+                  </p>
+                )}
+
+                {showCafeMenuEditor && (
+                  <div className="rounded-2xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#090B10] p-3 space-y-3">
+                    {/* Add new item */}
+                    <div className="rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#121620] p-2.5 space-y-2">
+                      <div className="grid grid-cols-1 sm:grid-cols-[minmax(0,1fr)_8.5rem_7.5rem] gap-2">
+                        <input
+                          type="text"
+                          value={newMenuItemName}
+                          onChange={(e) => setNewMenuItemName(e.target.value)}
+                          placeholder="نام آیتم جدید..."
+                          className="min-h-[38px] rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#090B10] px-3 text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-amber-500"
+                        />
+                        <select
+                          value={newMenuItemCategory}
+                          onChange={(e) =>
+                            setNewMenuItemCategory(e.target.value as CafeMenuCategory)
+                          }
+                          aria-label="دسته‌بندی آیتم جدید"
+                          className="min-h-[38px] rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#090B10] px-2.5 text-xs font-semibold text-slate-800 dark:text-slate-100 focus:outline-none focus:border-amber-500 cursor-pointer"
+                        >
+                          {CAFE_MENU_CATEGORIES.map((cat) => (
+                            <option key={cat.id} value={cat.id}>
+                              {cat.label}
+                            </option>
+                          ))}
+                        </select>
+                        <input
+                          type="text"
+                          inputMode="numeric"
+                          dir="ltr"
+                          value={newMenuItemPrice}
+                          onChange={(e) => setNewMenuItemPrice(e.target.value)}
+                          placeholder="قیمت (تومان)"
+                          className="min-h-[38px] rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#090B10] px-3 text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 text-left tabular-nums focus:outline-none focus:border-amber-500"
+                        />
+                      </div>
+
+                      <div className="flex items-center justify-between gap-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            triggerHaptic('tap', preferences.hapticFeedbackEnabled);
+                            onUpdateCafeMenu(DEFAULT_CAFE_MENU);
+                            setEditingMenuItemId(null);
+                          }}
+                          className="min-h-[34px] px-2.5 rounded-lg text-[0.6875rem] font-semibold text-slate-500 dark:text-slate-400 hover:text-amber-600 dark:hover:text-amber-300 inline-flex items-center gap-1 cursor-pointer"
+                        >
+                          <RotateCcw className="w-3 h-3" />
+                          <span>پیش‌فرض</span>
+                        </button>
+
+                        <button
+                          type="button"
+                          disabled={!newMenuItemName.trim()}
+                          onClick={() => {
+                            const cleanName = newMenuItemName.trim();
+                            if (!cleanName) return;
+                            const numericDigits = toEnglishDigits(newMenuItemPrice).replace(/\D/g, '');
+                            const parsedPrice = numericDigits ? Number.parseInt(numericDigits, 10) : 0;
+                            const safePrice = Number.isFinite(parsedPrice) ? Math.max(0, parsedPrice) : 0;
+                            triggerHaptic('confirm', preferences.hapticFeedbackEnabled);
+                            onUpdateCafeMenu([
+                              ...cafeMenu,
+                              {
+                                id: generateLocalId('menu'),
+                                name: cleanName,
+                                category: newMenuItemCategory,
+                                price: safePrice,
+                              },
+                            ]);
+                            setNewMenuItemName('');
+                            setNewMenuItemPrice('');
+                          }}
+                          className="min-h-[36px] px-3.5 rounded-xl bg-amber-500 hover:bg-amber-400 disabled:opacity-40 text-slate-950 font-extrabold text-xs inline-flex items-center gap-1 cursor-pointer disabled:cursor-not-allowed"
+                        >
+                          <Plus className="w-3.5 h-3.5" />
+                          <span>افزودن</span>
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* Category Filter */}
+                    <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+                      <button
+                        type="button"
+                        onClick={() => setMenuEditorCategory('all')}
+                        className={`min-h-[30px] px-2.5 rounded-lg text-[0.6875rem] font-bold whitespace-nowrap cursor-pointer ${
+                          menuEditorCategory === 'all'
+                            ? 'bg-amber-500 text-slate-950 font-extrabold'
+                            : 'bg-white dark:bg-[#121620] border border-slate-200 dark:border-white/10 text-slate-700 dark:text-slate-300'
+                        }`}
+                      >
+                        همه
+                      </button>
+                      {CAFE_MENU_CATEGORIES.map((cat) => (
+                        <button
+                          key={cat.id}
+                          type="button"
+                          onClick={() => setMenuEditorCategory(cat.id)}
+                          className={`min-h-[30px] px-2.5 rounded-lg text-[0.6875rem] font-bold whitespace-nowrap cursor-pointer ${
+                            menuEditorCategory === cat.id
+                              ? 'bg-amber-500 text-slate-950 font-extrabold'
+                              : 'bg-white dark:bg-[#121620] border border-slate-200 dark:border-white/10 text-slate-700 dark:text-slate-300'
+                          }`}
+                        >
+                          {cat.label}
+                        </button>
+                      ))}
+                    </div>
+
+                    {/* Items List */}
+                    <div className="divide-y divide-slate-200/80 dark:divide-white/8 rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#121620] max-h-72 overflow-y-auto">
+                      {cafeMenu
+                        .filter(
+                          (item) =>
+                            menuEditorCategory === 'all' ||
+                            item.category === menuEditorCategory
+                        )
+                        .map((item) => {
+                          const isEditing = editingMenuItemId === item.id;
+                          const catLabel =
+                            CAFE_MENU_CATEGORIES.find((c) => c.id === item.category)?.label ??
+                            '';
+
+                          if (isEditing) {
+                            return (
+                              <div key={item.id} className="p-2.5 space-y-2 bg-amber-500/6">
+                                <div className="grid grid-cols-1 sm:grid-cols-[minmax(0,1fr)_8rem_7rem] gap-1.5">
+                                  <input
+                                    type="text"
+                                    value={editMenuName}
+                                    onChange={(e) => setEditMenuName(e.target.value)}
+                                    className="min-h-[34px] rounded-lg border border-slate-300 dark:border-white/12 bg-white dark:bg-[#090B10] px-2.5 text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:border-amber-500"
+                                  />
+                                  <select
+                                    value={editMenuCategory}
+                                    onChange={(e) =>
+                                      setEditMenuCategory(e.target.value as CafeMenuCategory)
+                                    }
+                                    className="min-h-[34px] rounded-lg border border-slate-300 dark:border-white/12 bg-white dark:bg-[#090B10] px-2 text-xs text-slate-800 dark:text-slate-100 focus:outline-none focus:border-amber-500 cursor-pointer"
+                                  >
+                                    {CAFE_MENU_CATEGORIES.map((cat) => (
+                                      <option key={cat.id} value={cat.id}>
+                                        {cat.label}
+                                      </option>
+                                    ))}
+                                  </select>
+                                  <input
+                                    type="text"
+                                    inputMode="numeric"
+                                    dir="ltr"
+                                    value={editMenuPrice}
+                                    onChange={(e) => setEditMenuPrice(e.target.value)}
+                                    placeholder="قیمت"
+                                    className="min-h-[34px] rounded-lg border border-slate-300 dark:border-white/12 bg-white dark:bg-[#090B10] px-2.5 text-xs text-left tabular-nums text-slate-900 dark:text-slate-100 focus:outline-none focus:border-amber-500"
+                                  />
+                                </div>
+                                <div className="flex items-center justify-end gap-1.5">
+                                  <button
+                                    type="button"
+                                    onClick={() => setEditingMenuItemId(null)}
+                                    className="min-h-[30px] px-2.5 rounded-lg border border-slate-300 dark:border-white/12 text-[0.6875rem] font-bold text-slate-600 dark:text-slate-300 cursor-pointer"
+                                  >
+                                    انصراف
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={!editMenuName.trim()}
+                                    onClick={() => {
+                                      const clean = editMenuName.trim();
+                                      if (!clean) return;
+                                      const digits = toEnglishDigits(editMenuPrice).replace(/\D/g, '');
+                                      const priceVal = digits ? Number.parseInt(digits, 10) : 0;
+                                      const safePrice = Number.isFinite(priceVal) ? Math.max(0, priceVal) : 0;
+                                      triggerHaptic('confirm', preferences.hapticFeedbackEnabled);
+                                      onUpdateCafeMenu(
+                                        cafeMenu.map((m) =>
+                                          m.id === item.id
+                                            ? {
+                                                ...m,
+                                                name: clean,
+                                                category: editMenuCategory,
+                                                price: safePrice,
+                                              }
+                                            : m
+                                        )
+                                      );
+                                      setEditingMenuItemId(null);
+                                    }}
+                                    className="min-h-[30px] px-3 rounded-lg bg-amber-500 text-slate-950 text-[0.6875rem] font-extrabold cursor-pointer disabled:opacity-40"
+                                  >
+                                    ذخیره
+                                  </button>
+                                </div>
+                              </div>
+                            );
+                          }
+
+                          return (
+                            <div
+                              key={item.id}
+                              className="px-3 py-2 flex items-center justify-between gap-2"
+                            >
+                              <div className="min-w-0">
+                                <div className="text-xs font-bold text-slate-900 dark:text-slate-100 truncate">
+                                  {item.name}
+                                </div>
+                                <div className="text-[0.6875rem] text-slate-500 dark:text-slate-400 tabular-nums">
+                                  {catLabel} · {formatTomanPrice(item.price)}
+                                </div>
+                              </div>
+
+                              <div className="flex items-center gap-1 shrink-0">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    triggerHaptic('tap', preferences.hapticFeedbackEnabled);
+                                    setEditingMenuItemId(item.id);
+                                    setEditMenuName(item.name);
+                                    setEditMenuCategory(item.category);
+                                    setEditMenuPrice(String(item.price));
+                                  }}
+                                  aria-label={`ویرایش ${item.name}`}
+                                  className="w-8 h-8 rounded-lg border border-slate-200 dark:border-white/10 hover:border-amber-500/50 text-slate-600 dark:text-slate-300 flex items-center justify-center cursor-pointer"
+                                >
+                                  <Pencil className="w-3.5 h-3.5" />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    triggerHaptic('tap', preferences.hapticFeedbackEnabled);
+                                    onUpdateCafeMenu(cafeMenu.filter((m) => m.id !== item.id));
+                                  }}
+                                  aria-label={`حذف ${item.name}`}
+                                  className="w-8 h-8 rounded-lg border border-red-500/25 bg-red-500/8 hover:bg-red-500/18 text-red-600 dark:text-red-400 flex items-center justify-center cursor-pointer"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
+                            </div>
+                          );
+                        })}
+                    </div>
+                  </div>
+                )}
+              </section>
+
+              {/* Barista Order Messaging */}
+              <section className="space-y-2.5 pb-4 border-b border-slate-200 dark:border-white/8">
+                <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
+                  <MessageSquare className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                  <span>سفارش باریستا</span>
+                </h3>
+
+                <input
+                  type="tel"
+                  inputMode="tel"
+                  dir="ltr"
+                  value={preferences.baristaPhone ?? ''}
+                  onChange={(e) => update({ baristaPhone: e.target.value })}
+                  placeholder="09123456789"
+                  aria-label="شماره باریستا"
+                  className="w-full min-h-[42px] rounded-xl border border-slate-300 dark:border-white/12 bg-slate-50 dark:bg-[#090B10] px-3 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 text-left tabular-nums focus:outline-none focus:border-amber-500"
+                />
+
+                <div className="grid grid-cols-4 gap-1.5 p-1.5 rounded-2xl border border-slate-200 dark:border-white/8 bg-slate-50 dark:bg-[#090B10]">
+                  {(
+                    [
+                      {
+                        id: 'sms' as BaristaMessageMethod,
+                        label: 'پیامک',
+                        icon: <MessageSquare className="w-4 h-4" />,
+                      },
+                      {
+                        id: 'bale' as BaristaMessageMethod,
+                        label: 'بله',
+                        icon: <MessageCircleMore className="w-4 h-4" />,
+                      },
+                      {
+                        id: 'telegram' as BaristaMessageMethod,
+                        label: 'تلگرام',
+                        icon: <Send className="w-4 h-4" />,
+                      },
+                      {
+                        id: 'whatsapp' as BaristaMessageMethod,
+                        label: 'واتساپ',
+                        icon: <MessageCircle className="w-4 h-4" />,
+                      },
+                    ] as const
+                  ).map((opt) => {
+                    const selected =
+                      (preferences.baristaMessageMethod ?? 'sms') === opt.id;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => {
+                          triggerHaptic('tap', preferences.hapticFeedbackEnabled);
+                          update({ baristaMessageMethod: opt.id });
+                        }}
+                        className={`min-h-[42px] rounded-xl text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                          selected
+                            ? 'bg-amber-500 text-slate-950 shadow-sm font-extrabold'
+                            : 'text-slate-700 dark:text-slate-300 hover:bg-white dark:hover:bg-white/5'
+                        }`}
+                      >
+                        {opt.icon}
+                        <span>{opt.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
               </section>
 
               {/* Night Cover Music Track Selection */}

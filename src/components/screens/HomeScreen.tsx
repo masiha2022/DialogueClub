@@ -6,27 +6,47 @@ import {
   ChevronDown,
   ChevronUp,
   Coffee,
+  Copy,
   GraduationCap,
   GripVertical,
+  MessageCircle,
+  MessageCircleMore,
+  MessageSquare,
+  Minus,
+  PhoneOff,
   Play,
   Plus,
   RotateCcw,
   Search,
+  Send,
   SlidersHorizontal,
   Timer,
   UserPlus,
+  UtensilsCrossed,
   X,
 } from 'lucide-react';
 import { buildPortraitAvatarDataUrl } from '../../data/defaultCafeMembers';
+import { CAFE_MENU_CATEGORIES } from '../../data/defaultCafeMenu';
 import {
   ActiveGameSession,
+  BaristaMessageMethod,
   CafeMember,
+  CafeMenuCategory,
+  CafeMenuItem,
   CafeOrderColumn,
   HomeLobbyPlayer,
 } from '../../types/game';
 import { triggerHaptic } from '../../utils/haptics';
-import { formatBirthDateDisplay, getTodayJalaliInIran } from '../../utils/jalali';
 import {
+  formatBirthDateDisplay,
+  getCurrentIranDateTimeLabel,
+  getTodayJalaliInIran,
+} from '../../utils/jalali';
+import {
+  buildBaristaOrderHref,
+  buildBaristaOrderMessage,
+  findQuickOrderMenuItem,
+  formatTomanPrice,
   getMemberPhones,
   memberMatchesPhoneQuery,
   normalizePhoneForMatch,
@@ -41,7 +61,18 @@ interface HomeScreenProps {
   lobbyPlayers: HomeLobbyPlayer[];
   cafeMembers: CafeMember[];
   orderColumns: CafeOrderColumn[];
+  cafeMenu: CafeMenuItem[];
+  baristaPhone?: string;
+  baristaMessageMethod?: BaristaMessageMethod;
   hapticEnabled?: boolean;
+  onUpdateBaristaConfig?: (next: {
+    baristaPhone?: string;
+    baristaMessageMethod?: BaristaMessageMethod;
+  }) => void;
+  onUpdatePlayerMenuOrders: (
+    playerId: string,
+    nextOrders: Record<string, number> | undefined
+  ) => void;
   onOpenScenarios: () => void;
   onOpenTools: () => void;
   onOpenCafeMembers: () => void;
@@ -69,7 +100,12 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   lobbyPlayers,
   cafeMembers,
   orderColumns,
+  cafeMenu,
+  baristaPhone = '',
+  baristaMessageMethod = 'sms',
   hapticEnabled = false,
+  onUpdateBaristaConfig,
+  onUpdatePlayerMenuOrders,
   onOpenScenarios,
   onOpenTools,
   onOpenCafeMembers,
@@ -95,6 +131,19 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   const [draggedId, setDraggedId] = useState<string | null>(null);
   const [dragOverId, setDragOverId] = useState<string | null>(null);
   const [todayDate, setTodayDate] = useState(() => getTodayJalaliInIran());
+  const [showBaristaModal, setShowBaristaModal] = useState(false);
+  const [baristaPhoneDraft, setBaristaPhoneDraft] = useState(baristaPhone);
+  const [baristaCopied, setBaristaCopied] = useState(false);
+  const [baristaReportTimestamp, setBaristaReportTimestamp] = useState(() =>
+    getCurrentIranDateTimeLabel()
+  );
+  const [menuPickerPlayerId, setMenuPickerPlayerId] = useState<string | null>(null);
+  const [menuSearch, setMenuSearch] = useState('');
+  const [menuCategoryFilter, setMenuCategoryFilter] = useState<'all' | CafeMenuCategory>('all');
+
+  useEffect(() => {
+    setBaristaPhoneDraft(baristaPhone);
+  }, [baristaPhone]);
 
   useEffect(() => {
     const refreshDate = () => setTodayDate(getTodayJalaliInIran());
@@ -195,15 +244,154 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
     );
   }, [availableCafeMembers, memberSearch]);
 
+  const menuItemById = useMemo(
+    () => new Map(cafeMenu.map((item) => [item.id, item])),
+    [cafeMenu]
+  );
+
+  const getPlayerMenuSummary = (player: HomeLobbyPlayer) => {
+    let count = 0;
+    let totalCost = 0;
+    if (player.menuOrders) {
+      for (const [itemId, rawQty] of Object.entries(player.menuOrders)) {
+        const qty = typeof rawQty === 'number' && rawQty > 0 ? Math.floor(rawQty) : 0;
+        const item = qty > 0 ? menuItemById.get(itemId) : undefined;
+        if (!item) continue;
+        count += qty;
+        totalCost += item.price * qty;
+      }
+    }
+    return { count, totalCost };
+  };
+
+  const quickMenuItems = useMemo(
+    () =>
+      [0, 1].map((colIdx) =>
+        findQuickOrderMenuItem(
+          cafeMenu,
+          colIdx === 0 ? 0 : 1,
+          orderColumns[colIdx]?.label
+        )
+      ),
+    [cafeMenu, orderColumns]
+  );
+
+  const quickMenuIdSet = useMemo(
+    () =>
+      new Set(
+        quickMenuItems
+          .filter((item): item is CafeMenuItem => Boolean(item))
+          .map((item) => item.id)
+      ),
+    [quickMenuItems]
+  );
+
+  const getPlayerExtraMenuCount = (player: HomeLobbyPlayer): number => {
+    if (!player.menuOrders) return 0;
+    let count = 0;
+    for (const [itemId, rawQty] of Object.entries(player.menuOrders)) {
+      if (quickMenuIdSet.has(itemId)) continue;
+      const qty = typeof rawQty === 'number' && rawQty > 0 ? Math.floor(rawQty) : 0;
+      if (qty > 0 && menuItemById.has(itemId)) {
+        count += qty;
+      }
+    }
+    return count;
+  };
+
   const columnCounts = useMemo(() => {
-    return [0, 1, 2, 3].map((colIdx) =>
-      lobbyPlayers.reduce((sum, p) => sum + (p.checks[colIdx] ? 1 : 0), 0)
-    );
-  }, [lobbyPlayers]);
+    return [0, 1].map((colIdx) => {
+      const quickItem = quickMenuItems[colIdx];
+      return lobbyPlayers.reduce((sum, p) => {
+        const menuQty = quickItem
+          ? Math.max(0, Math.floor(p.menuOrders?.[quickItem.id] ?? 0))
+          : 0;
+        if (menuQty > 0) return sum + menuQty;
+        return sum + (p.checks[colIdx] ? 1 : 0);
+      }, 0);
+    });
+  }, [lobbyPlayers, quickMenuItems]);
+
+  const totalMenuCount = useMemo(() => {
+    return lobbyPlayers.reduce((sum, p) => {
+      if (!p.menuOrders) return sum;
+      for (const [itemId, rawQty] of Object.entries(p.menuOrders)) {
+        if (quickMenuIdSet.has(itemId)) continue;
+        const qty = typeof rawQty === 'number' && rawQty > 0 ? Math.floor(rawQty) : 0;
+        if (qty > 0 && menuItemById.has(itemId)) {
+          sum += qty;
+        }
+      }
+      return sum;
+    }, 0);
+  }, [lobbyPlayers, menuItemById, quickMenuIdSet]);
 
   const hasAnyCheck = useMemo(
-    () => lobbyPlayers.some((p) => p.checks.some(Boolean)),
-    [lobbyPlayers]
+    () =>
+      lobbyPlayers.some(
+        (p) => Boolean(p.checks[0] || p.checks[1]) || getPlayerMenuSummary(p).count > 0
+      ),
+    [lobbyPlayers, menuItemById]
+  );
+
+  const baristaOrderMessage = useMemo(
+    () =>
+      buildBaristaOrderMessage(
+        lobbyPlayers,
+        orderColumns,
+        cafeMenu,
+        baristaReportTimestamp
+      ),
+    [lobbyPlayers, orderColumns, cafeMenu, baristaReportTimestamp]
+  );
+
+  const menuPickerPlayerIndex = useMemo(
+    () =>
+      menuPickerPlayerId
+        ? lobbyPlayers.findIndex((p) => p.id === menuPickerPlayerId)
+        : -1,
+    [lobbyPlayers, menuPickerPlayerId]
+  );
+  const menuPickerPlayer =
+    menuPickerPlayerIndex >= 0 ? lobbyPlayers[menuPickerPlayerIndex] : null;
+
+  const filteredMenuItems = useMemo(() => {
+    const q = menuSearch.trim().toLowerCase();
+    return cafeMenu.filter((item) => {
+      if (menuCategoryFilter !== 'all' && item.category !== menuCategoryFilter) {
+        return false;
+      }
+      if (q && !item.name.toLowerCase().includes(q)) {
+        return false;
+      }
+      return true;
+    });
+  }, [cafeMenu, menuCategoryFilter, menuSearch]);
+
+  const adjustPlayerMenuItemQty = (player: HomeLobbyPlayer, itemId: string, delta: number) => {
+    const currentOrders = player.menuOrders ?? {};
+    const currentQty = Math.max(0, Math.floor(currentOrders[itemId] ?? 0));
+    const nextQty = Math.max(0, Math.min(99, currentQty + delta));
+    const nextOrders: Record<string, number> = { ...currentOrders };
+    if (nextQty <= 0) {
+      delete nextOrders[itemId];
+    } else {
+      nextOrders[itemId] = nextQty;
+    }
+    onUpdatePlayerMenuOrders(
+      player.id,
+      Object.keys(nextOrders).length > 0 ? nextOrders : undefined
+    );
+  };
+
+  const baristaOrderHref = useMemo(
+    () =>
+      buildBaristaOrderHref(
+        baristaPhoneDraft,
+        baristaMessageMethod,
+        baristaOrderMessage
+      ),
+    [baristaPhoneDraft, baristaMessageMethod, baristaOrderMessage]
   );
 
   const moveSeat = (fromIndex: number, toIndex: number) => {
@@ -271,15 +459,27 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
       {/* Compact Top Bar */}
       <header className="sticky top-0 z-30 pt-safe bg-white/75 dark:bg-[#090B10]/75 backdrop-blur-md border-b border-slate-200/80 dark:border-white/10 px-3 sm:px-6">
         <div className="w-full max-w-6xl mx-auto h-12 sm:h-14 flex items-center justify-between gap-2 sm:gap-4">
-          <div className="flex items-center gap-1.5 sm:gap-2 min-h-[40px] shrink-0">
-            <BrandLogo size="sm" className="p-0" />
+          <button
+            type="button"
+            onClick={() => {
+              triggerHaptic('tap', hapticEnabled);
+              onOpenCafeAbout();
+            }}
+            aria-label="معرفی کافه دیالوگ"
+            title="معرفی کافه دیالوگ"
+            className="group flex items-center gap-1.5 sm:gap-2 min-h-[40px] px-1.5 -mr-1.5 rounded-xl hover:bg-slate-100/80 dark:hover:bg-white/8 active:scale-[0.97] transition-all shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C4161C]/50"
+          >
+            <BrandLogo
+              size="sm"
+              className="p-0 transition-transform group-hover:scale-105"
+            />
             <span
               className="text-base sm:text-[1.1875rem] font-extrabold tracking-wide text-[#C4161C] dark:text-red-500 whitespace-nowrap"
               dir="ltr"
             >
               Dialogue
             </span>
-          </div>
+          </button>
 
           <div
             className="min-w-0 flex-1 flex items-center justify-center gap-1 px-1"
@@ -360,27 +560,12 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
           </section>
         )}
 
-        {/* Left-to-Right Action Row: Primary Start emphasized + minimal secondary buttons */}
+        {/* Left-to-Right Action Row: Timer (left), Primary Start (center), Club (right) */}
         <div className="pt-0.5 pb-1 sm:pt-1 sm:pb-2 flex flex-col items-center">
           <div
             dir="ltr"
-            className="w-full max-w-[22.5rem] sm:max-w-[28.75rem] grid grid-cols-4 place-items-center gap-2 sm:gap-6"
+            className="w-full max-w-[18.5rem] sm:max-w-[23rem] grid grid-cols-3 place-items-center gap-2 sm:gap-5"
           >
-            <button
-              type="button"
-              onClick={handleOpenScenarios}
-              aria-label="شروع"
-              title="شروع"
-              className="group flex flex-col items-center gap-1 sm:gap-2 cursor-pointer select-none focus-visible:outline-none"
-            >
-              <span className="w-[3.625rem] h-[3.625rem] sm:w-[4.75rem] sm:h-[4.75rem] rounded-full bg-amber-500 hover:bg-amber-400 group-active:scale-[0.95] text-slate-950 flex items-center justify-center shadow-lg shadow-amber-500/30 ring-3 sm:ring-4 ring-amber-500/25 transition-all">
-                <Play className="w-6 h-6 sm:w-8 sm:h-8 fill-current transition-transform group-hover:scale-105" />
-              </span>
-              <span className="text-xs sm:text-sm font-extrabold text-slate-900 dark:text-white whitespace-nowrap drop-shadow-[0_1px_2px_rgba(255,255,255,0.8)] dark:drop-shadow-[0_1px_3px_rgba(0,0,0,0.85)]">
-                شروع
-              </span>
-            </button>
-
             <button
               type="button"
               onClick={() => {
@@ -389,13 +574,24 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
               }}
               aria-label="تایمر"
               title="تایمر"
-              className="group flex flex-col items-center gap-1 sm:gap-2 cursor-pointer select-none focus-visible:outline-none"
+              className="group w-16 h-16 sm:w-[4.75rem] sm:h-[4.75rem] rounded-full bg-blue-600 hover:bg-blue-500 dark:bg-blue-500 dark:hover:bg-blue-400 active:scale-[0.95] text-white flex flex-col items-center justify-center gap-1 shadow-md shadow-blue-500/25 ring-2 sm:ring-3 ring-blue-500/20 transition-all cursor-pointer select-none focus-visible:outline-none"
             >
-              <span className="w-12 h-12 sm:w-[4.25rem] sm:h-[4.25rem] rounded-full bg-blue-600 hover:bg-blue-500 dark:bg-blue-500 dark:hover:bg-blue-400 group-active:scale-[0.95] text-white flex items-center justify-center shadow-md shadow-blue-500/25 ring-2 sm:ring-3 ring-blue-500/20 transition-all">
-                <Timer className="w-5 h-5 sm:w-6 sm:h-6 transition-transform group-hover:scale-105" />
-              </span>
-              <span className="text-[0.6875rem] sm:text-sm font-bold text-slate-800 dark:text-slate-100 whitespace-nowrap drop-shadow-[0_1px_2px_rgba(255,255,255,0.8)] dark:drop-shadow-[0_1px_3px_rgba(0,0,0,0.85)]">
+              <Timer className="w-5 h-5 sm:w-6 sm:h-6 transition-transform group-hover:scale-105 shrink-0" />
+              <span className="text-[0.6875rem] sm:text-xs font-extrabold leading-none whitespace-nowrap">
                 تایمر
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={handleOpenScenarios}
+              aria-label="شروع"
+              title="شروع"
+              className="group w-[4.75rem] h-[4.75rem] sm:w-[5.5rem] sm:h-[5.5rem] rounded-full bg-amber-500 hover:bg-amber-400 active:scale-[0.95] text-slate-950 flex flex-col items-center justify-center gap-1 shadow-lg shadow-amber-500/30 ring-3 sm:ring-4 ring-amber-500/25 transition-all cursor-pointer select-none focus-visible:outline-none"
+            >
+              <Play className="w-6 h-6 sm:w-7 sm:h-7 fill-current transition-transform group-hover:scale-105 shrink-0" />
+              <span className="text-xs sm:text-sm font-black leading-none whitespace-nowrap">
+                شروع
               </span>
             </button>
 
@@ -405,36 +601,13 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                 triggerHaptic('tap', hapticEnabled);
                 onOpenCafeMembers();
               }}
-              aria-label="کافه"
-              title="اعضای کافه"
-              className="group flex flex-col items-center gap-1 sm:gap-2 cursor-pointer select-none focus-visible:outline-none"
+              aria-label="کلاب"
+              title="اعضای کلاب"
+              className="group w-16 h-16 sm:w-[4.75rem] sm:h-[4.75rem] rounded-full bg-emerald-600 hover:bg-emerald-500 dark:bg-emerald-500 dark:hover:bg-emerald-400 active:scale-[0.95] text-white flex flex-col items-center justify-center gap-1 shadow-md shadow-emerald-500/25 ring-2 sm:ring-3 ring-emerald-500/20 transition-all cursor-pointer select-none focus-visible:outline-none"
             >
-              <span className="w-12 h-12 sm:w-[4.25rem] sm:h-[4.25rem] rounded-full bg-emerald-600 hover:bg-emerald-500 dark:bg-emerald-500 dark:hover:bg-emerald-400 group-active:scale-[0.95] text-white flex items-center justify-center shadow-md shadow-emerald-500/25 ring-2 sm:ring-3 ring-emerald-500/20 transition-all">
-                <Coffee className="w-5 h-5 sm:w-6 sm:h-6 transition-transform group-hover:scale-105" />
-              </span>
-              <span className="text-[0.6875rem] sm:text-sm font-bold text-slate-800 dark:text-slate-100 whitespace-nowrap drop-shadow-[0_1px_2px_rgba(255,255,255,0.8)] dark:drop-shadow-[0_1px_3px_rgba(0,0,0,0.85)]">
-                کافه
-              </span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                triggerHaptic('tap', hapticEnabled);
-                onOpenCafeAbout();
-              }}
-              aria-label="دیالوگ"
-              title="معرفی کافه دیالوگ"
-              className="group flex flex-col items-center gap-1 sm:gap-2 cursor-pointer select-none focus-visible:outline-none"
-            >
-              <span className="w-12 h-12 sm:w-[4.25rem] sm:h-[4.25rem] rounded-full bg-white border-2 border-[#C4161C]/65 group-active:scale-[0.95] flex items-center justify-center shadow-md shadow-[#C4161C]/25 ring-2 sm:ring-3 ring-[#C4161C]/20 overflow-hidden transition-all p-1 sm:p-1.5">
-                <BrandLogo
-                  size="md"
-                  className="w-full h-full rounded-full border-0 shadow-none p-0 bg-transparent transition-transform group-hover:scale-105"
-                />
-              </span>
-              <span className="text-[0.6875rem] sm:text-sm font-bold text-[#C4161C] dark:text-red-400 whitespace-nowrap drop-shadow-[0_1px_2px_rgba(255,255,255,0.8)] dark:drop-shadow-[0_1px_3px_rgba(0,0,0,0.85)]">
-                دیالوگ
+              <Coffee className="w-5 h-5 sm:w-6 sm:h-6 transition-transform group-hover:scale-105 shrink-0" />
+              <span className="text-[0.6875rem] sm:text-xs font-extrabold leading-none whitespace-nowrap">
+                کلاب
               </span>
             </button>
           </div>
@@ -443,56 +616,58 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         {/* Minimal 12-Row Players & 4-Checkbox Cafe List (fits mobile viewport without scrolling) */}
         <section className="rounded-2xl border border-slate-200/90 dark:border-white/12 bg-white/92 dark:bg-[#121620]/92 backdrop-blur-md p-2.5 sm:p-4 shadow-sm dark:shadow-none space-y-1.5 sm:space-y-2">
           {/* Column Headers with Custom Icons + Attached Totals */}
-          <div className="grid grid-cols-[minmax(0,1fr)_repeat(4,2.5rem)] sm:grid-cols-[minmax(0,1fr)_repeat(4,3.75rem)] items-center gap-1 sm:gap-2 pb-1.5 border-b border-slate-200 dark:border-white/10">
+          <div className="grid grid-cols-[minmax(0,1fr)_repeat(4,1.875rem)] sm:grid-cols-[minmax(0,1fr)_repeat(4,2.25rem)] items-center gap-0.5 sm:gap-1 pb-1.5 border-b border-slate-200 dark:border-white/10">
             <div className="flex items-center gap-1 pr-1 min-w-0">
-              <button
-                type="button"
-                onClick={() => {
-                  triggerHaptic('tap', hapticEnabled);
-                  onAddExtraSeat();
-                }}
-                className="w-6 h-6 sm:w-7 sm:h-7 rounded-lg border border-slate-200 dark:border-white/12 bg-slate-50 dark:bg-[#0B0E15] hover:bg-slate-100 dark:hover:bg-white/10 text-slate-600 dark:text-slate-300 flex items-center justify-center cursor-pointer shrink-0"
-                aria-label="افزودن ردیف"
-                title="افزودن ردیف"
-              >
-                <Plus className="w-3.5 h-3.5" />
-              </button>
-
-              <button
-                type="button"
-                onClick={handleToggleReorderMode}
-                aria-pressed={isReorderMode}
-                className={`w-6 h-6 sm:w-7 sm:h-7 rounded-lg border flex items-center justify-center cursor-pointer shrink-0 transition-colors ${
-                  isReorderMode
-                    ? 'border-amber-500 bg-amber-500 text-slate-950 shadow-2xs'
-                    : 'border-slate-200 dark:border-white/12 bg-slate-50 dark:bg-[#0B0E15] hover:bg-slate-100 dark:hover:bg-white/10 text-slate-600 dark:text-slate-300'
-                }`}
-                aria-label={isReorderMode ? 'اتمام چیدمان لیست' : 'چیدمان لیست'}
-                title={isReorderMode ? 'اتمام چیدمان' : 'چیدمان لیست'}
-              >
-                {isReorderMode ? (
-                  <Check className="w-3.5 h-3.5" strokeWidth={2.8} />
-                ) : (
-                  <ArrowUpDown className="w-3.5 h-3.5" />
-                )}
-              </button>
-
-              {!isReorderMode && hasAnyCheck && (
+              <div className="flex items-center gap-1 shrink-0">
                 <button
                   type="button"
                   onClick={() => {
                     triggerHaptic('tap', hapticEnabled);
-                    onResetAllChecks();
+                    onAddExtraSeat();
                   }}
                   className="w-6 h-6 sm:w-7 sm:h-7 rounded-lg border border-slate-200 dark:border-white/12 bg-slate-50 dark:bg-[#0B0E15] hover:bg-slate-100 dark:hover:bg-white/10 text-slate-600 dark:text-slate-300 flex items-center justify-center cursor-pointer shrink-0"
-                  aria-label="صفر کردن تیک‌ها"
-                  title="صفر کردن تیک‌ها"
+                  aria-label="افزودن ردیف"
+                  title="افزودن ردیف"
                 >
-                  <RotateCcw className="w-3.5 h-3.5" />
+                  <Plus className="w-3.5 h-3.5" />
                 </button>
-              )}
+
+                <button
+                  type="button"
+                  onClick={handleToggleReorderMode}
+                  aria-pressed={isReorderMode}
+                  className={`w-6 h-6 sm:w-7 sm:h-7 rounded-lg border flex items-center justify-center cursor-pointer shrink-0 transition-colors ${
+                    isReorderMode
+                      ? 'border-amber-500 bg-amber-500 text-slate-950 shadow-2xs'
+                      : 'border-slate-200 dark:border-white/12 bg-slate-50 dark:bg-[#0B0E15] hover:bg-slate-100 dark:hover:bg-white/10 text-slate-600 dark:text-slate-300'
+                  }`}
+                  aria-label={isReorderMode ? 'اتمام چیدمان لیست' : 'چیدمان لیست'}
+                  title={isReorderMode ? 'اتمام چیدمان' : 'چیدمان لیست'}
+                >
+                  {isReorderMode ? (
+                    <Check className="w-3.5 h-3.5" strokeWidth={2.8} />
+                  ) : (
+                    <ArrowUpDown className="w-3.5 h-3.5" />
+                  )}
+                </button>
+
+                {!isReorderMode && hasAnyCheck && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      triggerHaptic('tap', hapticEnabled);
+                      onResetAllChecks();
+                    }}
+                    className="w-6 h-6 sm:w-7 sm:h-7 rounded-lg border border-slate-200 dark:border-white/12 bg-slate-50 dark:bg-[#0B0E15] hover:bg-slate-100 dark:hover:bg-white/10 text-slate-600 dark:text-slate-300 flex items-center justify-center cursor-pointer shrink-0"
+                    aria-label="صفر کردن تیک‌ها"
+                    title="صفر کردن تیک‌ها"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
             </div>
-            {orderColumns.map((col, idx) => {
+            {orderColumns.slice(0, 2).map((col, idx) => {
               const count = columnCounts[idx] ?? 0;
               return (
                 <div
@@ -517,6 +692,52 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                 </div>
               );
             })}
+
+            <div className="col-span-2 flex justify-center min-w-0">
+              {!isReorderMode ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    triggerHaptic('tap', hapticEnabled);
+                    setBaristaCopied(false);
+                    setBaristaPhoneDraft(baristaPhone);
+                    setBaristaReportTimestamp(getCurrentIranDateTimeLabel());
+                    setShowBaristaModal(true);
+                  }}
+                  aria-label="ثبت و ارسال سفارش به باریستا"
+                  title={
+                    totalMenuCount > 0
+                      ? `ثبت و ارسال سفارش به باریستا (${toPersianDigits(totalMenuCount)} مورد منو)`
+                      : 'ثبت و ارسال سفارش به باریستا'
+                  }
+                  className={`w-full h-6 sm:h-7 px-1.5 rounded-md sm:rounded-lg border text-[0.6875rem] sm:text-xs font-extrabold inline-flex items-center justify-center gap-1 cursor-pointer transition-colors whitespace-nowrap active:scale-95 ${
+                    baristaOrderMessage
+                      ? 'border-emerald-500/45 bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-700 dark:text-emerald-300'
+                      : 'border-slate-200 dark:border-white/12 bg-slate-50 dark:bg-[#0B0E15] hover:bg-slate-100 dark:hover:bg-white/10 text-slate-600 dark:text-slate-300'
+                  }`}
+                >
+                  <Send className="w-3 h-3 shrink-0" />
+                  <span>ثبت</span>
+                </button>
+              ) : (
+                <div
+                  title={`منوی کامل کافه: ${toPersianDigits(totalMenuCount)} مورد`}
+                  aria-label={`منوی کامل کافه: ${toPersianDigits(totalMenuCount)}`}
+                  className="flex items-center justify-center gap-1 text-slate-700 dark:text-slate-200 min-w-0"
+                >
+                  <UtensilsCrossed className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-amber-600 dark:text-amber-400 shrink-0" />
+                  <span
+                    className={`text-[0.625rem] sm:text-xs font-extrabold tabular-nums leading-none ${
+                      totalMenuCount > 0
+                        ? 'text-amber-600 dark:text-amber-400'
+                        : 'text-slate-400 dark:text-slate-500'
+                    }`}
+                  >
+                    {totalMenuCount > 0 ? toPersianDigits(totalMenuCount) : 'منو'}
+                  </span>
+                </div>
+              )}
+            </div>
           </div>
 
           {/* 12+ Seat Rows (compact vertical rhythm, zero inner scroll trap) */}
@@ -550,7 +771,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                     setDraggedId(null);
                     setDragOverId(null);
                   }}
-                  className={`grid grid-cols-[minmax(0,1fr)_repeat(4,2.5rem)] sm:grid-cols-[minmax(0,1fr)_repeat(4,3.75rem)] items-center gap-1 sm:gap-2 py-[0.15rem] sm:py-1 transition-colors ${
+                  className={`grid grid-cols-[minmax(0,1fr)_repeat(4,1.875rem)] sm:grid-cols-[minmax(0,1fr)_repeat(4,2.25rem)] items-center gap-0.5 sm:gap-1 py-[0.15rem] sm:py-1 transition-colors ${
                     isSelectedForMove
                       ? 'bg-amber-500/14 rounded-md'
                       : isDragTarget
@@ -622,27 +843,44 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                           >
                             {player.isSeatPlaceholder ? 'انتخاب بازیکن' : player.name}
                           </span>
-                          {!player.isSeatPlaceholder &&
-                            duplicateSeatedNameKeys.has(player.name.trim().toLowerCase()) && (() => {
-                              const linked = player.memberId
-                                ? cafeMemberById.get(player.memberId)
-                                : undefined;
-                              const rawPhone =
-                                (linked ? getMemberPhones(linked)[0] : undefined) ??
-                                player.phone ??
-                                '';
-                              const norm = normalizePhoneForMatch(rawPhone);
-                              const hint = norm
+                          {!player.isSeatPlaceholder && (() => {
+                            const linked = player.memberId
+                              ? cafeMemberById.get(player.memberId)
+                              : undefined;
+                            const rawPhone =
+                              (linked ? getMemberPhones(linked)[0] : undefined) ??
+                              player.phone ??
+                              '';
+                            const norm = normalizePhoneForMatch(rawPhone);
+                            const isDuplicate = duplicateSeatedNameKeys.has(
+                              player.name.trim().toLowerCase()
+                            );
+                            const dupHint = isDuplicate
+                              ? norm
                                 ? toPersianDigits(norm.slice(-4))
                                 : linked?.birthDate
                                 ? formatBirthDateDisplay(linked.birthDate)
-                                : '';
-                              return hint ? (
-                                <span className="text-[0.625rem] font-bold text-amber-700/85 dark:text-amber-300/85 tabular-nums shrink-0">
-                                  ({hint})
-                                </span>
-                              ) : null;
-                            })()}
+                                : ''
+                              : '';
+                            return (
+                              <>
+                                {!norm && (
+                                  <span
+                                    title={`شماره تماس برای ${player.name} ثبت نشده است`}
+                                    aria-label={`شماره تماس برای ${player.name} ثبت نشده است`}
+                                    className="inline-flex items-center justify-center text-rose-500/85 dark:text-rose-400/85 shrink-0"
+                                  >
+                                    <PhoneOff className="w-3 h-3" />
+                                  </span>
+                                )}
+                                {dupHint && (
+                                  <span className="text-[0.625rem] font-bold text-amber-700/85 dark:text-amber-300/85 tabular-nums shrink-0">
+                                    ({dupHint})
+                                  </span>
+                                )}
+                              </>
+                            );
+                          })()}
                         </button>
                       </>
                     )}
@@ -670,30 +908,72 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                       </button>
                     </div>
                   ) : (
-                    ([0, 1, 2, 3] as const).map((colIdx) => {
-                      const checked = player.checks[colIdx];
-                      return (
-                        <div key={colIdx} className="flex justify-center">
-                          <button
-                            type="button"
-                            role="checkbox"
-                            aria-checked={checked}
-                            aria-label={`${orderColumns[colIdx]?.label ?? 'گزینه'} برای ${player.name}`}
-                            onClick={() => {
-                              triggerHaptic('tap', hapticEnabled);
-                              onToggleLobbyPlayerCheck(player.id, colIdx);
-                            }}
-                            className={`w-7 h-6 sm:w-8 sm:h-7 rounded-md sm:rounded-lg border flex items-center justify-center transition-all cursor-pointer active:scale-95 ${
-                              checked
-                                ? 'border-amber-500 bg-amber-500 text-slate-950 shadow-2xs'
-                                : 'border-slate-300 dark:border-white/14 bg-slate-50 dark:bg-[#090B10] hover:border-amber-500/50 text-transparent'
-                            }`}
-                          >
-                            {checked && <Check className="w-3.5 h-3.5" strokeWidth={3} />}
-                          </button>
-                        </div>
-                      );
-                    })
+                    <>
+                      {([0, 1] as const).map((colIdx) => {
+                        const quickItem = quickMenuItems[colIdx];
+                        const quickQty = quickItem
+                          ? Math.max(0, Math.floor(player.menuOrders?.[quickItem.id] ?? 0))
+                          : 0;
+                        const checked = Boolean(player.checks[colIdx]) || quickQty > 0;
+                        return (
+                          <div key={colIdx} className="flex justify-center">
+                            <button
+                              type="button"
+                              role="checkbox"
+                              aria-checked={checked}
+                              aria-label={`${orderColumns[colIdx]?.label ?? 'گزینه'} برای ${player.name}`}
+                              onClick={() => {
+                                triggerHaptic('tap', hapticEnabled);
+                                onToggleLobbyPlayerCheck(player.id, colIdx);
+                              }}
+                              className={`w-7 h-6 sm:w-8 sm:h-7 rounded-md sm:rounded-lg border flex items-center justify-center transition-all cursor-pointer active:scale-95 ${
+                                checked
+                                  ? 'border-amber-500 bg-amber-500 text-slate-950 shadow-2xs'
+                                  : 'border-slate-300 dark:border-white/14 bg-slate-50 dark:bg-[#090B10] hover:border-amber-500/50 text-transparent'
+                              }`}
+                            >
+                              {checked &&
+                                (quickQty > 1 ? (
+                                  <span className="text-[0.6875rem] font-black tabular-nums leading-none">
+                                    {toPersianDigits(quickQty)}
+                                  </span>
+                                ) : (
+                                  <Check className="w-3.5 h-3.5" strokeWidth={3} />
+                                ))}
+                            </button>
+                          </div>
+                        );
+                      })}
+
+                      {(() => {
+                        const menuCount = getPlayerExtraMenuCount(player);
+                        return (
+                          <div className="col-span-2 flex justify-center">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                triggerHaptic('tap', hapticEnabled);
+                                setMenuSearch('');
+                                setMenuCategoryFilter('all');
+                                setMenuPickerPlayerId(player.id);
+                              }}
+                              aria-label={`منوی کافه برای ${player.name}`}
+                              title="انتخاب از منوی کامل کافه"
+                              className={`w-full h-6 sm:h-7 px-1.5 rounded-md sm:rounded-lg border text-[0.6875rem] sm:text-xs font-extrabold inline-flex items-center justify-center gap-1 transition-all cursor-pointer active:scale-95 whitespace-nowrap ${
+                                menuCount > 0
+                                  ? 'border-amber-500 bg-amber-500 text-slate-950 shadow-2xs'
+                                  : 'border-slate-300 dark:border-white/14 bg-slate-50 dark:bg-[#090B10] hover:border-amber-500/50 text-slate-600 dark:text-slate-300'
+                              }`}
+                            >
+                              <UtensilsCrossed className="w-3 h-3 shrink-0" />
+                              <span className="tabular-nums">
+                                {menuCount > 0 ? toPersianDigits(menuCount) : 'منو'}
+                              </span>
+                            </button>
+                          </div>
+                        );
+                      })()}
+                    </>
                   )}
                 </div>
               );
@@ -876,6 +1156,427 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                 </div>
               </div>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* Barista Order Modal */}
+      {showBaristaModal && (
+        <div
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-950/75 backdrop-blur-sm p-3 sm:p-4"
+          onClick={() => setShowBaristaModal(false)}
+        >
+          <div
+            className="w-full max-w-md max-h-[88dvh] flex flex-col rounded-2xl border border-slate-200 dark:border-white/12 bg-white dark:bg-[#121620] shadow-2xl overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-4 py-3 border-b border-slate-200 dark:border-white/10 flex items-center justify-between gap-2 shrink-0">
+              <div className="flex items-center gap-2">
+                <Coffee className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                <span className="text-sm font-extrabold text-slate-900 dark:text-white">
+                  ارسال سفارش به باریستا
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowBaristaModal(false)}
+                className="min-h-[36px] min-w-[36px] rounded-lg border border-slate-200 dark:border-white/10 flex items-center justify-center text-slate-500 cursor-pointer"
+                aria-label="بستن"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-4 space-y-3.5 overflow-y-auto flex-1">
+              <div className="space-y-1.5">
+                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">
+                  شماره باریستا
+                </label>
+                <input
+                  type="tel"
+                  inputMode="tel"
+                  dir="ltr"
+                  value={baristaPhoneDraft}
+                  onChange={(e) => {
+                    const nextVal = e.target.value;
+                    setBaristaPhoneDraft(nextVal);
+                    onUpdateBaristaConfig?.({ baristaPhone: nextVal.trim() });
+                  }}
+                  placeholder="09123456789"
+                  className="w-full min-h-[42px] rounded-xl border border-slate-300 dark:border-white/12 bg-slate-50 dark:bg-[#090B10] px-3 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 text-left tabular-nums focus:outline-none focus:border-amber-500"
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <span className="block text-xs font-bold text-slate-700 dark:text-slate-300">
+                  نحوه ارسال
+                </span>
+                <div className="grid grid-cols-4 gap-1 p-1 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#090B10]">
+                  {(
+                    [
+                      {
+                        id: 'sms' as BaristaMessageMethod,
+                        label: 'پیامک',
+                        icon: <MessageSquare className="w-3.5 h-3.5" />,
+                      },
+                      {
+                        id: 'bale' as BaristaMessageMethod,
+                        label: 'بله',
+                        icon: <MessageCircleMore className="w-3.5 h-3.5" />,
+                      },
+                      {
+                        id: 'telegram' as BaristaMessageMethod,
+                        label: 'تلگرام',
+                        icon: <Send className="w-3.5 h-3.5" />,
+                      },
+                      {
+                        id: 'whatsapp' as BaristaMessageMethod,
+                        label: 'واتساپ',
+                        icon: <MessageCircle className="w-3.5 h-3.5" />,
+                      },
+                    ] as const
+                  ).map((opt) => {
+                    const selected = baristaMessageMethod === opt.id;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => {
+                          triggerHaptic('tap', hapticEnabled);
+                          onUpdateBaristaConfig?.({ baristaMessageMethod: opt.id });
+                        }}
+                        className={`min-h-[38px] rounded-lg text-xs font-bold inline-flex items-center justify-center gap-1 transition-all cursor-pointer ${
+                          selected
+                            ? 'bg-amber-500 text-slate-950 font-extrabold shadow-xs'
+                            : 'text-slate-700 dark:text-slate-300 hover:bg-white dark:hover:bg-white/5'
+                        }`}
+                      >
+                        {opt.icon}
+                        <span>{opt.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+                {baristaMessageMethod === 'bale' && (
+                  <p className="text-[0.6875rem] text-teal-700 dark:text-teal-300 font-medium">
+                    هنگام ارسال در بله، متن سفارش خودکار کپی می‌شود تا در چت الصاق کنید.
+                  </p>
+                )}
+              </div>
+
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-bold text-slate-700 dark:text-slate-300">
+                    متن سفارش
+                  </span>
+                  {baristaOrderMessage && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        triggerHaptic('tap', hapticEnabled);
+                        void navigator.clipboard?.writeText(baristaOrderMessage).then(() => {
+                          setBaristaCopied(true);
+                          window.setTimeout(() => setBaristaCopied(false), 1800);
+                        });
+                      }}
+                      className="text-[0.6875rem] font-bold text-amber-700 dark:text-amber-300 hover:underline inline-flex items-center gap-1 cursor-pointer"
+                    >
+                      {baristaCopied ? (
+                        <>
+                          <Check className="w-3 h-3" />
+                          <span>کپی شد</span>
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="w-3 h-3" />
+                          <span>کپی متن</span>
+                        </>
+                      )}
+                    </button>
+                  )}
+                </div>
+                {baristaOrderMessage ? (
+                  <pre className="rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#090B10] p-3 text-xs leading-relaxed text-slate-800 dark:text-slate-200 whitespace-pre-wrap font-sans max-h-44 overflow-y-auto">
+                    {baristaOrderMessage}
+                  </pre>
+                ) : (
+                  <div className="rounded-xl border border-dashed border-slate-300 dark:border-white/12 py-5 px-3 text-center text-xs text-slate-500 dark:text-slate-400">
+                    هنوز بازیکنی در جدول ثبت نشده است.
+                  </div>
+                )}
+              </div>
+            </div>
+
+            <div className="p-4 pt-3 border-t border-slate-200 dark:border-white/10 flex items-center gap-2 shrink-0">
+              {baristaOrderHref ? (
+                <a
+                  href={baristaOrderHref}
+                  target={baristaMessageMethod !== 'sms' ? '_blank' : undefined}
+                  rel={baristaMessageMethod !== 'sms' ? 'noopener noreferrer' : undefined}
+                  onClick={() => {
+                    triggerHaptic('confirm', hapticEnabled);
+                    onUpdateBaristaConfig?.({
+                      baristaPhone: baristaPhoneDraft.trim(),
+                      baristaMessageMethod,
+                    });
+                    if (baristaOrderMessage) {
+                      void navigator.clipboard?.writeText(baristaOrderMessage).catch(() => {});
+                    }
+                    setShowBaristaModal(false);
+                  }}
+                  className={`flex-1 min-h-[44px] rounded-xl font-extrabold text-sm inline-flex items-center justify-center gap-2 transition-colors ${
+                    baristaMessageMethod === 'bale'
+                      ? 'bg-teal-600 hover:bg-teal-500 text-white'
+                      : baristaMessageMethod === 'telegram'
+                      ? 'bg-sky-500 hover:bg-sky-400 text-white'
+                      : baristaMessageMethod === 'whatsapp'
+                      ? 'bg-emerald-600 hover:bg-emerald-500 text-white'
+                      : 'bg-amber-500 hover:bg-amber-400 text-slate-950'
+                  }`}
+                >
+                  {baristaMessageMethod === 'bale' ? (
+                    <MessageCircleMore className="w-4 h-4" />
+                  ) : baristaMessageMethod === 'telegram' ? (
+                    <Send className="w-4 h-4" />
+                  ) : baristaMessageMethod === 'whatsapp' ? (
+                    <MessageCircle className="w-4 h-4" />
+                  ) : (
+                    <MessageSquare className="w-4 h-4" />
+                  )}
+                  <span>
+                    {baristaMessageMethod === 'bale'
+                      ? 'ارسال در بله'
+                      : baristaMessageMethod === 'telegram'
+                      ? 'ارسال در تلگرام'
+                      : baristaMessageMethod === 'whatsapp'
+                      ? 'ارسال در واتساپ'
+                      : 'ارسال پیامک'}
+                  </span>
+                </a>
+              ) : (
+                <button
+                  type="button"
+                  disabled
+                  className="flex-1 min-h-[44px] rounded-xl bg-slate-200 dark:bg-white/10 text-slate-500 dark:text-slate-400 font-bold text-xs cursor-not-allowed"
+                >
+                  {!baristaOrderMessage
+                    ? 'ابتدا بازیکنان را در جدول ثبت کنید'
+                    : 'شماره باریستا را وارد کنید'}
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+      {/* Full Cafe Menu Picker Modal */}
+      {menuPickerPlayer && (
+        <div
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-950/75 backdrop-blur-sm p-3 sm:p-4"
+          onClick={() => setMenuPickerPlayerId(null)}
+        >
+          <div
+            className="w-full max-w-lg max-h-[88dvh] flex flex-col rounded-2xl border border-slate-200 dark:border-white/12 bg-white dark:bg-[#121620] shadow-2xl overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* Header */}
+            <div className="px-4 py-3 border-b border-slate-200 dark:border-white/10 flex items-center justify-between gap-2 shrink-0">
+              <div className="flex items-center gap-2 min-w-0">
+                <UtensilsCrossed className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
+                <span className="text-sm font-extrabold text-slate-900 dark:text-white truncate">
+                  منوی کافه ·{' '}
+                  {menuPickerPlayer.isSeatPlaceholder
+                    ? `سیت ${toPersianDigits(menuPickerPlayerIndex + 1)}`
+                    : menuPickerPlayer.name}
+                </span>
+              </div>
+
+              <div className="flex items-center gap-1.5 shrink-0">
+                {getPlayerMenuSummary(menuPickerPlayer).count > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      triggerHaptic('tap', hapticEnabled);
+                      onUpdatePlayerMenuOrders(menuPickerPlayer.id, undefined);
+                    }}
+                    className="min-h-[34px] px-2.5 rounded-lg border border-red-500/35 bg-red-500/10 text-[0.6875rem] font-bold text-red-600 dark:text-red-300 cursor-pointer"
+                  >
+                    پاک کردن
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setMenuPickerPlayerId(null)}
+                  className="min-h-[36px] min-w-[36px] rounded-lg border border-slate-200 dark:border-white/10 flex items-center justify-center text-slate-500 cursor-pointer"
+                  aria-label="بستن"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+
+            {/* Search & Category Tabs */}
+            <div className="px-4 pt-3 pb-2 space-y-2.5 border-b border-slate-200/80 dark:border-white/8 shrink-0">
+              <div className="relative">
+                <Search className="w-4 h-4 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="text"
+                  value={menuSearch}
+                  onChange={(e) => setMenuSearch(e.target.value)}
+                  placeholder="جستجو در منو..."
+                  className="w-full min-h-[38px] rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#090B10] pr-9 pl-3 text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-amber-500"
+                />
+              </div>
+
+              <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+                <button
+                  type="button"
+                  onClick={() => setMenuCategoryFilter('all')}
+                  className={`min-h-[32px] px-2.5 rounded-lg text-[0.6875rem] font-bold whitespace-nowrap cursor-pointer transition-colors ${
+                    menuCategoryFilter === 'all'
+                      ? 'bg-amber-500 text-slate-950 font-extrabold'
+                      : 'bg-slate-100 dark:bg-white/6 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-white/10'
+                  }`}
+                >
+                  همه
+                </button>
+                {CAFE_MENU_CATEGORIES.map((cat) => (
+                  <button
+                    key={cat.id}
+                    type="button"
+                    onClick={() => setMenuCategoryFilter(cat.id)}
+                    className={`min-h-[32px] px-2.5 rounded-lg text-[0.6875rem] font-bold whitespace-nowrap cursor-pointer transition-colors ${
+                      menuCategoryFilter === cat.id
+                        ? 'bg-amber-500 text-slate-950 font-extrabold'
+                        : 'bg-slate-100 dark:bg-white/6 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-white/10'
+                    }`}
+                  >
+                    {cat.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Menu Items List */}
+            <div className="p-4 space-y-3 overflow-y-auto flex-1">
+              {filteredMenuItems.length === 0 ? (
+                <p className="py-8 text-center text-xs text-slate-500 dark:text-slate-400">
+                  آیتمی در این بخش وجود ندارد.
+                </p>
+              ) : (
+                (menuCategoryFilter === 'all'
+                  ? CAFE_MENU_CATEGORIES.map((cat) => ({
+                      cat,
+                      items: filteredMenuItems.filter((i) => i.category === cat.id),
+                    })).filter((group) => group.items.length > 0)
+                  : [
+                      {
+                        cat:
+                          CAFE_MENU_CATEGORIES.find((c) => c.id === menuCategoryFilter) ??
+                          CAFE_MENU_CATEGORIES[0],
+                        items: filteredMenuItems,
+                      },
+                    ]
+                ).map((group) => (
+                  <div key={group.cat.id} className="space-y-1.5">
+                    <div className="text-[0.6875rem] font-extrabold text-amber-700 dark:text-amber-400 px-1">
+                      {group.cat.label}
+                    </div>
+                    <div className="divide-y divide-slate-200/80 dark:divide-white/8 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50/70 dark:bg-[#090B10]/70 overflow-hidden">
+                      {group.items.map((item) => {
+                        const qty = Math.max(
+                          0,
+                          Math.floor(menuPickerPlayer.menuOrders?.[item.id] ?? 0)
+                        );
+                        return (
+                          <div
+                            key={item.id}
+                            className={`px-3 py-2 flex items-center justify-between gap-2 transition-colors ${
+                              qty > 0 ? 'bg-amber-500/8' : ''
+                            }`}
+                          >
+                            <div className="min-w-0">
+                              <div className="text-xs sm:text-sm font-bold text-slate-900 dark:text-slate-100 truncate">
+                                {item.name}
+                              </div>
+                              <div className="text-[0.6875rem] font-semibold text-slate-500 dark:text-slate-400 tabular-nums">
+                                {formatTomanPrice(item.price)}
+                              </div>
+                            </div>
+
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              <button
+                                type="button"
+                                disabled={qty <= 0}
+                                onClick={() => {
+                                  triggerHaptic('tap', hapticEnabled);
+                                  adjustPlayerMenuItemQty(menuPickerPlayer, item.id, -1);
+                                }}
+                                aria-label={`کم کردن ${item.name}`}
+                                className="w-8 h-8 rounded-lg border border-slate-300 dark:border-white/12 bg-white dark:bg-[#121620] hover:border-amber-500/50 disabled:opacity-35 text-slate-700 dark:text-slate-200 flex items-center justify-center cursor-pointer disabled:cursor-not-allowed"
+                              >
+                                <Minus className="w-3.5 h-3.5" />
+                              </button>
+                              <span
+                                className={`min-w-[1.5rem] text-center text-xs sm:text-sm font-extrabold tabular-nums ${
+                                  qty > 0
+                                    ? 'text-amber-700 dark:text-amber-300'
+                                    : 'text-slate-400 dark:text-slate-500'
+                                }`}
+                              >
+                                {toPersianDigits(qty)}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  triggerHaptic('tap', hapticEnabled);
+                                  adjustPlayerMenuItemQty(menuPickerPlayer, item.id, 1);
+                                }}
+                                aria-label={`افزودن ${item.name}`}
+                                className="w-8 h-8 rounded-lg border border-amber-500/45 bg-amber-500/15 hover:bg-amber-500/25 text-amber-800 dark:text-amber-200 flex items-center justify-center cursor-pointer"
+                              >
+                                <Plus className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+
+            {/* Footer Subtotal */}
+            {(() => {
+              const { count, totalCost } = getPlayerMenuSummary(menuPickerPlayer);
+              return (
+                <div className="px-4 py-3 border-t border-slate-200 dark:border-white/10 flex items-center justify-between gap-3 shrink-0 bg-slate-50/70 dark:bg-[#090B10]/70">
+                  <div className="min-w-0">
+                    <div className="text-[0.6875rem] text-slate-500 dark:text-slate-400 tabular-nums">
+                      {count > 0
+                        ? `${toPersianDigits(count)} مورد انتخاب شده`
+                        : 'آیتمی انتخاب نشده'}
+                    </div>
+                    {totalCost > 0 && (
+                      <div className="text-xs sm:text-sm font-extrabold text-amber-700 dark:text-amber-300 tabular-nums">
+                        {formatTomanPrice(totalCost)}
+                      </div>
+                    )}
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      triggerHaptic('confirm', hapticEnabled);
+                      setMenuPickerPlayerId(null);
+                    }}
+                    className="min-h-[40px] px-5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-xs sm:text-sm cursor-pointer shrink-0"
+                  >
+                    تایید
+                  </button>
+                </div>
+              );
+            })()}
           </div>
         </div>
       )}
