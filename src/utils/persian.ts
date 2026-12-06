@@ -642,7 +642,6 @@ export function getReadableRoleColor(hex: string, isDark: boolean): string {
   const g = parseInt(clean.slice(2, 4), 16);
   const b = parseInt(clean.slice(4, 6), 16);
   if (Number.isNaN(r) || Number.isNaN(g) || Number.isNaN(b)) return hex;
-  // Relative luminance check; darken bright tones for light background contrast
   const luminance = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
   if (luminance <= 0.46) return hex;
   const factor = 0.58;
