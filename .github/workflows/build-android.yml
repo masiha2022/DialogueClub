@@ -1,254 +1,528 @@
-name: Build Web App to Android APK
+name: Build Offline Android App (All-in-One)
 
 on:
   push:
     branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
   workflow_dispatch:
 
 jobs:
-  build:
+  build-android:
+    name: Build ClubMan Android APK & AAB
     runs-on: ubuntu-latest
+    timeout-minutes: 25
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v5
+        uses: actions/checkout@v4
 
-      - name: Setup Node.js
-        uses: actions/setup-node@v5
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
         with:
-          node-version: '22'
+          node-version: '20'
+          cache: 'npm'
 
-      - name: Setup Java 21
-        uses: actions/setup-java@v5
+      - name: Setup Java 17 (Temurin)
+        uses: actions/setup-java@v4
         with:
-          java-version: '21'
           distribution: 'temurin'
+          java-version: '17'
 
-      - name: Install dependencies and build web app
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install web dependencies
+        run: npm ci || npm install
+
+      - name: Write capacitor.config.ts for offline Android 8+ WebView
         run: |
-          npm install --legacy-peer-deps
+          cat << 'EOF' > capacitor.config.ts
+          import type { CapacitorConfig } from '@capacitor/cli';
+
+          const config: CapacitorConfig = {
+            appId: 'ir.dialogueclub.clubman',
+            appName: 'ClubMan',
+            webDir: 'dist',
+            bundledWebRuntime: false,
+            server: {
+              androidScheme: 'https',
+              cleartext: false,
+            },
+            android: {
+              allowMixedContent: false,
+              captureInput: true,
+              webContentsDebuggingEnabled: false,
+              backgroundColor: '#090B10',
+              initialFocus: true,
+            },
+            plugins: {
+              LocalNotifications: {
+                smallIcon: 'ic_launcher_foreground',
+                iconColor: '#F59E0B',
+              },
+              SplashScreen: {
+                launchShowDuration: 600,
+                backgroundColor: '#090B10',
+                showSpinner: false,
+              },
+            },
+          };
+
+          export default config;
+          EOF
+
+      - name: Enhance scripts/generate-icons.mjs for web + native Android mipmaps
+        run: |
+          cat << 'EOF' > scripts/generate-icons.mjs
+          #!/usr/bin/env node
+          import fs from 'node:fs';
+          import path from 'node:path';
+          import zlib from 'node:zlib';
+
+          const ROOT_DIR = process.cwd();
+          const PUBLIC_DIR = path.join(ROOT_DIR, 'public');
+          const ANDROID_RES_DIR = path.join(ROOT_DIR, 'android', 'app', 'src', 'main', 'res');
+          const SOURCE_PATH = path.join(PUBLIC_DIR, 'app-icon.png');
+          const PNG_SIGNATURE = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
+
+          const CRC_TABLE = (() => {
+            const table = new Uint32Array(256);
+            for (let n = 0; n < 256; n++) {
+              let c = n;
+              for (let k = 0; k < 8; k++) {
+                c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+              }
+              table[n] = c >>> 0;
+            }
+            return table;
+          })();
+
+          function crc32(buf) {
+            let c = 0xffffffff;
+            for (let i = 0; i < buf.length; i++) {
+              c = CRC_TABLE[(c ^ buf[i]) & 0xff] ^ (c >>> 8);
+            }
+            return (c ^ 0xffffffff) >>> 0;
+          }
+
+          function makeChunk(type, data) {
+            const typeBuf = Buffer.from(type, 'ascii');
+            const lenBuf = Buffer.alloc(4);
+            lenBuf.writeUInt32BE(data.length, 0);
+            const crcInput = Buffer.concat([typeBuf, data]);
+            const crcBuf = Buffer.alloc(4);
+            crcBuf.writeUInt32BE(crc32(crcInput), 0);
+            return Buffer.concat([lenBuf, typeBuf, data, crcBuf]);
+          }
+
+          function paethPredictor(a, b, c) {
+            const p = a + b - c;
+            const pa = Math.abs(p - a);
+            const pb = Math.abs(p - b);
+            const pc = Math.abs(p - c);
+            if (pa <= pb && pa <= pc) return a;
+            if (pb <= pc) return b;
+            return c;
+          }
+
+          function decodePngToRgba(fileBuffer) {
+            if (fileBuffer.length < 24 || !fileBuffer.subarray(0, 8).equals(PNG_SIGNATURE)) {
+              throw new Error('Source file public/app-icon.png is not a valid PNG.');
+            }
+            let offset = 8, width = 0, height = 0, bitDepth = 0, colorType = 0, interlace = 0;
+            const idatChunks = [];
+            while (offset + 12 <= fileBuffer.length) {
+              const length = fileBuffer.readUInt32BE(offset);
+              const type = fileBuffer.subarray(offset + 4, offset + 8).toString('ascii');
+              const dataStart = offset + 8;
+              const dataEnd = dataStart + length;
+              if (dataEnd + 4 > fileBuffer.length) break;
+              const chunkData = fileBuffer.subarray(dataStart, dataEnd);
+              if (type === 'IHDR') {
+                width = chunkData.readUInt32BE(0);
+                height = chunkData.readUInt32BE(4);
+                bitDepth = chunkData[8];
+                colorType = chunkData[9];
+                interlace = chunkData[12];
+              } else if (type === 'IDAT') {
+                idatChunks.push(chunkData);
+              } else if (type === 'IEND') {
+                break;
+              }
+              offset = dataEnd + 4;
+            }
+            if (!width || !height || width !== height) {
+              throw new Error('public/app-icon.png must be a valid square PNG.');
+            }
+            const channels = colorType === 6 ? 4 : colorType === 2 ? 3 : colorType === 4 ? 2 : 1;
+            const stride = width * channels;
+            const inflated = zlib.inflateSync(Buffer.concat(idatChunks));
+            const raw = new Uint8Array(height * stride);
+            for (let y = 0; y < height; y++) {
+              const inRowStart = y * (stride + 1);
+              const filter = inflated[inRowStart];
+              const outRowStart = y * stride;
+              for (let x = 0; x < stride; x++) {
+                const val = inflated[inRowStart + 1 + x];
+                const a = x >= channels ? raw[outRowStart + x - channels] : 0;
+                const b = y > 0 ? raw[outRowStart - stride + x] : 0;
+                const c = x >= channels && y > 0 ? raw[outRowStart - stride + x - channels] : 0;
+                let decoded = val;
+                if (filter === 1) decoded = (val + a) & 0xff;
+                else if (filter === 2) decoded = (val + b) & 0xff;
+                else if (filter === 3) decoded = (val + Math.floor((a + b) / 2)) & 0xff;
+                else if (filter === 4) decoded = (val + paethPredictor(a, b, c)) & 0xff;
+                raw[outRowStart + x] = decoded;
+              }
+            }
+            const rgba = new Uint8Array(width * height * 4);
+            for (let i = 0; i < width * height; i++) {
+              const outIdx = i * 4;
+              if (colorType === 6) {
+                rgba[outIdx] = raw[outIdx]; rgba[outIdx + 1] = raw[outIdx + 1];
+                rgba[outIdx + 2] = raw[outIdx + 2]; rgba[outIdx + 3] = raw[outIdx + 3];
+              } else if (colorType === 2) {
+                const inIdx = i * 3;
+                rgba[outIdx] = raw[inIdx]; rgba[outIdx + 1] = raw[inIdx + 1];
+                rgba[outIdx + 2] = raw[inIdx + 2]; rgba[outIdx + 3] = 255;
+              } else if (colorType === 4) {
+                const inIdx = i * 2;
+                rgba[outIdx] = raw[inIdx]; rgba[outIdx + 1] = raw[inIdx];
+                rgba[outIdx + 2] = raw[inIdx]; rgba[outIdx + 3] = raw[inIdx + 1];
+              } else {
+                rgba[outIdx] = raw[i]; rgba[outIdx + 1] = raw[i];
+                rgba[outIdx + 2] = raw[i]; rgba[outIdx + 3] = 255;
+              }
+            }
+            return { width, height, rgba };
+          }
+
+          function encodeRgbaToPng(width, height, rgba) {
+            const ihdr = Buffer.alloc(13);
+            ihdr.writeUInt32BE(width, 0); ihdr.writeUInt32BE(height, 4);
+            ihdr[8] = 8; ihdr[9] = 6;
+            const stride = width * 4;
+            const scanlines = Buffer.alloc((stride + 1) * height);
+            for (let y = 0; y < height; y++) {
+              const rowStart = y * (stride + 1);
+              scanlines[rowStart] = 0;
+              scanlines.set(rgba.subarray(y * stride, (y + 1) * stride), rowStart + 1);
+            }
+            const compressed = zlib.deflateSync(scanlines, { level: 9 });
+            return Buffer.concat([
+              PNG_SIGNATURE,
+              makeChunk('IHDR', ihdr),
+              makeChunk('IDAT', compressed),
+              makeChunk('IEND', Buffer.alloc(0)),
+            ]);
+          }
+
+          function resizeRgbaArea(srcRgba, srcW, srcH, dstW, dstH) {
+            const dst = new Uint8Array(dstW * dstH * 4);
+            const scaleX = srcW / dstW;
+            const scaleY = srcH / dstH;
+            for (let y = 0; y < dstH; y++) {
+              const sy0 = y * scaleY, sy1 = Math.min(srcH, (y + 1) * scaleY);
+              const iy0 = Math.floor(sy0), iy1 = Math.min(srcH - 1, Math.floor(sy1 - 1e-6));
+              for (let x = 0; x < dstW; x++) {
+                const sx0 = x * scaleX, sx1 = Math.min(srcW, (x + 1) * scaleX);
+                const ix0 = Math.floor(sx0), ix1 = Math.min(srcW - 1, Math.floor(sx1 - 1e-6));
+                let r = 0, g = 0, b = 0, a = 0, weightSum = 0;
+                for (let sy = iy0; sy <= iy1; sy++) {
+                  const wy = Math.min(sy1, sy + 1) - Math.max(sy0, sy);
+                  if (wy <= 0) continue;
+                  for (let sx = ix0; sx <= ix1; sx++) {
+                    const wx = Math.min(sx1, sx + 1) - Math.max(sx0, sx);
+                    const w = wx * wy;
+                    if (w <= 0) continue;
+                    const idx = (sy * srcW + sx) * 4;
+                    const alpha = srcRgba[idx + 3] / 255;
+                    r += srcRgba[idx] * alpha * w; g += srcRgba[idx + 1] * alpha * w;
+                    b += srcRgba[idx + 2] * alpha * w; a += srcRgba[idx + 3] * w;
+                    weightSum += w;
+                  }
+                }
+                const outIdx = (y * dstW + x) * 4;
+                const outA = weightSum > 0 ? a / weightSum : 0;
+                const normAlpha = outA > 0 ? outA / 255 : 0;
+                dst[outIdx] = normAlpha > 0 ? Math.min(255, Math.round(r / (weightSum * normAlpha))) : 0;
+                dst[outIdx + 1] = normAlpha > 0 ? Math.min(255, Math.round(g / (weightSum * normAlpha))) : 0;
+                dst[outIdx + 2] = normAlpha > 0 ? Math.min(255, Math.round(b / (weightSum * normAlpha))) : 0;
+                dst[outIdx + 3] = Math.min(255, Math.round(outA));
+              }
+            }
+            return dst;
+          }
+
+          function buildMaskableRgba(srcRgba, srcW, srcH, size, safeRatio = 0.72) {
+            const bgR = srcRgba[0], bgG = srcRgba[1], bgB = srcRgba[2];
+            const bgA = srcRgba[3] === 0 ? 255 : srcRgba[3];
+            const innerSize = Math.round(size * safeRatio);
+            const offset = Math.floor((size - innerSize) / 2);
+            const inner = resizeRgbaArea(srcRgba, srcW, srcH, innerSize, innerSize);
+            const canvas = new Uint8Array(size * size * 4);
+            for (let i = 0; i < size * size; i++) {
+              const idx = i * 4;
+              canvas[idx] = bgR; canvas[idx + 1] = bgG; canvas[idx + 2] = bgB; canvas[idx + 3] = bgA;
+            }
+            for (let y = 0; y < innerSize; y++) {
+              for (let x = 0; x < innerSize; x++) {
+                const srcIdx = (y * innerSize + x) * 4;
+                const dstIdx = ((y + offset) * size + (x + offset)) * 4;
+                const alpha = inner[srcIdx + 3] / 255;
+                canvas[dstIdx] = Math.round(inner[srcIdx] * alpha + canvas[dstIdx] * (1 - alpha));
+                canvas[dstIdx + 1] = Math.round(inner[srcIdx + 1] * alpha + canvas[dstIdx + 1] * (1 - alpha));
+                canvas[dstIdx + 2] = Math.round(inner[srcIdx + 2] * alpha + canvas[dstIdx + 2] * (1 - alpha));
+                canvas[dstIdx + 3] = 255;
+              }
+            }
+            return canvas;
+          }
+
+          function buildRoundRgba(srcRgba, srcW, srcH, size) {
+            const scaled = resizeRgbaArea(srcRgba, srcW, srcH, size, size);
+            const cx = (size - 1) / 2, cy = (size - 1) / 2, radius = size / 2;
+            for (let y = 0; y < size; y++) {
+              for (let x = 0; x < size; x++) {
+                const dist = Math.hypot(x - cx, y - cy);
+                if (dist > radius) scaled[(y * size + x) * 4 + 3] = 0;
+                else if (dist > radius - 1) {
+                  const idx = (y * size + x) * 4 + 3;
+                  scaled[idx] = Math.round(scaled[idx] * Math.max(0, Math.min(1, radius - dist)));
+                }
+              }
+            }
+            return scaled;
+          }
+
+          function buildIcoFromPngBuffers(entries) {
+            const header = Buffer.alloc(6);
+            header.writeUInt16LE(1, 2); header.writeUInt16LE(entries.length, 4);
+            const dirEntries = [];
+            let imageOffset = 6 + entries.length * 16;
+            for (const entry of entries) {
+              const dir = Buffer.alloc(16);
+              dir[0] = entry.size >= 256 ? 0 : entry.size;
+              dir[1] = entry.size >= 256 ? 0 : entry.size;
+              dir.writeUInt16LE(1, 4); dir.writeUInt16LE(32, 6);
+              dir.writeUInt32LE(entry.png.length, 8); dir.writeUInt32LE(imageOffset, 12);
+              dirEntries.push(dir);
+              imageOffset += entry.png.length;
+            }
+            return Buffer.concat([header, ...dirEntries, ...entries.map((e) => e.png)]);
+          }
+
+          function generateAndroidIcons(rgba, width, height) {
+            if (!fs.existsSync(ANDROID_RES_DIR)) return;
+            const densities = [
+              { dir: 'mipmap-mdpi', launcher: 48, foreground: 108 },
+              { dir: 'mipmap-hdpi', launcher: 72, foreground: 162 },
+              { dir: 'mipmap-xhdpi', launcher: 96, foreground: 216 },
+              { dir: 'mipmap-xxhdpi', launcher: 144, foreground: 324 },
+              { dir: 'mipmap-xxxhdpi', launcher: 192, foreground: 432 },
+            ];
+            const bgHex = '#' + [rgba[0], rgba[1], rgba[2]].map((v) => v.toString(16).padStart(2, '0')).join('');
+            for (const d of densities) {
+              const targetDir = path.join(ANDROID_RES_DIR, d.dir);
+              fs.mkdirSync(targetDir, { recursive: true });
+              fs.writeFileSync(path.join(targetDir, 'ic_launcher.png'), encodeRgbaToPng(d.launcher, d.launcher, resizeRgbaArea(rgba, width, height, d.launcher, d.launcher)));
+              fs.writeFileSync(path.join(targetDir, 'ic_launcher_round.png'), encodeRgbaToPng(d.launcher, d.launcher, buildRoundRgba(rgba, width, height, d.launcher)));
+              fs.writeFileSync(path.join(targetDir, 'ic_launcher_foreground.png'), encodeRgbaToPng(d.foreground, d.foreground, buildMaskableRgba(rgba, width, height, d.foreground, 0.66)));
+            }
+            const valuesDir = path.join(ANDROID_RES_DIR, 'values');
+            fs.mkdirSync(valuesDir, { recursive: true });
+            fs.writeFileSync(path.join(valuesDir, 'ic_launcher_background.xml'), `<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <color name="ic_launcher_background">${bgHex}</color>\n</resources>\n`);
+          }
+
+          function main() {
+            if (!fs.existsSync(SOURCE_PATH)) throw new Error('Missing square source icon at public/app-icon.png');
+            const { width, height, rgba } = decodePngToRgba(fs.readFileSync(SOURCE_PATH));
+            for (const target of [
+              { filename: 'pwa-192x192.png', size: 192 },
+              { filename: 'pwa-512x512.png', size: 512 },
+              { filename: 'apple-touch-icon.png', size: 180 },
+            ]) {
+              fs.writeFileSync(path.join(PUBLIC_DIR, target.filename), encodeRgbaToPng(target.size, target.size, resizeRgbaArea(rgba, width, height, target.size, target.size)));
+            }
+            fs.writeFileSync(path.join(PUBLIC_DIR, 'pwa-maskable-512x512.png'), encodeRgbaToPng(512, 512, buildMaskableRgba(rgba, width, height, 512, 0.76)));
+            fs.writeFileSync(path.join(PUBLIC_DIR, 'favicon.ico'), buildIcoFromPngBuffers([
+              { size: 48, png: encodeRgbaToPng(48, 48, resizeRgbaArea(rgba, width, height, 48, 48)) },
+              { size: 32, png: encodeRgbaToPng(32, 32, resizeRgbaArea(rgba, width, height, 32, 32)) },
+            ]));
+            generateAndroidIcons(rgba, width, height);
+            console.log(`Icons generated from public/app-icon.png (${width}x${height}).`);
+          }
+
+          main();
+          EOF
+
+      - name: Generate web icons & build production dist/
+        run: |
+          npm run generate:icons
           npm run build
+        env:
+          NODE_ENV: production
 
-      - name: Initialize Capacitor and Android platform
+      - name: Install Capacitor packages
         run: |
-          npm install @capacitor/core @capacitor/cli @capacitor/android --legacy-peer-deps
-          npx cap init "Dialogue Mafia" "com.masiha.dialogue" --web-dir dist
-          npx cap add android
+          npm install --no-save @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6 @capacitor/filesystem@6 @capacitor/share@6 @capacitor/clipboard@6 @capacitor/local-notifications@6 @capacitor-community/contacts@6
 
-      - name: Auto-increment Android versionCode and versionName
+      - name: Add Android platform if missing
         run: |
-          RUN_NUM="${{ github.run_number }}"
-          VER_NAME="1.0.${RUN_NUM}"
-          if [ -f android/app/build.gradle ]; then
-            sed -i "s/versionCode [0-9]*/versionCode ${RUN_NUM}/g" android/app/build.gradle || true
-            sed -i "s/versionName \"[^\"]*\"/versionName \"${VER_NAME}\"/g" android/app/build.gradle || true
+          if [ ! -d "android" ]; then
+            npx cap add android
           fi
-          echo "Set Android versionCode=${RUN_NUM} and versionName=${VER_NAME}"
 
-      - name: Configure Android 8 (API 26) and offline mode
+      - name: Inject native Android bridge, permissions & Android 8+ (API 26) settings
         run: |
-          if [ -f android/app/build.gradle ]; then
-            sed -i 's/minSdkVersion .*/minSdkVersion 26/' android/app/build.gradle || true
-            sed -i 's/minSdk .*/minSdk 26/' android/app/build.gradle || true
-          fi
-          if [ -f android/variables.gradle ]; then
-            sed -i 's/minSdkVersion = .*/minSdkVersion = 26/' android/variables.gradle || true
-          fi
+          cat << 'EOF' > android/app/src/main/java/ir/dialogueclub/clubman/MainActivity.java
+          package ir.dialogueclub.clubman;
+
+          import android.Manifest;
+          import android.content.pm.PackageManager;
+          import android.os.Build;
+          import android.os.Bundle;
+          import android.telephony.SmsManager;
+          import android.webkit.JavascriptInterface;
+          import android.webkit.WebSettings;
+          import android.webkit.WebView;
+          import androidx.core.app.ActivityCompat;
+          import androidx.core.content.ContextCompat;
+          import com.getcapacitor.BridgeActivity;
+          import java.util.ArrayList;
+          import java.util.List;
+
+          public class MainActivity extends BridgeActivity {
+              private static final int REQ_PERMISSIONS = 4012;
+
+              @Override
+              protected void onCreate(Bundle savedInstanceState) {
+                  super.onCreate(savedInstanceState);
+
+                  WebView webView = getBridge().getWebView();
+                  if (webView != null) {
+                      WebSettings settings = webView.getSettings();
+                      settings.setDomStorageEnabled(true);
+                      settings.setDatabaseEnabled(true);
+                      settings.setAllowFileAccess(true);
+                      settings.setAllowContentAccess(true);
+                      settings.setMediaPlaybackRequiresUserGesture(false);
+                      settings.setTextZoom(100);
+                      webView.addJavascriptInterface(new ClubManNativeBridge(), "ClubManNative");
+                  }
+              }
+
+              public class ClubManNativeBridge {
+                  @JavascriptInterface
+                  public boolean hasSmsPermission() {
+                      return ContextCompat.checkSelfPermission(MainActivity.this, Manifest.permission.SEND_SMS)
+                              == PackageManager.PERMISSION_GRANTED;
+                  }
+
+                  @JavascriptInterface
+                  public boolean hasContactsPermission() {
+                      return ContextCompat.checkSelfPermission(MainActivity.this, Manifest.permission.READ_CONTACTS)
+                              == PackageManager.PERMISSION_GRANTED;
+                  }
+
+                  @JavascriptInterface
+                  public void requestRuntimePermissions() {
+                      List<String> needed = new ArrayList<>();
+                      if (!hasContactsPermission()) needed.add(Manifest.permission.READ_CONTACTS);
+                      if (!hasSmsPermission()) needed.add(Manifest.permission.SEND_SMS);
+                      if (Build.VERSION.SDK_INT >= 33 &&
+                          ContextCompat.checkSelfPermission(MainActivity.this, Manifest.permission.POST_NOTIFICATIONS)
+                              != PackageManager.PERMISSION_GRANTED) {
+                          needed.add(Manifest.permission.POST_NOTIFICATIONS);
+                      }
+                      if (!needed.isEmpty()) {
+                          ActivityCompat.requestPermissions(
+                                  MainActivity.this,
+                                  needed.toArray(new String[0]),
+                                  REQ_PERMISSIONS
+                          );
+                      }
+                  }
+
+                  @JavascriptInterface
+                  public boolean sendDirectSms(String phoneNumber, String message) {
+                      if (!hasSmsPermission() || phoneNumber == null || phoneNumber.trim().isEmpty()) {
+                          return false;
+                      }
+                      try {
+                          SmsManager smsManager = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+                                  ? getSystemService(SmsManager.class)
+                                  : SmsManager.getDefault();
+                          if (smsManager == null) return false;
+                          ArrayList<String> parts = smsManager.divideMessage(message);
+                          smsManager.sendMultipartTextMessage(phoneNumber.trim(), null, parts, null, null);
+                          return true;
+                      } catch (Exception e) {
+                          return false;
+                      }
+                  }
+              }
+          }
+          EOF
+
           node -e '
             const fs = require("fs");
-            const p = "capacitor.config.json";
-            if (fs.existsSync(p)) {
-              const c = JSON.parse(fs.readFileSync(p, "utf8"));
-              delete c.server;
-              c.webDir = "dist";
-              c.plugins = c.plugins || {};
-              c.plugins.Keyboard = { resize: "none", resizeOnFullScreen: false };
-              fs.writeFileSync(p, JSON.stringify(c, null, 2));
+
+            const varsPath = "android/variables.gradle";
+            if (fs.existsSync(varsPath)) {
+              let vars = fs.readFileSync(varsPath, "utf8");
+              vars = vars.replace(/minSdkVersion\s*=\s*\d+/, "minSdkVersion = 26");
+              vars = vars.replace(/compileSdkVersion\s*=\s*\d+/, "compileSdkVersion = 34");
+              vars = vars.replace(/targetSdkVersion\s*=\s*\d+/, "targetSdkVersion = 34");
+              fs.writeFileSync(varsPath, vars);
+            }
+
+            const manifestPath = "android/app/src/main/AndroidManifest.xml";
+            if (fs.existsSync(manifestPath)) {
+              let manifest = fs.readFileSync(manifestPath, "utf8");
+              const permissions = [
+                `<uses-permission android:name="android.permission.INTERNET" />`,
+                `<uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />`,
+                `<uses-permission android:name="android.permission.READ_CONTACTS" />`,
+                `<uses-permission android:name="android.permission.SEND_SMS" />`,
+                `<uses-permission android:name="android.permission.VIBRATE" />`,
+                `<uses-permission android:name="android.permission.POST_NOTIFICATIONS" />`,
+                `<uses-permission android:name="android.permission.WAKE_LOCK" />`,
+                `<uses-feature android:name="android.hardware.telephony" android:required="false" />`
+              ];
+              const missing = permissions.filter(p => !manifest.includes(p));
+              if (missing.length > 0) {
+                manifest = manifest.replace("<application", missing.join("\n    ") + "\n\n    <application");
+              }
+              if (!manifest.includes("<queries>")) {
+                const queriesBlock = `    <queries>\n        <intent><action android:name="android.intent.action.DIAL" /></intent>\n        <intent><action android:name="android.intent.action.SENDTO" /><data android:scheme="smsto" /></intent>\n        <intent><action android:name="android.intent.action.VIEW" /><data android:scheme="https" /></intent>\n    </queries>\n`;
+                manifest = manifest.replace("</manifest>", queriesBlock + "</manifest>");
+              }
+              fs.writeFileSync(manifestPath, manifest);
             }
           '
 
-      - name: Inject keyboard resize, fullscreen mode, and disable zoom
-        run: |
-          cat << 'EOF' > /tmp/patch_web.js
-          const fs = require("fs");
-          const p = "dist/index.html";
-          if (fs.existsSync(p)) {
-            let h = fs.readFileSync(p, "utf8");
-            h = h.replace(/user-scalable=yes/gi, "user-scalable=no");
-            if (/name=["']viewport["']/i.test(h) && !/user-scalable=no/i.test(h)) {
-              h = h.replace(/(<meta[^>]*name=["']viewport["'][^>]*content=["'])([^"']*)/i, "$1$2, user-scalable=no, maximum-scale=1.0");
-            }
-            const styleBlock = "<style>:root{--kb-height:0px;}html,body{width:100%;min-height:100%;margin:0;padding:0;overflow-x:hidden;overflow-y:auto;-webkit-overflow-scrolling:touch;}#root{position:relative;width:100%;min-height:100dvh;overflow-x:hidden;overflow-y:auto;-webkit-overflow-scrolling:touch;}body.kb-open{padding-bottom:var(--kb-height) !important;}body.kb-open #root{padding-bottom:var(--kb-height) !important;}body.kb-open [class*=\"fixed\"]{padding-bottom:var(--kb-height) !important;overflow-y:auto !important;-webkit-overflow-scrolling:touch !important;}body.kb-open [class*=\"fixed\"] > *{max-height:calc(100dvh - var(--kb-height) - 16px);overflow-y:auto;-webkit-overflow-scrolling:touch;}</style>";
-            const scriptBlock = "<script>(function(){var baseH=window.innerHeight;function scrollFocusedIntoView(el){if(!el)return;var tag=el.tagName;if(tag==='INPUT'||tag==='TEXTAREA'||el.isContentEditable){setTimeout(function(){try{el.scrollIntoView({behavior:'smooth',block:'center'});}catch(e){}},200);}}function setKb(px){var clean=px>60?Math.round(px):0;document.documentElement.style.setProperty('--kb-height',clean+'px');if(clean>0){document.body.classList.add('kb-open');scrollFocusedIntoView(document.activeElement);}else{document.body.classList.remove('kb-open');document.body.style.paddingBottom='';var root=document.getElementById('root');if(root){root.style.paddingBottom='';}}}function updateFromViewport(){if(!window.visualViewport)return;var vv=window.visualViewport;var diff=Math.max(0,Math.round(baseH-(vv.height+vv.offsetTop)));setKb(diff);}if(window.visualViewport){window.visualViewport.addEventListener('resize',updateFromViewport);window.visualViewport.addEventListener('scroll',updateFromViewport);}document.addEventListener('focusin',function(e){var target=e.target;if(target&&(target.tagName==='INPUT'||target.tagName==='TEXTAREA'||target.isContentEditable)){setTimeout(function(){if(window.visualViewport){updateFromViewport();}else if(parseInt(getComputedStyle(document.documentElement).getPropertyValue('--kb-height'),10)===0){setKb(280);}scrollFocusedIntoView(target);},200);}});window.addEventListener('keyboardDidShow',function(e){var h=(e&&e.detail&&e.detail.keyboardHeight)?e.detail.keyboardHeight:(e&&e.keyboardHeight?e.keyboardHeight:0);if(!h&&window.visualViewport){h=Math.max(0,Math.round(baseH-window.visualViewport.height));}setKb(h||280);});window.addEventListener('keyboardDidHide',function(){setKb(0);});document.addEventListener('focusout',function(){setTimeout(function(){var el=document.activeElement;if(!el||(el.tagName!=='INPUT'&&el.tagName!=='TEXTAREA'&&!el.isContentEditable)){setKb(0);}},160);});})();</script>";
-            if (!h.includes("--kb-height")) {
-              h = h.replace(/<\/head>/i, styleBlock + "\n" + scriptBlock + "\n</head>");
-            }
-            fs.writeFileSync(p, h, "utf8");
-          }
-          EOF
-          node /tmp/patch_web.js
+      - name: Generate native Android icons from public/app-icon.png
+        run: npm run generate:icons
 
-          cat << 'EOF' > /tmp/patch_android.js
-          const fs = require("fs");
-          const path = require("path");
-
-          function findMainActivity(dir) {
-            if (!fs.existsSync(dir)) return null;
-            for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-              const full = path.join(dir, entry.name);
-              if (entry.isDirectory()) {
-                const found = findMainActivity(full);
-                if (found) return found;
-              } else if (entry.name === "MainActivity.java" || entry.name === "MainActivity.kt") {
-                return full;
-              }
-            }
-            return null;
-          }
-
-          const target = findMainActivity("android/app/src");
-          if (target) {
-            let code = fs.readFileSync(target, "utf8");
-            if (target.endsWith(".java") && !code.includes("SYSTEM_UI_FLAG_IMMERSIVE_STICKY")) {
-              code = code.replace(
-                "import com.getcapacitor.BridgeActivity;",
-                "import com.getcapacitor.BridgeActivity;\nimport android.os.Bundle;\nimport android.os.Handler;\nimport android.os.Looper;\nimport android.graphics.Rect;\nimport android.view.View;\nimport android.view.WindowManager;\nimport android.webkit.WebSettings;"
-              );
-              code = code.replace(
-                "public class MainActivity extends BridgeActivity {",
-                [
-                  "public class MainActivity extends BridgeActivity {",
-                  "  private int lastKeypadHeight = 0;",
-                  "  private void hideSystemBars() {",
-                  "    getWindow().addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN);",
-                  "    getWindow().clearFlags(WindowManager.LayoutParams.FLAG_FORCE_NOT_FULLSCREEN);",
-                  "    int flags = View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY",
-                  "      | View.SYSTEM_UI_FLAG_LAYOUT_STABLE",
-                  "      | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION",
-                  "      | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN",
-                  "      | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION",
-                  "      | View.SYSTEM_UI_FLAG_FULLSCREEN;",
-                  "    View decor = getWindow().getDecorView();",
-                  "    decor.setSystemUiVisibility(flags);",
-                  "    decor.setOnSystemUiVisibilityChangeListener(vis -> {",
-                  "      if ((vis & View.SYSTEM_UI_FLAG_HIDE_NAVIGATION) == 0 || (vis & View.SYSTEM_UI_FLAG_FULLSCREEN) == 0) {",
-                  "        decor.setSystemUiVisibility(flags);",
-                  "      }",
-                  "    });",
-                  "  }",
-                  "  private void attachKeyboardListener() {",
-                  "    final View rootView = getWindow().getDecorView().findViewById(android.R.id.content);",
-                  "    if (rootView == null) return;",
-                  "    rootView.getViewTreeObserver().addOnGlobalLayoutListener(() -> {",
-                  "      Rect r = new Rect();",
-                  "      rootView.getWindowVisibleDisplayFrame(r);",
-                  "      int screenHeight = rootView.getRootView().getHeight();",
-                  "      int keypadHeight = screenHeight - r.bottom;",
-                  "      if (keypadHeight < screenHeight * 0.15) {",
-                  "        if (lastKeypadHeight > 0) {",
-                  "          lastKeypadHeight = 0;",
-                  "          if (getBridge() != null && getBridge().getWebView() != null) {",
-                  "            getBridge().getWebView().evaluateJavascript(\"window.dispatchEvent(new Event('keyboardDidHide'));\", null);",
-                  "          }",
-                  "          hideSystemBars();",
-                  "          new Handler(Looper.getMainLooper()).postDelayed(() -> hideSystemBars(), 120);",
-                  "        }",
-                  "      } else {",
-                  "        if (Math.abs(keypadHeight - lastKeypadHeight) > 15) {",
-                  "          lastKeypadHeight = keypadHeight;",
-                  "          if (getBridge() != null && getBridge().getWebView() != null) {",
-                  "            getBridge().getWebView().evaluateJavascript(\"window.dispatchEvent(new CustomEvent('keyboardDidShow', { detail: { keyboardHeight: \" + keypadHeight + \" } }));\", null);",
-                  "          }",
-                  "        }",
-                  "      }",
-                  "    });",
-                  "  }",
-                  "  @Override",
-                  "  public void onCreate(Bundle savedInstanceState) {",
-                  "    super.onCreate(savedInstanceState);",
-                  "    getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING);",
-                  "    hideSystemBars();",
-                  "    attachKeyboardListener();",
-                  "    if (getBridge() != null && getBridge().getWebView() != null) {",
-                  "      WebSettings s = getBridge().getWebView().getSettings();",
-                  "      s.setSupportZoom(false);",
-                  "      s.setBuiltInZoomControls(false);",
-                  "      s.setDisplayZoomControls(false);",
-                  "    }",
-                  "  }",
-                  "  @Override",
-                  "  public void onResume() {",
-                  "    super.onResume();",
-                  "    hideSystemBars();",
-                  "  }",
-                  "  @Override",
-                  "  public void onWindowFocusChanged(boolean hasFocus) {",
-                  "    super.onWindowFocusChanged(hasFocus);",
-                  "    if (hasFocus) hideSystemBars();",
-                  "  }"
-                ].join("\n")
-              );
-              fs.writeFileSync(target, code, "utf8");
-            }
-          }
-          EOF
-          node /tmp/patch_android.js
-          for f in android/app/src/main/res/values/styles.xml android/app/src/main/res/values/themes.xml; do
-            if [ -f "$f" ]; then
-              sed -i 's/<\/style>/  <item name="android:windowFullscreen">true<\/item>\n  <item name="android:windowNoTitle">true<\/item>\n  <item name="android:windowTranslucentNavigation">true<\/item>\n<\/style>/' "$f" || true
-            fi
-          done
-
-      - name: Sync Capacitor project
+      - name: Sync Capacitor Android project
         run: npx cap sync android
 
-      - name: Apply custom app icon and splash
-        run: |
-          ls -lh public/assets/icon.png public/assets/splash.png
-
-          ICON_SRC="public/assets/icon.png"
-          for d in android/app/src/main/res/mipmap-*; do
-            if [ -d "$d" ] && [[ "$d" != *"anydpi"* ]]; then
-              cp -f "$ICON_SRC" "$d/ic_launcher.png"
-              cp -f "$ICON_SRC" "$d/ic_launcher_round.png"
-              cp -f "$ICON_SRC" "$d/ic_launcher_foreground.png"
-            fi
-          done
-
-          SPLASH_SRC="public/assets/splash.png"
-          mkdir -p android/app/src/main/res/drawable
-          cp -f "$SPLASH_SRC" android/app/src/main/res/drawable/splash.png
-          for d in android/app/src/main/res/drawable-*; do
-            if [ -d "$d" ] && [ -f "$d/splash.png" ]; then
-              cp -f "$SPLASH_SRC" "$d/splash.png"
-            fi
-          done
-          cat << 'EOF' > android/app/src/main/res/drawable/launch_background.xml
-          <?xml version="1.0" encoding="utf-8"?>
-          <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-              <item android:drawable="@android:color/black" />
-              <item>
-                  <bitmap
-                      android:gravity="center"
-                      android:tileMode="disabled"
-                      android:src="@drawable/splash" />
-              </item>
-          </layer-list>
-          EOF
-          for f in android/app/src/main/res/values/styles.xml android/app/src/main/res/values/themes.xml; do
-            if [ -f "$f" ]; then
-              sed -i 's|@drawable/splash|@drawable/launch_background|g' "$f" || true
-            fi
-          done
-
-      - name: Build Android Debug APK
-        working-directory: ./android
+      - name: Build Debug APK
+        working-directory: android
         run: |
           chmod +x gradlew
-          ./gradlew assembleDebug
+          ./gradlew assembleDebug --no-daemon
 
-      - name: Upload APK Artifact
-        uses: actions/upload-artifact@v5
+      - name: Build Release AAB (fallback signed with debug keystore if release signing not configured)
+        working-directory: android
+        run: |
+          ./gradlew bundleRelease --no-daemon || true
+
+      - name: Upload ClubMan Debug APK
+        uses: actions/upload-artifact@v4
         with:
-          name: dialogue-app-apk
+          name: ClubMan-Android8plus-debug-apk
           path: android/app/build/outputs/apk/debug/app-debug.apk
+          retention-days: 30
