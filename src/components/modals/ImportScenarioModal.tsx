@@ -8,7 +8,7 @@ interface ImportScenarioModalProps {
   onClose: () => void;
 }
 
-const SAMPLE_PERSIAN_TEMPLATE = `=== سناریو دیالوگ ===
+const SAMPLE_PERSIAN_TEMPLATE = `=== سناریو ClubMan ===
 نام سناریو: سناریوی نمونه سفارشی
 معرفی کوتاه: سناریوی دورهمی با قابلیت ویرایش کامل متنی
 
@@ -123,7 +123,7 @@ export const ImportScenarioModal: React.FC<ImportScenarioModalProps> = ({
             setInputText(e.target.value);
             if (error) setError(null);
           }}
-          placeholder="متن فارسی سناریو (=== سناریو دیالوگ ===) یا کد RN2:... را اینجا Paste کنید"
+          placeholder="متن فارسی سناریو (=== سناریو ClubMan ===) یا کد RN2:... را اینجا Paste کنید"
           dir="rtl"
           className="w-full rounded-xl border border-slate-300 dark:border-white/12 bg-slate-50 dark:bg-[#090B10] p-3.5 text-xs sm:text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:border-amber-500 resize-y flex-1 min-h-[150px] leading-relaxed"
         />

@@ -1,3 +1,4 @@
+import { saveTextFile } from './mobileFiles';
 import { CAFE_MENU_CATEGORIES } from '../data/defaultCafeMenu';
 import { CafeMenuCategory, CafeMenuItem } from '../types/game';
 import { generateLocalId, toEnglishDigits } from './persian';
@@ -11,7 +12,7 @@ function parseCategoryToken(raw: string): CafeMenuCategory {
   const clean = raw.trim().toLowerCase();
   if (clean === 'hot' || clean.includes('گرم')) return 'hot';
   if (clean === 'cold' || clean.includes('سرد')) return 'cold';
-  if (clean === 'ice-cream' || clean === 'icecream' || clean.includes('بستنی')) {
+  if (clean === 'ice-cream' || clean.includes('icecream') || clean.includes('بستنی')) {
     return 'ice-cream';
   }
   if (clean === 'hookah' || clean.includes('قلیان') || clean.includes('قلیون')) {
@@ -71,18 +72,15 @@ export function serializeCafeMenuCsv(items: CafeMenuItem[]): string {
   return `\uFEFF${lines.join('\r\n')}`;
 }
 
-export function downloadCafeMenuCsv(items: CafeMenuItem[]): void {
+export async function downloadCafeMenuCsv(items: CafeMenuItem[]) {
   const csv = serializeCafeMenuCsv(items);
-  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
-  const url = URL.createObjectURL(blob);
   const datePart = new Date().toISOString().slice(0, 10);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = `dialogue-cafe-menu-${datePart}.csv`;
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  URL.revokeObjectURL(url);
+  return saveTextFile({
+    filename: `clubman-cafe-menu-${datePart}.csv`,
+    content: csv,
+    mimeType: 'text/csv;charset=utf-8',
+    shareTitle: 'خروجی منوی کافه ClubMan',
+  });
 }
 
 export function parseCafeMenuImport(rawText: string): CafeMenuItem[] {

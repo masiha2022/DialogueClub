@@ -1,7 +1,9 @@
 import React, { useState } from 'react';
 import {
+  ArrowLeftRight,
   Check,
   Image as ImageIcon,
+  Layers,
   Lightbulb,
   Minus,
   Palette,
@@ -9,12 +11,25 @@ import {
   Search,
   Smile,
   Sparkles,
+  Tag,
+  Trash2,
   Upload,
   X,
 } from 'lucide-react';
 import { ROLE_COLOR_PALETTE } from '../../data/defaultScenarios';
-import { RoleDefinition, RoleIconName, RoleTeam } from '../../types/game';
+import {
+  RoleDefinition,
+  RoleIconName,
+  RoleScenarioVariant,
+  RoleTeam,
+  Scenario,
+} from '../../types/game';
 import { hexToRgba, toPersianDigits } from '../../utils/persian';
+import {
+  sanitizeAlternateNames,
+  sanitizeScenarioVariants,
+  variantMatchesScenario,
+} from '../../utils/roleBank';
 import {
   compressRoleIconImage,
   ROLE_EMOJI_PRESETS,
@@ -26,6 +41,8 @@ interface RoleEditModalProps {
   role: RoleDefinition;
   isNew?: boolean;
   allowCountEdit?: boolean;
+  allowScenarioVariants?: boolean;
+  scenarios?: Scenario[];
   showSyncAcrossScenarios?: boolean;
   syncScenarioCount?: number;
   onSave: (updated: RoleDefinition, syncAcrossScenarios?: boolean) => void;
@@ -38,12 +55,18 @@ export const RoleEditModal: React.FC<RoleEditModalProps> = ({
   role,
   isNew = false,
   allowCountEdit = true,
+  allowScenarioVariants = false,
+  scenarios = [],
   showSyncAcrossScenarios = false,
   syncScenarioCount = 0,
   onSave,
   onClose,
 }) => {
-  const [draft, setDraft] = useState<RoleDefinition>({ ...role });
+  const [draft, setDraft] = useState<RoleDefinition>(() => ({
+    ...role,
+    alternateNames: sanitizeAlternateNames(role.alternateNames, role.name),
+    scenarioVariants: sanitizeScenarioVariants(role.scenarioVariants),
+  }));
   const [iconTab, setIconTab] = useState<IconTab>(() =>
     role.icon.startsWith('img:')
       ? 'image'
@@ -55,6 +78,13 @@ export const RoleEditModal: React.FC<RoleEditModalProps> = ({
   const [customEmojiInput, setCustomEmojiInput] = useState(() =>
     role.icon.startsWith('emoji:') ? role.icon.slice('emoji:'.length) : ''
   );
+  const [altNameInput, setAltNameInput] = useState('');
+  const [variantScenarioId, setVariantScenarioId] = useState<string>(
+    () => scenarios[0]?.id ?? '__custom__'
+  );
+  const [variantCustomScenarioName, setVariantCustomScenarioName] = useState('');
+  const [variantAliasInput, setVariantAliasInput] = useState('');
+  const [variantSpecialInput, setVariantSpecialInput] = useState('');
   const [syncAcrossScenarios, setSyncAcrossScenarios] = useState(true);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -91,18 +121,137 @@ export const RoleEditModal: React.FC<RoleEditModalProps> = ({
     }
   };
 
+  const handleAddAltName = () => {
+    const tokens = altNameInput
+      .split(/[،,]+/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+    if (tokens.length === 0) return;
+    setDraft((prev) => ({
+      ...prev,
+      alternateNames: sanitizeAlternateNames(
+        [...(prev.alternateNames ?? []), ...tokens],
+        prev.name
+      ),
+    }));
+    setAltNameInput('');
+  };
+
+  const handleRemoveAltName = (target: string) => {
+    setDraft((prev) => ({
+      ...prev,
+      alternateNames: (prev.alternateNames ?? []).filter((n) => n !== target),
+    }));
+  };
+
+  const handleAddOrUpdateScenarioVariant = () => {
+    const selectedScenario =
+      variantScenarioId !== '__custom__'
+        ? scenarios.find((s) => s.id === variantScenarioId)
+        : undefined;
+    const scenarioName = selectedScenario
+      ? selectedScenario.name
+      : variantCustomScenarioName.trim();
+    const scenarioId = selectedScenario?.id;
+    const aliasName = variantAliasInput.trim() || undefined;
+    const specialAbility = variantSpecialInput.trim() || undefined;
+
+    if (!scenarioName) return;
+    if (!aliasName && !specialAbility) return;
+
+    setDraft((prev) => {
+      const current = sanitizeScenarioVariants(prev.scenarioVariants);
+      const nextEntry: RoleScenarioVariant = {
+        ...(scenarioId ? { scenarioId } : {}),
+        scenarioName,
+        ...(aliasName ? { aliasName } : {}),
+        ...(specialAbility ? { specialAbility } : {}),
+      };
+      const existingIdx = current.findIndex((v) =>
+        variantMatchesScenario(v, scenarioId, scenarioName)
+      );
+      const nextVariants =
+        existingIdx !== -1
+          ? current.map((v, idx) => (idx === existingIdx ? nextEntry : v))
+          : [...current, nextEntry];
+
+      const nextAltNames = aliasName
+        ? sanitizeAlternateNames([...(prev.alternateNames ?? []), aliasName], prev.name)
+        : prev.alternateNames;
+
+      return {
+        ...prev,
+        scenarioVariants: nextVariants,
+        alternateNames: nextAltNames,
+      };
+    });
+
+    setVariantCustomScenarioName('');
+    setVariantAliasInput('');
+    setVariantSpecialInput('');
+  };
+
+  const handleEditExistingVariant = (variant: RoleScenarioVariant) => {
+    const matchedScenario = scenarios.find(
+      (s) => s.id === variant.scenarioId || s.name === variant.scenarioName
+    );
+    if (matchedScenario) {
+      setVariantScenarioId(matchedScenario.id);
+      setVariantCustomScenarioName('');
+    } else {
+      setVariantScenarioId('__custom__');
+      setVariantCustomScenarioName(variant.scenarioName);
+    }
+    setVariantAliasInput(variant.aliasName ?? '');
+    setVariantSpecialInput(variant.specialAbility ?? '');
+  };
+
+  const handleRemoveScenarioVariant = (variant: RoleScenarioVariant) => {
+    setDraft((prev) => ({
+      ...prev,
+      scenarioVariants: (prev.scenarioVariants ?? []).filter(
+        (v) =>
+          !(
+            v.scenarioName === variant.scenarioName &&
+            (v.scenarioId ?? '') === (variant.scenarioId ?? '')
+          )
+      ),
+    }));
+  };
+
   const handleConfirm = () => {
     const trimmedName = draft.name.trim();
     if (!trimmedName) {
       setError('نام نقش نمی‌تواند خالی باشد.');
       return;
     }
+    const pendingAltTokens = altNameInput
+      .split(/[،,]+/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const cleanedVariants = sanitizeScenarioVariants(draft.scenarioVariants);
+    const cleanedAlternateNames = sanitizeAlternateNames(
+      [...(draft.alternateNames ?? []), ...pendingAltTokens],
+      trimmedName
+    );
+    const cleanedSpecialAbility = draft.specialAbility?.trim() || undefined;
+    const cleanedCounterpartRole = draft.counterpartRole?.trim() || undefined;
+
     onSave(
       {
         ...draft,
         name: trimmedName,
         description: draft.description.trim(),
         roleplayTip: draft.roleplayTip?.trim() || undefined,
+        counterpartRole: cleanedCounterpartRole,
+        alternateNames: cleanedAlternateNames.length > 0 ? cleanedAlternateNames : undefined,
+        specialAbility: cleanedSpecialAbility,
+        scenarioVariants:
+          allowScenarioVariants || cleanedVariants.length > 0
+            ? cleanedVariants.length > 0
+              ? cleanedVariants
+              : undefined
+            : draft.scenarioVariants,
         count: Math.max(0, draft.count),
       },
       showSyncAcrossScenarios ? syncAcrossScenarios : undefined
@@ -204,6 +353,25 @@ export const RoleEditModal: React.FC<RoleEditModalProps> = ({
             />
           </div>
 
+          {/* Counterpart / Opposing Role Field */}
+          <div>
+            <label
+              htmlFor="role-modal-counterpart"
+              className="flex items-center gap-1.5 text-xs font-semibold text-rose-700 dark:text-rose-300 mb-1.5"
+            >
+              <ArrowLeftRight className="w-3.5 h-3.5" />
+              <span>نقش مقابل (برای درک بهتر تقابل نقش، اختیاری)</span>
+            </label>
+            <input
+              id="role-modal-counterpart"
+              type="text"
+              value={draft.counterpartRole ?? ''}
+              onChange={(e) => setDraft({ ...draft, counterpartRole: e.target.value })}
+              placeholder="مثلاً: کارآگاه، دکتر لکتر، نگهبان، گرگینه..."
+              className="w-full min-h-[44px] rounded-xl border border-rose-500/25 bg-rose-500/[0.04] dark:bg-rose-500/[0.06] px-3.5 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:border-rose-500"
+            />
+          </div>
+
           {/* Roleplay Tip Field */}
           <div>
             <label htmlFor="role-modal-tip" className="flex items-center gap-1.5 text-xs font-semibold text-amber-700 dark:text-amber-300 mb-1.5">
@@ -219,6 +387,193 @@ export const RoleEditModal: React.FC<RoleEditModalProps> = ({
               className="w-full rounded-xl border border-amber-500/30 bg-amber-500/5 dark:bg-amber-500/8 p-3 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:border-amber-500 resize-none"
             />
           </div>
+
+          {!allowScenarioVariants && (
+            <div>
+              <label
+                htmlFor="role-modal-special"
+                className="flex items-center gap-1.5 text-xs font-semibold text-purple-700 dark:text-purple-300 mb-1.5"
+              >
+                <Sparkles className="w-3.5 h-3.5" />
+                <span>توانایی اضافه و ویژه در این سناریو (اختیاری)</span>
+              </label>
+              <textarea
+                id="role-modal-special"
+                rows={2}
+                value={draft.specialAbility ?? ''}
+                onChange={(e) => setDraft({ ...draft, specialAbility: e.target.value })}
+                placeholder="اگر این نقش در این سناریو قابلیت یا قانون اضافه‌ای دارد بنویسید (روی کارت نقش نمایش داده می‌شود)..."
+                className="w-full rounded-xl border border-purple-500/30 bg-purple-500/5 dark:bg-purple-500/8 p-3 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:border-purple-500 resize-none"
+              />
+            </div>
+          )}
+
+          {/* Alternate Names across Scenarios */}
+          <div className="space-y-2 rounded-2xl border border-slate-200 dark:border-white/10 bg-slate-50/70 dark:bg-[#090B10]/75 p-3.5">
+            <div className="flex items-center gap-1.5 text-xs font-bold text-slate-800 dark:text-slate-200">
+              <Tag className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400" />
+              <span>نام‌های گوناگون این نقش در سناریوهای دیگر (اختیاری)</span>
+            </div>
+            <p className="text-[0.6875rem] text-slate-500 dark:text-slate-400">
+              اگر این نقش در سناریوهای مختلف نام متفاوتی دارد (مثلاً پدرخوانده، آل کاپون، دکتر شهر)، اضافه کنید تا در بانک و کارت نقش نمایش داده شود.
+            </p>
+            {(draft.alternateNames?.length ?? 0) > 0 && (
+              <div className="flex flex-wrap gap-1.5">
+                {draft.alternateNames?.map((alt) => (
+                  <span
+                    key={alt}
+                    className="inline-flex items-center gap-1 rounded-lg border border-sky-500/35 bg-sky-500/12 px-2.5 py-1 text-xs font-bold text-sky-800 dark:text-sky-200"
+                  >
+                    <span>{alt}</span>
+                    <button
+                      type="button"
+                      onClick={() => handleRemoveAltName(alt)}
+                      aria-label={`حذف نام ${alt}`}
+                      className="text-sky-700/70 hover:text-rose-500 dark:text-sky-200/70 dark:hover:text-rose-300 cursor-pointer"
+                    >
+                      <X className="w-3 h-3" />
+                    </button>
+                  </span>
+                ))}
+              </div>
+            )}
+            <div className="flex items-center gap-2">
+              <input
+                type="text"
+                value={altNameInput}
+                onChange={(e) => setAltNameInput(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    handleAddAltName();
+                  }
+                }}
+                placeholder="مثلاً: دکتر شهر، پزشک شهر..."
+                className="flex-1 min-h-[40px] rounded-xl border border-slate-200 dark:border-white/12 bg-white dark:bg-[#121620] px-3 text-xs sm:text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-amber-500"
+              />
+              <button
+                type="button"
+                onClick={handleAddAltName}
+                className="min-h-[40px] px-3 rounded-xl border border-sky-500/35 bg-sky-500/12 hover:bg-sky-500/20 text-xs font-extrabold text-sky-800 dark:text-sky-200 cursor-pointer shrink-0 inline-flex items-center gap-1"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>افزودن</span>
+              </button>
+            </div>
+          </div>
+
+          {/* Scenario-Specific Name & Special Ability Variants (Role Bank mode) */}
+          {allowScenarioVariants && (
+            <div className="space-y-3 rounded-2xl border border-purple-500/25 bg-purple-500/[0.04] dark:bg-purple-500/[0.06] p-3.5">
+              <div className="flex items-center gap-1.5 text-xs font-extrabold text-purple-800 dark:text-purple-200">
+                <Layers className="w-4 h-4 text-purple-600 dark:text-purple-400" />
+                <span>نام و توانایی اضافه در سناریوهای خاص</span>
+              </div>
+
+              {(draft.scenarioVariants?.length ?? 0) > 0 && (
+                <div className="space-y-2">
+                  {draft.scenarioVariants?.map((variant, idx) => (
+                    <div
+                      key={`${variant.scenarioId ?? variant.scenarioName}-${idx}`}
+                      className="rounded-xl border border-purple-500/25 bg-white dark:bg-[#121620] p-2.5 space-y-1"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-extrabold text-slate-900 dark:text-white truncate">
+                          {variant.scenarioName}
+                        </span>
+                        <div className="flex items-center gap-1 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => handleEditExistingVariant(variant)}
+                            className="px-2 py-1 rounded-lg border border-slate-200 dark:border-white/10 text-[0.6875rem] font-bold text-amber-700 dark:text-amber-300 hover:bg-amber-500/10 cursor-pointer"
+                          >
+                            ویرایش
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveScenarioVariant(variant)}
+                            aria-label={`حذف وضعیت سناریو ${variant.scenarioName}`}
+                            className="p-1 rounded-lg text-rose-500 hover:bg-rose-500/10 cursor-pointer"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </div>
+                      {variant.aliasName && (
+                        <div className="text-[0.6875rem] font-bold text-sky-700 dark:text-sky-300">
+                          نام در این سناریو: «{variant.aliasName}»
+                        </div>
+                      )}
+                      {variant.specialAbility && (
+                        <div className="text-[0.6875rem] text-purple-800 dark:text-purple-200 leading-relaxed">
+                          <span className="font-bold">توانایی ویژه: </span>
+                          {variant.specialAbility}
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              <div className="space-y-2 rounded-xl border border-dashed border-purple-500/35 bg-white/80 dark:bg-[#090B10]/80 p-3">
+                <div className="text-[0.6875rem] font-bold text-slate-600 dark:text-slate-300">
+                  افزودن یا ویرایش وضعیت سناریو:
+                </div>
+                <select
+                  value={variantScenarioId}
+                  onChange={(e) => setVariantScenarioId(e.target.value)}
+                  aria-label="انتخاب سناریو برای ثبت نام یا توانایی ویژه"
+                  className="w-full min-h-[40px] rounded-xl border border-slate-300 dark:border-white/12 bg-slate-50 dark:bg-[#121620] px-3 text-xs font-semibold text-slate-900 dark:text-slate-100 focus:outline-none focus:border-purple-500 cursor-pointer"
+                >
+                  {scenarios.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.name}
+                    </option>
+                  ))}
+                  <option value="__custom__">نام سناریوی دلخواه...</option>
+                </select>
+
+                {variantScenarioId === '__custom__' && (
+                  <input
+                    type="text"
+                    value={variantCustomScenarioName}
+                    onChange={(e) => setVariantCustomScenarioName(e.target.value)}
+                    placeholder="نام سناریو را بنویسید..."
+                    className="w-full min-h-[38px] rounded-xl border border-slate-300 dark:border-white/12 bg-slate-50 dark:bg-[#121620] px-3 text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:border-purple-500"
+                  />
+                )}
+
+                <input
+                  type="text"
+                  value={variantAliasInput}
+                  onChange={(e) => setVariantAliasInput(e.target.value)}
+                  placeholder="نام متفاوت نقش در این سناریو (اختیاری، مثلاً پدرخوانده)"
+                  className="w-full min-h-[38px] rounded-xl border border-slate-300 dark:border-white/12 bg-slate-50 dark:bg-[#121620] px-3 text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-purple-500"
+                />
+
+                <textarea
+                  rows={2}
+                  value={variantSpecialInput}
+                  onChange={(e) => setVariantSpecialInput(e.target.value)}
+                  placeholder="توانایی اضافه و ویژه در این سناریو (اختیاری)..."
+                  className="w-full rounded-xl border border-slate-300 dark:border-white/12 bg-slate-50 dark:bg-[#121620] p-2.5 text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-purple-500 resize-none"
+                />
+
+                <button
+                  type="button"
+                  onClick={handleAddOrUpdateScenarioVariant}
+                  disabled={
+                    (variantScenarioId === '__custom__' && !variantCustomScenarioName.trim()) ||
+                    (!variantAliasInput.trim() && !variantSpecialInput.trim())
+                  }
+                  className="w-full min-h-[38px] rounded-xl bg-purple-600 hover:bg-purple-500 disabled:opacity-40 text-white text-xs font-extrabold inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:cursor-not-allowed transition-colors"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>ثبت نام / توانایی ویژه برای این سناریو</span>
+                </button>
+              </div>
+            </div>
+          )}
 
           {/* Team & Detective Inquiry Customization */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 rounded-2xl border border-slate-200 dark:border-white/8 bg-slate-50 dark:bg-[#090B10] p-3.5">

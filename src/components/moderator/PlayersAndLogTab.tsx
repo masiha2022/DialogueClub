@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { ActiveGameSession, GameLogEntry, PlayerTrackerState } from '../../types/game';
 import { triggerHaptic } from '../../utils/haptics';
+import { copyTextToClipboard } from '../../utils/mobileClipboard';
 import { getReadableRoleColor, inferRoleTeam, toPersianDigits } from '../../utils/persian';
 import { RoleIcon } from '../RoleIcon';
 
@@ -120,7 +121,7 @@ export const PlayersAndLogTab: React.FC<PlayersAndLogTabProps> = ({
 
   const handleCopyMatchSummary = async () => {
     const lines: string[] = [];
-    lines.push(`گزارش بازی مافیا — ${session ? session.scenarioName : 'دیالوگ'}`);
+    lines.push(`گزارش بازی مافیا — ${session ? session.scenarioName : 'ClubMan'}`);
     if (session) {
       lines.push(`سطح: ${session.tierLabel} · ${toPersianDigits(session.playerCount)} بازیکن`);
     }
@@ -149,15 +150,11 @@ export const PlayersAndLogTab: React.FC<PlayersAndLogTabProps> = ({
     }
 
     const reportText = lines.join('\n');
-    try {
-      if (navigator.clipboard?.writeText) {
-        await navigator.clipboard.writeText(reportText);
-        triggerHaptic('confirm', hapticEnabled);
-        setCopiedSummary(true);
-        window.setTimeout(() => setCopiedSummary(false), 2500);
-      }
-    } catch {
-      // ignore clipboard restriction
+    const res = await copyTextToClipboard(reportText);
+    if (res.ok) {
+      triggerHaptic('confirm', hapticEnabled);
+      setCopiedSummary(true);
+      window.setTimeout(() => setCopiedSummary(false), 2500);
     }
   };
 

@@ -1,24 +1,29 @@
-import React from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Bell,
   BellRing,
   Music,
   Pause,
+  Pencil,
   Play,
   RotateCcw,
+  Shuffle,
+  Sparkles,
   Trash2,
   Upload,
   Volume2,
   VolumeX,
+  X,
 } from 'lucide-react';
 import {
   AppPreferences,
   CustomNightTrack,
+  LastMoveCard,
   NightTrackId,
 } from '../../types/game';
 import { saveCustomAudioFile, deleteCustomAudioFile } from '../../utils/audioStorage';
 import { triggerHaptic } from '../../utils/haptics';
-import { generateLocalId, toPersianDigits } from '../../utils/persian';
+import { fairShuffle, generateLocalId, toPersianDigits } from '../../utils/persian';
 import {
   playLastWordsAlarm,
   unlockAudioContext,
@@ -40,6 +45,12 @@ interface TimerAndAudioTabProps {
   onToggleAmbient: () => void;
   onChangeAmbientVolume: (vol: number) => void;
   onSelectNightTrack: (trackId: NightTrackId) => void;
+  lastMoveCards: LastMoveCard[];
+  usedLastMoveCardIds: string[];
+  onDrawLastMoveCard: (cardId: string) => void;
+  onUndoUsedLastMoveCard: (cardId: string) => void;
+  onResetLastMoveDeck: () => void;
+  onOpenLastMoveSettings?: () => void;
 }
 
 function formatCountdown(secs: number) {
@@ -68,6 +79,12 @@ export const TimerAndAudioTab: React.FC<TimerAndAudioTabProps> = ({
   onToggleAmbient,
   onChangeAmbientVolume,
   onSelectNightTrack,
+  lastMoveCards,
+  usedLastMoveCardIds,
+  onDrawLastMoveCard,
+  onUndoUsedLastMoveCard,
+  onResetLastMoveDeck,
+  onOpenLastMoveSettings,
 }) => {
   const progressRatio =
     durationSeconds > 0 ? Math.max(0, Math.min(1, remainingSeconds / durationSeconds)) : 0;
@@ -159,6 +176,73 @@ export const TimerAndAudioTab: React.FC<TimerAndAudioTabProps> = ({
         nightTrackId: fallbackTrack,
       });
     }
+  };
+
+  // Last Move Cards (شهروند مافیا)
+  const [drawnCardId, setDrawnCardId] = useState<string | null>(null);
+  const usedSet = useMemo(() => new Set(usedLastMoveCardIds), [usedLastMoveCardIds]);
+  const enabledLastMoveCards = useMemo(
+    () => lastMoveCards.filter((c) => c.enabled),
+    [lastMoveCards]
+  );
+  const availableLastMoveCards = useMemo(
+    () => enabledLastMoveCards.filter((c) => !usedSet.has(c.id)),
+    [enabledLastMoveCards, usedSet]
+  );
+  const usedLastMoveCards = useMemo(
+    () => lastMoveCards.filter((c) => usedSet.has(c.id)),
+    [lastMoveCards, usedSet]
+  );
+
+  const [shuffledDeckIds, setShuffledDeckIds] = useState<string[]>(() =>
+    fairShuffle(
+      lastMoveCards.filter((c) => c.enabled && !usedLastMoveCardIds.includes(c.id))
+    ).map((c) => c.id)
+  );
+
+  useEffect(() => {
+    const availableIds = new Set(availableLastMoveCards.map((c) => c.id));
+    setShuffledDeckIds((prev) => {
+      const kept = prev.filter((id) => availableIds.has(id));
+      const keptSet = new Set(kept);
+      const newlyAdded = availableLastMoveCards
+        .filter((c) => !keptSet.has(c.id))
+        .map((c) => c.id);
+      if (newlyAdded.length === 0 && kept.length === prev.length) {
+        return prev;
+      }
+      if (kept.length === 0) {
+        return fairShuffle(availableLastMoveCards.map((c) => c.id));
+      }
+      return [...kept, ...fairShuffle(newlyAdded)];
+    });
+  }, [availableLastMoveCards]);
+
+  const drawnCard = useMemo(
+    () => (drawnCardId ? lastMoveCards.find((c) => c.id === drawnCardId) ?? null : null),
+    [drawnCardId, lastMoveCards]
+  );
+
+  const handleDrawRandomCard = () => {
+    if (availableLastMoveCards.length === 0) return;
+    triggerHaptic('confirm', preferences.hapticFeedbackEnabled);
+    const picked = fairShuffle(availableLastMoveCards)[0];
+    setDrawnCardId(picked.id);
+    onDrawLastMoveCard(picked.id);
+  };
+
+  const handlePickMysterySlot = (cardId: string) => {
+    if (!availableLastMoveCards.some((c) => c.id === cardId)) return;
+    triggerHaptic('confirm', preferences.hapticFeedbackEnabled);
+    setDrawnCardId(cardId);
+    onDrawLastMoveCard(cardId);
+  };
+
+  const handleResetDeck = () => {
+    triggerHaptic('tap', preferences.hapticFeedbackEnabled);
+    setDrawnCardId(null);
+    onResetLastMoveDeck();
+    setShuffledDeckIds(fairShuffle(enabledLastMoveCards.map((c) => c.id)));
   };
 
   return (
@@ -572,6 +656,195 @@ export const TimerAndAudioTab: React.FC<TimerAndAudioTabProps> = ({
               className="w-full accent-blue-600 dark:accent-blue-400 cursor-pointer"
             />
           </div>
+        </section>
+
+        {/* Last Move Cards Random Picker (کارت حرکت آخر - شهروند مافیا) */}
+        <section className="rounded-3xl border border-slate-200 dark:border-white/14 bg-white dark:bg-[#121620] p-4 sm:p-5 space-y-3 shadow-sm dark:shadow-none">
+          <div className="flex items-start justify-between gap-2">
+            <div className="min-w-0">
+              <h2 className="text-base font-extrabold text-slate-900 dark:text-white flex items-center gap-2">
+                <Sparkles className="w-5 h-5 text-amber-600 dark:text-amber-400 shrink-0" />
+                <span>کارت حرکت آخر</span>
+                <span className="text-[0.6875rem] font-bold text-amber-700 dark:text-amber-300">
+                  (شهروند مافیا)
+                </span>
+              </h2>
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 tabular-nums">
+                {toPersianDigits(availableLastMoveCards.length)} کارت آماده از{' '}
+                {toPersianDigits(enabledLastMoveCards.length)} کارت فعال
+              </p>
+            </div>
+
+            <div className="flex items-center gap-1.5 shrink-0">
+              {usedLastMoveCards.length > 0 && (
+                <button
+                  type="button"
+                  onClick={handleResetDeck}
+                  className="min-h-[34px] px-2.5 rounded-xl border border-slate-200 dark:border-white/12 bg-slate-100 dark:bg-[#161B28] hover:bg-slate-200 dark:hover:bg-white/10 text-[0.6875rem] font-bold text-slate-700 dark:text-slate-200 inline-flex items-center gap-1 cursor-pointer"
+                  title="برگرداندن همه کارت‌ها به دسته"
+                >
+                  <RotateCcw className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
+                  <span>ریست دسته</span>
+                </button>
+              )}
+
+              {onOpenLastMoveSettings && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    triggerHaptic('tap', preferences.hapticFeedbackEnabled);
+                    onOpenLastMoveSettings();
+                  }}
+                  className="min-h-[34px] min-w-[34px] rounded-xl border border-slate-200 dark:border-white/12 bg-slate-100 dark:bg-[#161B28] hover:bg-slate-200 dark:hover:bg-white/10 text-slate-700 dark:text-slate-200 flex items-center justify-center cursor-pointer"
+                  aria-label="ویرایش کارت‌های حرکت آخر در تنظیمات"
+                  title="ویرایش کارت‌های حرکت آخر"
+                >
+                  <Pencil className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+          </div>
+
+          {enabledLastMoveCards.length === 0 ? (
+            <div className="rounded-2xl border border-dashed border-slate-300 dark:border-white/14 p-4 text-center space-y-2">
+              <p className="text-xs font-semibold text-slate-600 dark:text-slate-400">
+                هیچ کارت حرکت آخری فعال نیست.
+              </p>
+              {onOpenLastMoveSettings && (
+                <button
+                  type="button"
+                  onClick={onOpenLastMoveSettings}
+                  className="min-h-[38px] px-3.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-xs cursor-pointer"
+                >
+                  مدیریت کارت‌ها در تنظیمات
+                </button>
+              )}
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {availableLastMoveCards.length > 0 ? (
+                <>
+                  <button
+                    type="button"
+                    onClick={handleDrawRandomCard}
+                    className="w-full min-h-12 rounded-2xl bg-amber-500 hover:bg-amber-400 active:scale-[0.98] text-slate-950 font-extrabold text-sm flex items-center justify-center gap-2 shadow-sm shadow-amber-500/20 transition-all cursor-pointer"
+                  >
+                    <Shuffle className="w-4 h-4 shrink-0" />
+                    <span>انتخاب تصادفی کارت حرکت آخر</span>
+                  </button>
+
+                  {shuffledDeckIds.length > 1 && (
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between text-[0.6875rem] font-semibold text-slate-500 dark:text-slate-400">
+                        <span>یا انتخاب دستی کارت مخفی توسط بازیکن خروجی:</span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            triggerHaptic('tap', preferences.hapticFeedbackEnabled);
+                            setShuffledDeckIds((prev) => fairShuffle(prev));
+                          }}
+                          className="text-amber-700 dark:text-amber-300 hover:underline font-bold cursor-pointer"
+                        >
+                          بُر زدن مجدد
+                        </button>
+                      </div>
+                      <div className="grid grid-cols-4 sm:grid-cols-5 gap-1.5">
+                        {shuffledDeckIds.map((cardId, idx) => (
+                          <button
+                            key={cardId}
+                            type="button"
+                            onClick={() => handlePickMysterySlot(cardId)}
+                            className="min-h-[42px] rounded-xl border border-amber-500/35 bg-amber-500/10 hover:bg-amber-500/22 active:scale-95 text-xs font-extrabold text-amber-800 dark:text-amber-200 tabular-nums flex items-center justify-center cursor-pointer transition-all"
+                          >
+                            کارت {toPersianDigits(idx + 1)}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </>
+              ) : (
+                <div className="rounded-2xl border border-dashed border-amber-500/40 bg-amber-500/8 p-3.5 text-center space-y-2">
+                  <p className="text-xs font-bold text-amber-800 dark:text-amber-200">
+                    تمام کارت‌های فعال این دست کشیده شده‌اند.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={handleResetDeck}
+                    className="min-h-[38px] px-4 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-xs inline-flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" />
+                    <span>شروع مجدد دسته کارت‌ها</span>
+                  </button>
+                </div>
+              )}
+
+              {drawnCard && (
+                <div className="rounded-2xl border-2 border-amber-500/60 bg-amber-500/12 p-4 space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[0.6875rem] font-extrabold text-amber-700 dark:text-amber-300">
+                      کارت انتخاب‌شده
+                    </span>
+                    <div className="flex items-center gap-1.5">
+                      {usedSet.has(drawnCard.id) && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            triggerHaptic('tap', preferences.hapticFeedbackEnabled);
+                            onUndoUsedLastMoveCard(drawnCard.id);
+                            setDrawnCardId(null);
+                          }}
+                          className="min-h-[28px] px-2 rounded-lg border border-slate-300 dark:border-white/15 bg-white/80 dark:bg-[#161B28] text-[0.6875rem] font-bold text-slate-700 dark:text-slate-200 cursor-pointer"
+                        >
+                          برگرداندن
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => setDrawnCardId(null)}
+                        aria-label="بستن کارت"
+                        className="min-h-[28px] min-w-[28px] rounded-lg border border-slate-300 dark:border-white/15 bg-white/80 dark:bg-[#161B28] text-slate-600 dark:text-slate-300 flex items-center justify-center cursor-pointer"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                  <div className="text-lg font-black text-slate-950 dark:text-white">
+                    {drawnCard.title}
+                  </div>
+                  {drawnCard.description && (
+                    <p className="text-xs text-slate-700 dark:text-slate-200 leading-relaxed">
+                      {drawnCard.description}
+                    </p>
+                  )}
+                </div>
+              )}
+
+              {usedLastMoveCards.length > 0 && (
+                <div className="pt-2 border-t border-slate-200 dark:border-white/8 space-y-1.5">
+                  <div className="text-[0.6875rem] font-bold text-slate-500 dark:text-slate-400">
+                    کارت‌های استفاده‌شده در این بازی:
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {usedLastMoveCards.map((card) => (
+                      <button
+                        key={card.id}
+                        type="button"
+                        onClick={() => {
+                          triggerHaptic('tap', preferences.hapticFeedbackEnabled);
+                          setDrawnCardId(card.id);
+                        }}
+                        className="px-2 py-1 rounded-lg border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#090B10] text-[0.6875rem] font-semibold text-slate-600 dark:text-slate-300 hover:border-amber-500/40 cursor-pointer"
+                        title="مشاهده دوباره یا برگرداندن به دسته"
+                      >
+                        {card.title}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
         </section>
       </div>
     </div>

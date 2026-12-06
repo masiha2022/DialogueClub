@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import {
+  ArrowLeftRight,
   ArrowRight,
   BookOpen,
   Minus,
@@ -8,15 +9,18 @@ import {
   Shuffle,
   SlidersHorizontal,
   Sparkles,
+  Tag,
   Users,
 } from 'lucide-react';
 import {
   AppPreferences,
   RevealMode,
+  RoleBankItem,
   RoleDefinition,
   Scenario,
   ScenarioTierKey,
 } from '../../types/game';
+import { resolveRoleCardMeta } from '../../utils/roleBank';
 import { triggerHaptic } from '../../utils/haptics';
 import {
   generateLocalId,
@@ -35,6 +39,7 @@ import { RoleIcon } from '../RoleIcon';
 
 interface GameSetupScreenProps {
   scenario: Scenario;
+  customBankRoles?: RoleBankItem[];
   preferences: AppPreferences;
   readySeatNames?: Array<string | null>;
   onOpenCustomization: () => void;
@@ -55,6 +60,7 @@ const TIER_KEYS: ScenarioTierKey[] = ['basic', 'advanced', 'expert'];
 
 export const GameSetupScreen: React.FC<GameSetupScreenProps> = ({
   scenario,
+  customBankRoles = [],
   preferences,
   readySeatNames,
   onOpenCustomization,
@@ -514,16 +520,22 @@ export const GameSetupScreen: React.FC<GameSetupScreenProps> = ({
           <div className="divide-y divide-slate-200 dark:divide-white/6">
             {workingRoles.map((role) => {
               const readableColor = getReadableRoleColor(role.color, isDark);
+              const cardMeta = resolveRoleCardMeta(
+                role,
+                scenario.id,
+                scenario.name,
+                customBankRoles
+              );
               return (
                 <div
                   key={role.id}
                   className="py-2 first:pt-0.5 last:pb-0.5 flex items-center justify-between gap-2"
                 >
-                  <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="flex items-start gap-2.5 min-w-0">
                     <button
                       type="button"
                       onClick={() => setCustomizingRole(role)}
-                      className="w-9 h-9 rounded-xl shrink-0 flex items-center justify-center cursor-pointer hover:scale-105 transition-transform"
+                      className="w-9 h-9 rounded-xl shrink-0 flex items-center justify-center cursor-pointer hover:scale-105 transition-transform mt-0.5"
                       style={{
                         backgroundColor: hexToRgba(role.color, isDark ? 0.14 : 0.16),
                         border: `1px solid ${hexToRgba(readableColor, 0.35)}`,
@@ -532,7 +544,7 @@ export const GameSetupScreen: React.FC<GameSetupScreenProps> = ({
                     >
                       <RoleIcon name={role.icon} className="w-4 h-4" style={{ color: readableColor }} />
                     </button>
-                    <div className="min-w-0">
+                    <div className="min-w-0 space-y-0.5">
                       <div className="text-xs sm:text-sm font-semibold text-slate-900 dark:text-slate-100 leading-snug flex items-center gap-1.5 flex-wrap">
                         <span>{role.name}</span>
                         <button
@@ -545,6 +557,32 @@ export const GameSetupScreen: React.FC<GameSetupScreenProps> = ({
                           <Pencil className="w-3 h-3" />
                         </button>
                       </div>
+                      {(cardMeta.alternateNames.length > 0 ||
+                        cardMeta.counterpartRole ||
+                        cardMeta.specialAbility) && (
+                        <div className="space-y-0.5 text-[0.6875rem] leading-snug">
+                          {cardMeta.alternateNames.length > 0 && (
+                            <div className="inline-flex items-center gap-1 text-slate-500 dark:text-slate-400">
+                              <Tag className="w-2.5 h-2.5 shrink-0" />
+                              <span className="truncate">
+                                نام‌های دیگر: {cardMeta.alternateNames.join('، ')}
+                              </span>
+                            </div>
+                          )}
+                          {cardMeta.counterpartRole && (
+                            <div className="flex items-start gap-1 text-rose-700 dark:text-rose-300 font-semibold">
+                              <ArrowLeftRight className="w-3 h-3 shrink-0 mt-0.5" />
+                              <span>نقش مقابل: {cardMeta.counterpartRole}</span>
+                            </div>
+                          )}
+                          {cardMeta.specialAbility && (
+                            <div className="flex items-start gap-1 text-purple-700 dark:text-purple-300 font-semibold">
+                              <Sparkles className="w-3 h-3 shrink-0 mt-0.5" />
+                              <span>{cardMeta.specialAbility}</span>
+                            </div>
+                          )}
+                        </div>
+                      )}
                     </div>
                   </div>
 

@@ -10,7 +10,6 @@ import { ImportScenarioModal } from './components/modals/ImportScenarioModal';
 import { InAppGuideModal } from './components/modals/InAppGuideModal';
 import { ScenarioRulesModal } from './components/modals/ScenarioRulesModal';
 import { ShareScenarioModal } from './components/modals/ShareScenarioModal';
-import { CafeAboutScreen } from './components/screens/CafeAboutScreen';
 import { CafeMembersScreen, createCafeMember } from './components/screens/CafeMembersScreen';
 import { DistributionCompleteScreen } from './components/screens/DistributionCompleteScreen';
 import { GameSetupScreen } from './components/screens/GameSetupScreen';
@@ -29,6 +28,7 @@ import {
   CafeMenuItem,
   CafeOrderColumn,
   HomeLobbyPlayer,
+  LastMoveCard,
   MemberGender,
   RevealMode,
   RoleBankItem,
@@ -53,6 +53,11 @@ import {
   toPersianDigits,
 } from './utils/persian';
 import {
+  sanitizeAlternateNames,
+  sanitizeScenarioVariants,
+  variantMatchesScenario,
+} from './utils/roleBank';
+import {
   clampUiScale,
   createDefaultLobbySeats,
   createDefaultSeat,
@@ -65,6 +70,7 @@ import {
   loadCafeOrderColumns,
   loadCustomRoleBank,
   loadHomeLobbyPlayers,
+  loadLastMoveCards,
   loadRosters,
   loadScenarios,
   mergeDefaultLibrary,
@@ -130,6 +136,10 @@ export default function App() {
     });
   });
   const [savedRosters, setSavedRosters] = useState<SavedRoster[]>(() => loadRosters());
+  const [lastMoveCards, setLastMoveCards] = useState<LastMoveCard[]>(() =>
+    loadLastMoveCards()
+  );
+  const [usedLastMoveCardIds, setUsedLastMoveCardIds] = useState<string[]>([]);
 
   // Modals state
   const [rulesModalTarget, setRulesModalTarget] = useState<{
@@ -173,6 +183,10 @@ export default function App() {
   useEffect(() => {
     saveRosters(savedRosters);
   }, [savedRosters]);
+
+  useEffect(() => {
+    saveLastMoveCards(lastMoveCards);
+  }, [lastMoveCards]);
 
   useEffect(() => {
     const isDark = preferences.themeMode !== 'light';
@@ -920,29 +934,59 @@ export default function App() {
   };
 
   const handleSaveRoleFromBank = (
-    originalName: string | null,
+    originalMeta: {
+      primaryName: string;
+      knownNames: string[];
+      originalDescription: string;
+    } | null,
     updated: RoleDefinition,
     syncAcrossScenarios: boolean,
     bankItemId?: string
   ) => {
     const now = Date.now();
-    const targetNameKey = (originalName ?? updated.name).trim();
+    const updatedPrimary = updated.name.trim();
+    const cleanedVariants = sanitizeScenarioVariants(updated.scenarioVariants);
+    const cleanedAlts = sanitizeAlternateNames(
+      [
+        ...(updated.alternateNames ?? []),
+        ...cleanedVariants
+          .map((v) => v.aliasName)
+          .filter((n): n is string => Boolean(n)),
+      ],
+      updatedPrimary
+    );
+    const matchNameSet = new Set(
+      [
+        ...(originalMeta?.knownNames ?? []),
+        originalMeta?.primaryName ?? '',
+        updatedPrimary,
+        ...cleanedAlts,
+      ]
+        .map((n) => n.trim())
+        .filter(Boolean)
+    );
 
     setCustomBankRoles((prev) => {
       const existingIndex = prev.findIndex(
         (item) =>
           (bankItemId && item.id === bankItemId) ||
-          item.name.trim() === targetNameKey ||
-          item.name.trim() === updated.name.trim()
+          item.name.trim() === (originalMeta?.primaryName ?? updatedPrimary) ||
+          item.name.trim() === updatedPrimary
       );
+      const cleanedCounterpart = updated.counterpartRole?.trim() || undefined;
       const nextItem: RoleBankItem = {
         id:
           existingIndex !== -1
             ? prev[existingIndex].id
-            : bankItemId ?? generateLocalId('bank-role'),
-        name: updated.name,
+            : bankItemId && !bankItemId.startsWith('default-profile-')
+              ? bankItemId
+              : generateLocalId('bank-role'),
+        name: updatedPrimary,
         description: updated.description,
         roleplayTip: updated.roleplayTip,
+        ...(cleanedCounterpart ? { counterpartRole: cleanedCounterpart } : {}),
+        ...(cleanedAlts.length > 0 ? { alternateNames: cleanedAlts } : {}),
+        ...(cleanedVariants.length > 0 ? { scenarioVariants: cleanedVariants } : {}),
         color: updated.color,
         icon: updated.icon,
         team: updated.team,
@@ -955,22 +999,53 @@ export default function App() {
       return [nextItem, ...prev];
     });
 
-    if (syncAcrossScenarios && originalName) {
-      const normalizedOriginal = originalName.trim();
+    if (syncAcrossScenarios && originalMeta) {
+      const originalPrimary = originalMeta.primaryName.trim();
+      const originalDescNorm = originalMeta.originalDescription.trim();
+      const cleanedCounterpart = updated.counterpartRole?.trim() || undefined;
+
       setScenarios((prev) =>
         prev.map((scenario) => {
           let scenarioChanged = false;
+          const matchedVariant = cleanedVariants.find((v) =>
+            variantMatchesScenario(v, scenario.id, scenario.name)
+          );
+
           const updateTier = (tier: Scenario['tiers']['basic']) => {
             let tierChanged = false;
             const nextRoles = tier.roles.map((r) => {
-              if (r.name.trim() !== normalizedOriginal) return r;
+              const rName = r.name.trim();
+              if (!matchNameSet.has(rName)) return r;
+
               tierChanged = true;
               scenarioChanged = true;
+
+              const nextRoleName =
+                matchedVariant?.aliasName?.trim() ||
+                (rName === originalPrimary ? updatedPrimary : rName);
+              const nextAlts = sanitizeAlternateNames(
+                [updatedPrimary, ...cleanedAlts],
+                nextRoleName
+              );
+              const shouldSyncBaseDesc =
+                !r.description.trim() || r.description.trim() === originalDescNorm;
+              const nextSpecialAbility =
+                matchedVariant?.specialAbility?.trim() || r.specialAbility;
+
               return {
                 ...r,
-                name: updated.name,
-                description: updated.description,
+                name: nextRoleName,
+                description: shouldSyncBaseDesc ? updated.description : r.description,
                 roleplayTip: updated.roleplayTip,
+                ...(cleanedCounterpart
+                  ? { counterpartRole: cleanedCounterpart }
+                  : { counterpartRole: undefined }),
+                ...(nextAlts.length > 0
+                  ? { alternateNames: nextAlts }
+                  : { alternateNames: undefined }),
+                ...(nextSpecialAbility
+                  ? { specialAbility: nextSpecialAbility }
+                  : { specialAbility: undefined }),
                 color: updated.color,
                 icon: updated.icon,
                 team: updated.team,
@@ -1005,6 +1080,9 @@ export default function App() {
     tierKey: ScenarioTierKey
   ) => {
     const now = Date.now();
+    const cleanedCounterpart = role.counterpartRole?.trim() || undefined;
+    const cleanedAlts = sanitizeAlternateNames(role.alternateNames, role.name);
+    const cleanedSpecial = role.specialAbility?.trim() || undefined;
     setScenarios((prev) =>
       prev.map((scenario) => {
         if (scenario.id !== scenarioId) return scenario;
@@ -1021,6 +1099,15 @@ export default function App() {
                       count: Math.max(1, r.count + 1),
                       description: role.description,
                       roleplayTip: role.roleplayTip,
+                      ...(cleanedCounterpart
+                        ? { counterpartRole: cleanedCounterpart }
+                        : {}),
+                      ...(cleanedAlts.length > 0
+                        ? { alternateNames: cleanedAlts }
+                        : {}),
+                      ...(cleanedSpecial
+                        ? { specialAbility: cleanedSpecial }
+                        : {}),
                       color: role.color,
                       icon: role.icon,
                       team: role.team,
@@ -1033,6 +1120,16 @@ export default function App() {
                 {
                   ...role,
                   id: generateLocalId('role'),
+                  ...(cleanedCounterpart
+                    ? { counterpartRole: cleanedCounterpart }
+                    : { counterpartRole: undefined }),
+                  ...(cleanedAlts.length > 0
+                    ? { alternateNames: cleanedAlts }
+                    : { alternateNames: undefined }),
+                  ...(cleanedSpecial
+                    ? { specialAbility: cleanedSpecial }
+                    : { specialAbility: undefined }),
+                  scenarioVariants: undefined,
                   count: 1,
                 },
               ];
@@ -1269,6 +1366,7 @@ export default function App() {
 
   const handleDiscardSession = () => {
     setActiveSession(null);
+    setUsedLastMoveCardIds([]);
     saveModeratorMatchState(null);
   };
 
@@ -1283,8 +1381,9 @@ export default function App() {
     setHomeLobbyPlayers(normalizeSeatPlaceholders(data.homeLobbyPlayers));
     setPreferences(data.preferences);
     if (data.lastMoveCards) {
-      saveLastMoveCards(data.lastMoveCards);
+      setLastMoveCards(data.lastMoveCards);
     }
+    setUsedLastMoveCardIds([]);
     if (data.rosters) {
       setSavedRosters(data.rosters);
     }
@@ -1375,6 +1474,7 @@ export default function App() {
       ) : screen === 'setup' && selectedSetupScenario ? (
         <GameSetupScreen
           scenario={selectedSetupScenario}
+          customBankRoles={customBankRoles}
           preferences={preferences}
           readySeatNames={homeLobbyPlayers.map((p) =>
             !p.isSeatPlaceholder && p.name.trim() ? p.name.trim() : null
@@ -1454,10 +1554,12 @@ export default function App() {
 
           return (
             <ModeratorReadyScreen
+              scenarioId={activeSession.scenarioId}
               scenarioName={activeSession.scenarioName}
               tierLabel={activeSession.tierLabel}
               playerCount={activeSession.playerCount}
               deck={activeSession.deck}
+              customBankRoles={customBankRoles}
               playerPhones={playerPhoneOptions.map((opts) => opts[0] ?? '')}
               playerPhoneOptions={playerPhoneOptions}
               playerIsNamed={playerIsNamed}
@@ -1498,8 +1600,10 @@ export default function App() {
       ) : screen === 'reveal' && activeSession ? (
         <RoleRevealScreen
           deck={activeSession.deck}
+          scenarioId={activeSession.scenarioId}
           scenarioName={activeSession.scenarioName}
           tierLabel={activeSession.tierLabel}
+          customBankRoles={customBankRoles}
           visualTheme={preferences.cardVisualTheme}
           revealMode={activeSession.revealMode}
           preferences={preferences}
@@ -1552,6 +1656,17 @@ export default function App() {
         <ModeratorToolsScreen
           session={toolsWithSession ? activeSession : null}
           preferences={preferences}
+          lastMoveCards={lastMoveCards}
+          usedLastMoveCardIds={usedLastMoveCardIds}
+          onDrawLastMoveCard={(cardId) =>
+            setUsedLastMoveCardIds((prev) =>
+              prev.includes(cardId) ? prev : [...prev, cardId]
+            )
+          }
+          onUndoUsedLastMoveCard={(cardId) =>
+            setUsedLastMoveCardIds((prev) => prev.filter((id) => id !== cardId))
+          }
+          onResetLastMoveDeck={() => setUsedLastMoveCardIds([])}
           onUpdatePreferences={setPreferences}
           onOpenCustomization={() => setShowCustomizationModal(true)}
           onBack={() => setScreen(toolsReturnScreen)}
@@ -1561,11 +1676,6 @@ export default function App() {
             setShowGuideModal(true);
           }}
         />
-      ) : screen === 'cafe-about' ? (
-        <CafeAboutScreen
-          hapticEnabled={preferences.hapticFeedbackEnabled}
-          onBack={() => setScreen('home')}
-        />
       ) : screen === 'cafe-members' ? (
         <CafeMembersScreen
           members={cafeMembers}
@@ -1574,6 +1684,7 @@ export default function App() {
           hapticEnabled={preferences.hapticFeedbackEnabled}
           memberContactMethod={preferences.memberContactMethod}
           onAddMember={handleAddCafeMember}
+          onImportMembers={handleImportCafeMembers}
           onUpdateMember={handleUpdateCafeMember}
           onDeleteMember={handleDeleteCafeMember}
           onMergeMembers={handleMergeCafeMembers}
@@ -1627,7 +1738,6 @@ export default function App() {
             setShowGuideModal(true);
           }}
           onOpenCustomization={() => setShowCustomizationModal(true)}
-          onOpenCafeAbout={() => setScreen('cafe-about')}
           onAddExtraSeat={handleAddExtraSeat}
           onAssignSeatMember={handleAssignSeatMember}
           onAssignSeatCustom={handleAssignSeatCustom}
@@ -1643,6 +1753,7 @@ export default function App() {
       {rulesModalTarget && (
         <ScenarioRulesModal
           scenario={rulesModalTarget.scenario}
+          customBankRoles={customBankRoles}
           initialTierKey={rulesModalTarget.tierKey}
           isDark={preferences.themeMode !== 'light'}
           onClose={() => setRulesModalTarget(null)}
@@ -1668,6 +1779,7 @@ export default function App() {
           preferences={preferences}
           orderColumns={cafeOrderColumns}
           cafeMenu={cafeMenu}
+          lastMoveCards={lastMoveCards}
           scenarios={scenarios}
           customBankRoles={customBankRoles}
           cafeMembers={cafeMembers}
@@ -1676,6 +1788,7 @@ export default function App() {
           onUpdatePreferences={setPreferences}
           onUpdateOrderColumns={setCafeOrderColumns}
           onUpdateCafeMenu={setCafeMenu}
+          onUpdateLastMoveCards={setLastMoveCards}
           onImportCafeMembers={handleImportCafeMembers}
           onRestoreFullBackup={handleRestoreFullBackup}
           onClose={() => setShowCustomizationModal(false)}

@@ -25,6 +25,7 @@ import {
   syncMemberPhoneFields,
   toPersianDigits,
 } from './persian';
+import { sanitizeAlternateNames, sanitizeScenarioVariants } from './roleBank';
 
 const STORAGE_KEY_V2 = 'ravi_naghsh_scenarios_v2';
 const LEGACY_STORAGE_KEY_V1 = 'ravi_naghsh_scenarios_v1';
@@ -266,6 +267,36 @@ export function saveRosters(rosters: SavedRoster[]): void {
 
 // --- Last Move Cards (کارت‌های حرکت آخر) ---
 
+export function normalizeLastMoveCards(raw: unknown): LastMoveCard[] {
+  if (!Array.isArray(raw)) return DEFAULT_LAST_MOVE_CARDS;
+  const seen = new Set<string>();
+  const cards: LastMoveCard[] = [];
+  for (const entry of raw) {
+    if (!entry || typeof entry !== 'object') continue;
+    const obj = entry as Record<string, unknown>;
+    const title = typeof obj.title === 'string' ? obj.title.trim() : '';
+    if (!title) continue;
+    const description =
+      typeof obj.description === 'string' ? obj.description.trim() : '';
+    let id =
+      typeof obj.id === 'string' && obj.id.trim()
+        ? obj.id.trim()
+        : generateLocalId('lm');
+    while (seen.has(id)) {
+      id = generateLocalId('lm');
+    }
+    seen.add(id);
+    cards.push({
+      id,
+      title,
+      description,
+      enabled: obj.enabled !== false,
+      isBuiltIn: Boolean(obj.isBuiltIn),
+    });
+  }
+  return cards;
+}
+
 export function loadLastMoveCards(): LastMoveCard[] {
   try {
     const raw = window.localStorage.getItem(LAST_MOVE_KEY);
@@ -274,8 +305,8 @@ export function loadLastMoveCards(): LastMoveCard[] {
       return DEFAULT_LAST_MOVE_CARDS;
     }
     const parsed = JSON.parse(raw);
-    if (!Array.isArray(parsed) || parsed.length === 0) return DEFAULT_LAST_MOVE_CARDS;
-    return parsed as LastMoveCard[];
+    if (!Array.isArray(parsed)) return DEFAULT_LAST_MOVE_CARDS;
+    return normalizeLastMoveCards(parsed);
   } catch {
     return DEFAULT_LAST_MOVE_CARDS;
   }
@@ -383,7 +414,23 @@ export function loadCustomRoleBank(): RoleBankItem[] {
     const raw = window.localStorage.getItem(ROLE_BANK_KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? (parsed as RoleBankItem[]) : [];
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .filter((item): item is RoleBankItem => Boolean(item && typeof item === 'object' && typeof item.name === 'string'))
+      .map((item) => {
+        const alternateNames = sanitizeAlternateNames(item.alternateNames, item.name);
+        const scenarioVariants = sanitizeScenarioVariants(item.scenarioVariants);
+        const counterpartRole =
+          typeof item.counterpartRole === 'string' && item.counterpartRole.trim()
+            ? item.counterpartRole.trim()
+            : undefined;
+        return {
+          ...item,
+          ...(counterpartRole ? { counterpartRole } : { counterpartRole: undefined }),
+          ...(alternateNames.length > 0 ? { alternateNames } : { alternateNames: undefined }),
+          ...(scenarioVariants.length > 0 ? { scenarioVariants } : { scenarioVariants: undefined }),
+        };
+      });
   } catch {
     return [];
   }

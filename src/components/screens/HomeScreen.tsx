@@ -37,6 +37,8 @@ import {
   HomeLobbyPlayer,
 } from '../../types/game';
 import { triggerHaptic } from '../../utils/haptics';
+import { copyTextToClipboard } from '../../utils/mobileClipboard';
+import { sendDirectSms } from '../../utils/mobileSms';
 import {
   formatBirthDateDisplay,
   getCurrentIranDateTimeLabel,
@@ -80,7 +82,6 @@ interface HomeScreenProps {
   onDiscardActiveSession: () => void;
   onOpenGuide: () => void;
   onOpenCustomization: () => void;
-  onOpenCafeAbout: () => void;
   onAddExtraSeat: () => void;
   onAssignSeatMember: (seatId: string, member: CafeMember) => void;
   onAssignSeatCustom: (
@@ -113,7 +114,6 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   onDiscardActiveSession,
   onOpenGuide,
   onOpenCustomization,
-  onOpenCafeAbout,
   onAddExtraSeat,
   onAssignSeatMember,
   onAssignSeatCustom,
@@ -459,27 +459,15 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
       {/* Compact Top Bar */}
       <header className="sticky top-0 z-30 pt-safe bg-white/75 dark:bg-[#090B10]/75 backdrop-blur-md border-b border-slate-200/80 dark:border-white/10 px-3 sm:px-6">
         <div className="w-full max-w-6xl mx-auto h-12 sm:h-14 flex items-center justify-between gap-2 sm:gap-4">
-          <button
-            type="button"
-            onClick={() => {
-              triggerHaptic('tap', hapticEnabled);
-              onOpenCafeAbout();
-            }}
-            aria-label="معرفی کافه دیالوگ"
-            title="معرفی کافه دیالوگ"
-            className="group flex items-center gap-1.5 sm:gap-2 min-h-[40px] px-1.5 -mr-1.5 rounded-xl hover:bg-slate-100/80 dark:hover:bg-white/8 active:scale-[0.97] transition-all shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C4161C]/50"
-          >
-            <BrandLogo
-              size="sm"
-              className="p-0 transition-transform group-hover:scale-105"
-            />
+          <div className="flex items-center gap-1.5 sm:gap-2 min-h-[40px] px-1 -mr-1 shrink-0 select-none">
+            <BrandLogo size="sm" className="p-0" />
             <span
               className="text-base sm:text-[1.1875rem] font-extrabold tracking-wide text-[#C4161C] dark:text-red-500 whitespace-nowrap"
               dir="ltr"
             >
-              Dialogue
+              ClubMan
             </span>
-          </button>
+          </div>
 
           <div
             className="min-w-0 flex-1 flex items-center justify-center gap-1 px-1"
@@ -710,13 +698,12 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                       ? `ثبت و ارسال سفارش به باریستا (${toPersianDigits(totalMenuCount)} مورد منو)`
                       : 'ثبت و ارسال سفارش به باریستا'
                   }
-                  className={`w-full h-6 sm:h-7 px-1.5 rounded-md sm:rounded-lg border text-[0.6875rem] sm:text-xs font-extrabold inline-flex items-center justify-center gap-1 cursor-pointer transition-colors whitespace-nowrap active:scale-95 ${
+                  className={`w-full h-6 sm:h-7 px-1.5 rounded-md sm:rounded-lg border text-[0.6875rem] sm:text-xs font-extrabold inline-flex items-center justify-center cursor-pointer transition-colors whitespace-nowrap active:scale-95 ${
                     baristaOrderMessage
                       ? 'border-emerald-500/45 bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-700 dark:text-emerald-300'
                       : 'border-slate-200 dark:border-white/12 bg-slate-50 dark:bg-[#0B0E15] hover:bg-slate-100 dark:hover:bg-white/10 text-slate-600 dark:text-slate-300'
                   }`}
                 >
-                  <Send className="w-3 h-3 shrink-0" />
                   <span>ثبت</span>
                 </button>
               ) : (
@@ -959,13 +946,12 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                               }}
                               aria-label={`منوی کافه برای ${player.name}`}
                               title="انتخاب از منوی کامل کافه"
-                              className={`w-full h-6 sm:h-7 px-1.5 rounded-md sm:rounded-lg border text-[0.6875rem] sm:text-xs font-extrabold inline-flex items-center justify-center gap-1 transition-all cursor-pointer active:scale-95 whitespace-nowrap ${
+                              className={`w-full h-6 sm:h-7 px-1.5 rounded-md sm:rounded-lg border text-[0.6875rem] sm:text-xs font-extrabold inline-flex items-center justify-center transition-all cursor-pointer active:scale-95 whitespace-nowrap ${
                                 menuCount > 0
                                   ? 'border-amber-500 bg-amber-500 text-slate-950 shadow-2xs'
                                   : 'border-slate-300 dark:border-white/14 bg-slate-50 dark:bg-[#090B10] hover:border-amber-500/50 text-slate-600 dark:text-slate-300'
                               }`}
                             >
-                              <UtensilsCrossed className="w-3 h-3 shrink-0" />
                               <span className="tabular-nums">
                                 {menuCount > 0 ? toPersianDigits(menuCount) : 'منو'}
                               </span>
@@ -1274,9 +1260,11 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                       type="button"
                       onClick={() => {
                         triggerHaptic('tap', hapticEnabled);
-                        void navigator.clipboard?.writeText(baristaOrderMessage).then(() => {
-                          setBaristaCopied(true);
-                          window.setTimeout(() => setBaristaCopied(false), 1800);
+                        void copyTextToClipboard(baristaOrderMessage).then((res) => {
+                          if (res.ok) {
+                            setBaristaCopied(true);
+                            window.setTimeout(() => setBaristaCopied(false), 1800);
+                          }
                         });
                       }}
                       className="text-[0.6875rem] font-bold text-amber-700 dark:text-amber-300 hover:underline inline-flex items-center gap-1 cursor-pointer"
@@ -1309,50 +1297,69 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
 
             <div className="p-4 pt-3 border-t border-slate-200 dark:border-white/10 flex items-center gap-2 shrink-0">
               {baristaOrderHref ? (
-                <a
-                  href={baristaOrderHref}
-                  target={baristaMessageMethod !== 'sms' ? '_blank' : undefined}
-                  rel={baristaMessageMethod !== 'sms' ? 'noopener noreferrer' : undefined}
-                  onClick={() => {
-                    triggerHaptic('confirm', hapticEnabled);
-                    onUpdateBaristaConfig?.({
-                      baristaPhone: baristaPhoneDraft.trim(),
-                      baristaMessageMethod,
-                    });
-                    if (baristaOrderMessage) {
-                      void navigator.clipboard?.writeText(baristaOrderMessage).catch(() => {});
-                    }
-                    setShowBaristaModal(false);
-                  }}
-                  className={`flex-1 min-h-[44px] rounded-xl font-extrabold text-sm inline-flex items-center justify-center gap-2 transition-colors ${
-                    baristaMessageMethod === 'bale'
-                      ? 'bg-teal-600 hover:bg-teal-500 text-white'
-                      : baristaMessageMethod === 'telegram'
-                      ? 'bg-sky-500 hover:bg-sky-400 text-white'
-                      : baristaMessageMethod === 'whatsapp'
-                      ? 'bg-emerald-600 hover:bg-emerald-500 text-white'
-                      : 'bg-amber-500 hover:bg-amber-400 text-slate-950'
-                  }`}
-                >
-                  {baristaMessageMethod === 'bale' ? (
-                    <MessageCircleMore className="w-4 h-4" />
-                  ) : baristaMessageMethod === 'telegram' ? (
-                    <Send className="w-4 h-4" />
-                  ) : baristaMessageMethod === 'whatsapp' ? (
-                    <MessageCircle className="w-4 h-4" />
-                  ) : (
+                baristaMessageMethod === 'sms' ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      triggerHaptic('confirm', hapticEnabled);
+                      onUpdateBaristaConfig?.({
+                        baristaPhone: baristaPhoneDraft.trim(),
+                        baristaMessageMethod,
+                      });
+                      if (baristaOrderMessage) {
+                        void copyTextToClipboard(baristaOrderMessage);
+                      }
+                      void sendDirectSms({
+                        phone: baristaPhoneDraft,
+                        message: baristaOrderMessage,
+                      });
+                      setShowBaristaModal(false);
+                    }}
+                    className="flex-1 min-h-[44px] rounded-xl font-extrabold text-sm inline-flex items-center justify-center gap-2 transition-colors bg-amber-500 hover:bg-amber-400 text-slate-950 cursor-pointer"
+                  >
                     <MessageSquare className="w-4 h-4" />
-                  )}
-                  <span>
-                    {baristaMessageMethod === 'bale'
-                      ? 'ارسال در بله'
-                      : baristaMessageMethod === 'telegram'
-                      ? 'ارسال در تلگرام'
-                      : baristaMessageMethod === 'whatsapp'
-                      ? 'ارسال در واتساپ'
-                      : 'ارسال پیامک'}
-                  </span>
-                </a>
+                    <span>ارسال پیامک</span>
+                  </button>
+                ) : (
+                  <a
+                    href={baristaOrderHref}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    onClick={() => {
+                      triggerHaptic('confirm', hapticEnabled);
+                      onUpdateBaristaConfig?.({
+                        baristaPhone: baristaPhoneDraft.trim(),
+                        baristaMessageMethod,
+                      });
+                      if (baristaOrderMessage) {
+                        void copyTextToClipboard(baristaOrderMessage);
+                      }
+                      setShowBaristaModal(false);
+                    }}
+                    className={`flex-1 min-h-[44px] rounded-xl font-extrabold text-sm inline-flex items-center justify-center gap-2 transition-colors ${
+                      baristaMessageMethod === 'bale'
+                        ? 'bg-teal-600 hover:bg-teal-500 text-white'
+                        : baristaMessageMethod === 'telegram'
+                        ? 'bg-sky-500 hover:bg-sky-400 text-white'
+                        : 'bg-emerald-600 hover:bg-emerald-500 text-white'
+                    }`}
+                  >
+                    {baristaMessageMethod === 'bale' ? (
+                      <MessageCircleMore className="w-4 h-4" />
+                    ) : baristaMessageMethod === 'telegram' ? (
+                      <Send className="w-4 h-4" />
+                    ) : (
+                      <MessageCircle className="w-4 h-4" />
+                    )}
+                    <span>
+                      {baristaMessageMethod === 'bale'
+                        ? 'ارسال در بله'
+                        : baristaMessageMethod === 'telegram'
+                        ? 'ارسال در تلگرام'
+                        : 'ارسال در واتساپ'}
+                    </span>
+                  </a>
+                )
               ) : (
                 <button
                   type="button"

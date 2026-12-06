@@ -1,11 +1,13 @@
 import React, { useState } from 'react';
-import { BookOpen, Moon, Scale, Sun, Trophy, X } from 'lucide-react';
-import { Scenario, ScenarioTierKey } from '../../types/game';
+import { ArrowLeftRight, BookOpen, Moon, Scale, Sparkles, Sun, Tag, Trophy, X } from 'lucide-react';
+import { RoleBankItem, Scenario, ScenarioTierKey } from '../../types/game';
 import { hexToRgba, getReadableRoleColor, toPersianDigits } from '../../utils/persian';
+import { resolveRoleCardMeta } from '../../utils/roleBank';
 import { RoleIcon } from '../RoleIcon';
 
 interface ScenarioRulesModalProps {
   scenario: Scenario;
+  customBankRoles?: RoleBankItem[];
   initialTierKey?: ScenarioTierKey;
   isDark?: boolean;
   onClose: () => void;
@@ -13,6 +15,7 @@ interface ScenarioRulesModalProps {
 
 export const ScenarioRulesModal: React.FC<ScenarioRulesModalProps> = ({
   scenario,
+  customBankRoles = [],
   initialTierKey = 'basic',
   isDark = true,
   onClose,
@@ -194,6 +197,12 @@ export const ScenarioRulesModal: React.FC<ScenarioRulesModalProps> = ({
               <div className="space-y-2.5">
                 {tier.roles.map((role) => {
                   const readableColor = getReadableRoleColor(role.color, isDark);
+                  const cardMeta = resolveRoleCardMeta(
+                    role,
+                    scenario.id,
+                    scenario.name,
+                    customBankRoles
+                  );
                   return (
                     <div
                       key={role.id}
@@ -208,7 +217,7 @@ export const ScenarioRulesModal: React.FC<ScenarioRulesModalProps> = ({
                       >
                         <RoleIcon name={role.icon} className="w-5 h-5" style={{ color: readableColor }} />
                       </div>
-                      <div className="min-w-0 flex-1">
+                      <div className="min-w-0 flex-1 space-y-1">
                         <div className="flex items-center justify-between gap-2">
                           <span className="font-bold text-sm" style={{ color: readableColor }}>
                             {role.name}
@@ -217,9 +226,33 @@ export const ScenarioRulesModal: React.FC<ScenarioRulesModalProps> = ({
                             {toPersianDigits(role.count)} عدد
                           </span>
                         </div>
-                        <p className="text-xs sm:text-sm text-slate-700 dark:text-slate-300 mt-1 leading-relaxed">
+                        {cardMeta.alternateNames.length > 0 && (
+                          <div className="inline-flex items-center gap-1 rounded-md border border-slate-200 dark:border-white/10 bg-white dark:bg-[#121620] px-2 py-0.5 text-[0.6875rem] font-semibold text-slate-600 dark:text-slate-300">
+                            <Tag className="w-3 h-3 shrink-0" />
+                            <span>نام‌های دیگر: {cardMeta.alternateNames.join('، ')}</span>
+                          </div>
+                        )}
+                        {cardMeta.counterpartRole && (
+                          <div className="rounded-lg border border-rose-500/25 bg-rose-500/8 px-2.5 py-1 text-xs text-rose-800 dark:text-rose-200 leading-relaxed flex items-center gap-1.5">
+                            <ArrowLeftRight className="w-3.5 h-3.5 text-rose-600 dark:text-rose-300 shrink-0" />
+                            <span>
+                              <strong className="font-bold">نقش مقابل: </strong>
+                              {cardMeta.counterpartRole}
+                            </span>
+                          </div>
+                        )}
+                        <p className="text-xs sm:text-sm text-slate-700 dark:text-slate-300 leading-relaxed">
                           {role.description || 'بدون توضیح'}
                         </p>
+                        {cardMeta.specialAbility && (
+                          <div className="rounded-xl border border-purple-500/30 bg-purple-500/10 px-2.5 py-1.5 text-xs text-purple-900 dark:text-purple-200 leading-relaxed flex items-start gap-1.5">
+                            <Sparkles className="w-3.5 h-3.5 text-purple-600 dark:text-purple-300 shrink-0 mt-0.5" />
+                            <div>
+                              <span className="font-bold">توانایی ویژه: </span>
+                              {cardMeta.specialAbility}
+                            </div>
+                          </div>
+                        )}
                       </div>
                     </div>
                   );

@@ -8,8 +8,11 @@ import {
   Check,
   CheckCheck,
   Coffee,
+  Contact,
   Copy,
+  Download,
   FileText,
+  FileUp,
   Filter,
   GitMerge,
   HelpCircle,
@@ -22,6 +25,7 @@ import {
   RotateCcw,
   Search,
   Send,
+  Share2,
   Trash2,
   UserPlus,
   X,
@@ -38,10 +42,26 @@ import {
 import { compressImageFileToDataUrl } from '../../utils/backdrop';
 import {
   buildMergedMemberFromGroup,
+  downloadCafeMembersBackup,
+  downloadCafeMembersCsv,
   findSimilarMemberGroups,
   MemberMergePlan,
+  parseCafeMembersImport,
+  serializeCafeMembersBackup,
+  serializeCafeMembersCsv,
+  serializeCafeMembersReadableText,
 } from '../../utils/cafeMembersBackup';
 import { triggerHaptic } from '../../utils/haptics';
+import { copyTextToClipboard } from '../../utils/mobileClipboard';
+import { pickContactsFromDevice } from '../../utils/mobileContacts';
+import { readTextFileFromInput } from '../../utils/mobileFiles';
+import {
+  classifyDeviceError,
+  getCapacitorPlugins,
+  getNativeAndroidBridge,
+  initiatePhoneCall,
+} from '../../utils/mobilePermissions';
+import { canSendDirectSmsInApp, sendGroupBroadcastSms } from '../../utils/mobileSms';
 import {
   BirthDateFilterValue,
   buildBirthDateString,
@@ -95,6 +115,10 @@ interface CafeMembersScreenProps {
     birthDate?: string,
     phones?: string[]
   ) => void;
+  onImportMembers?: (
+    incoming: CafeMember[],
+    mode: 'merge' | 'replace'
+  ) => { addedCount: number; updatedCount: number; totalCount: number };
   onUpdateMember: (member: CafeMember) => void;
   onDeleteMember: (memberId: string) => void;
   onMergeMembers: (plans: MemberMergePlan[]) => void;
@@ -116,6 +140,7 @@ export const CafeMembersScreen: React.FC<CafeMembersScreenProps> = ({
   hapticEnabled = false,
   memberContactMethod = 'phone',
   onAddMember,
+  onImportMembers,
   onUpdateMember,
   onDeleteMember,
   onMergeMembers,
@@ -170,17 +195,31 @@ export const CafeMembersScreen: React.FC<CafeMembersScreenProps> = ({
   const [saveListSource, setSaveListSource] = useState<'ready' | 'filtered'>('ready');
   const [backupBanner, setBackupBanner] = useState<string | null>(null);
 
+  // Quick Share / Export / Import Members modal state
+  const [showShareMembersModal, setShowShareMembersModal] = useState(false);
+  const [showExportMembersModal, setShowExportMembersModal] = useState(false);
+  const [showImportMembersModal, setShowImportMembersModal] = useState(false);
+  const [memberScope, setMemberScope] = useState<'all' | 'filtered' | 'ready'>('all');
+  const [shareFeedback, setShareFeedback] = useState<string | null>(null);
+  const [exportFeedback, setExportFeedback] = useState<string | null>(null);
+  const [importTextInput, setImportTextInput] = useState('');
+  const [importMode, setImportMode] = useState<'merge' | 'replace'>('merge');
+  const [importError, setImportError] = useState<string | null>(null);
+
   // Group Message modal state
   const [showGroupSmsModal, setShowGroupSmsModal] = useState(false);
   const [groupMessageMethod, setGroupMessageMethod] = useState<BaristaMessageMethod>('sms');
   const [groupMessageText, setGroupMessageText] = useState(
-    'سلام! امشب دورهمی بازی مافیا در کافه دیالوگ برقراره. برای رزرو صندلی خبر بدید.'
+    'سلام! امشب دورهمی بازی مافیا در کلاب برقراره. برای رزرو صندلی خبر بدید.'
   );
   const [selectedGroupMemberIds, setSelectedGroupMemberIds] = useState<string[]>([]);
   const [groupPhoneByMemberId, setGroupPhoneByMemberId] = useState<Record<string, string>>({});
   const [sentGroupMemberIds, setSentGroupMemberIds] = useState<string[]>([]);
   const [copiedGroupPhones, setCopiedGroupPhones] = useState(false);
   const [copiedGroupText, setCopiedGroupText] = useState(false);
+  const [groupSmsFeedback, setGroupSmsFeedback] = useState<string | null>(null);
+  const [isSendingGroupSms, setIsSendingGroupSms] = useState(false);
+  const [isPickingContacts, setIsPickingContacts] = useState(false);
 
   const lobbyMemberIds = useMemo(
     () =>
@@ -396,14 +435,88 @@ export const CafeMembersScreen: React.FC<CafeMembersScreenProps> = ({
     return phones;
   }, [membersWithPhone, selectedGroupMemberIds, groupPhoneByMemberId]);
 
-  const groupSmsHref = useMemo(() => {
-    if (selectedGroupPhones.length === 0) return '#';
-    const recipientList = selectedGroupPhones.join(',');
-    const body = groupMessageText.trim();
-    return body
-      ? `sms:${recipientList}?body=${encodeURIComponent(body)}`
-      : `sms:${recipientList}`;
-  }, [selectedGroupPhones, groupMessageText]);
+  const handleSendGroupSmsAction = async () => {
+    if (selectedGroupPhones.length === 0 || isSendingGroupSms) return;
+    triggerHaptic('confirm', hapticEnabled);
+    setIsSendingGroupSms(true);
+    setGroupSmsFeedback(null);
+    try {
+      const result = await sendGroupBroadcastSms({
+        phones: selectedGroupPhones,
+        message: groupMessageText,
+      });
+      if (!result.ok) {
+        setGroupSmsFeedback(result.errorMessage || 'ارسال پیامک گروهی انجام نشد.');
+      } else if (result.mode !== 'intent-fallback') {
+        setGroupSmsFeedback(
+          `پیامک گروهی مستقیماً برای ${toPersianDigits(result.sentCount)} عضو ارسال شد.`
+        );
+      }
+    } finally {
+      setIsSendingGroupSms(false);
+    }
+  };
+
+  const handleImportFromPhonebook = async () => {
+    if (isPickingContacts) return;
+    triggerHaptic('tap', hapticEnabled);
+    setIsPickingContacts(true);
+    try {
+      const picked = await pickContactsFromDevice();
+      if (!picked.ok || picked.contacts.length === 0) {
+        if (picked.message) setBackupBanner(picked.message);
+        return;
+      }
+      if (onImportMembers) {
+        const incoming: CafeMember[] = picked.contacts.map((contact, idx) => {
+          const synced = syncMemberPhoneFields(contact.phones);
+          return {
+            id: generateLocalId('member'),
+            name: contact.name,
+            phone: synced.phone,
+            phones: synced.phones,
+            avatarUrl: buildPortraitAvatarDataUrl(members.length + idx),
+            createdAt: Date.now(),
+          };
+        });
+        const summary = onImportMembers(incoming, 'merge');
+        triggerHaptic('confirm', hapticEnabled);
+        setBackupBanner(
+          `دفترتلفن: ${toPersianDigits(summary.addedCount)} عضو جدید افزوده و ${toPersianDigits(summary.updatedCount)} عضو به‌روزرسانی شد.`
+        );
+      } else {
+        const first = picked.contacts[0];
+        setNameInput(first.name);
+        setPhoneInputs(first.phones.length > 0 ? first.phones : ['']);
+        setShowAddModal(true);
+      }
+    } finally {
+      setIsPickingContacts(false);
+    }
+  };
+
+  const handleFillNewMemberFromPhonebook = async () => {
+    if (isPickingContacts) return;
+    triggerHaptic('tap', hapticEnabled);
+    setIsPickingContacts(true);
+    try {
+      const picked = await pickContactsFromDevice();
+      if (!picked.ok || picked.contacts.length === 0) {
+        if (picked.message) setBackupBanner(picked.message);
+        return;
+      }
+      const first = picked.contacts[0];
+      if (!nameInput.trim() && first.name) {
+        setNameInput(first.name);
+      }
+      if (first.phones.length > 0) {
+        setPhoneInputs(first.phones);
+      }
+      triggerHaptic('confirm', hapticEnabled);
+    } finally {
+      setIsPickingContacts(false);
+    }
+  };
 
   const previewNewAvatar = avatarInput || buildPortraitAvatarDataUrl(members.length);
 
@@ -431,7 +544,7 @@ export const CafeMembersScreen: React.FC<CafeMembersScreenProps> = ({
   const markGroupMemberSent = (memberId: string) => {
     triggerHaptic('confirm', hapticEnabled);
     if (groupMessageMethod === 'bale' && groupMessageText.trim()) {
-      void navigator.clipboard?.writeText(groupMessageText.trim()).catch(() => {});
+      void copyTextToClipboard(groupMessageText.trim());
     }
     setSentGroupMemberIds((prev) => (prev.includes(memberId) ? prev : [...prev, memberId]));
   };
@@ -454,6 +567,7 @@ export const CafeMembersScreen: React.FC<CafeMembersScreenProps> = ({
     );
     setCopiedGroupPhones(false);
     setCopiedGroupText(false);
+    setGroupSmsFeedback(null);
     setShowGroupSmsModal(true);
   };
 
@@ -466,15 +580,10 @@ export const CafeMembersScreen: React.FC<CafeMembersScreenProps> = ({
 
   const handleCopyGroupText = async (value: string, kind: 'phones' | 'text') => {
     if (!value) return;
-    try {
-      await navigator.clipboard.writeText(value);
-    } catch {
-      const el = document.createElement('textarea');
-      el.value = value;
-      document.body.appendChild(el);
-      el.select();
-      document.execCommand('copy');
-      document.body.removeChild(el);
+    const res = await copyTextToClipboard(value);
+    if (!res.ok) {
+      setGroupSmsFeedback(res.errorMessage || 'امکان کپی متن در این مرورگر وجود ندارد.');
+      return;
     }
     triggerHaptic('confirm', hapticEnabled);
     if (kind === 'phones') {
@@ -550,6 +659,193 @@ export const CafeMembersScreen: React.FC<CafeMembersScreenProps> = ({
     setBackupBanner(
       `${toPersianDigits(removedTotal)} پروفایل تکراری در ${toPersianDigits(plans.length)} گروه با موفقیت ادغام شد.`
     );
+  };
+
+  const scopedMembers = useMemo(() => {
+    if (memberScope === 'filtered' && isFilterActive) return filteredMembers;
+    if (memberScope === 'ready' && readyMembers.length > 0) return readyMembers;
+    return members;
+  }, [memberScope, isFilterActive, filteredMembers, readyMembers, members]);
+
+  const parsedImportSummary = useMemo(() => {
+    const trimmed = importTextInput.trim();
+    if (!trimmed) return { count: 0, error: null as string | null };
+    try {
+      const list = parseCafeMembersImport(trimmed);
+      return { count: list.length, error: null as string | null };
+    } catch (err) {
+      return {
+        count: 0,
+        error: err instanceof Error ? err.message : 'فرمت متن واردشده معتبر نیست.',
+      };
+    }
+  }, [importTextInput]);
+
+  const openShareMembersModal = () => {
+    triggerHaptic('tap', hapticEnabled);
+    setMemberScope(isFilterActive && filteredMembers.length > 0 ? 'filtered' : 'all');
+    setShareFeedback(null);
+    setShowShareMembersModal(true);
+  };
+
+  const openExportMembersModal = () => {
+    triggerHaptic('tap', hapticEnabled);
+    setMemberScope(isFilterActive && filteredMembers.length > 0 ? 'filtered' : 'all');
+    setExportFeedback(null);
+    setShowExportMembersModal(true);
+  };
+
+  const openImportMembersModal = () => {
+    triggerHaptic('tap', hapticEnabled);
+    setImportTextInput('');
+    setImportMode('merge');
+    setImportError(null);
+    setShowImportMembersModal(true);
+  };
+
+  const handleShareMembersReadable = async () => {
+    if (scopedMembers.length === 0) return;
+    triggerHaptic('tap', hapticEnabled);
+    setShareFeedback(null);
+    const text = serializeCafeMembersReadableText(scopedMembers, 'لیست اعضای ClubMan');
+
+    const plugins = getCapacitorPlugins();
+    if (plugins?.Share?.share) {
+      try {
+        await plugins.Share.share({
+          title: 'لیست اعضای ClubMan',
+          text,
+          dialogTitle: 'اشتراک‌گذاری لیست اعضا',
+        });
+        triggerHaptic('confirm', hapticEnabled);
+        return;
+      } catch (err) {
+        const classified = classifyDeviceError(err, 'اشتراک‌گذاری');
+        if (classified.code === 'cancelled') return;
+      }
+    }
+
+    if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+      try {
+        await navigator.share({
+          title: 'لیست اعضای ClubMan',
+          text,
+        });
+        triggerHaptic('confirm', hapticEnabled);
+        return;
+      } catch (err) {
+        if (err instanceof DOMException && err.name === 'AbortError') return;
+      }
+    }
+
+    const copied = await copyTextToClipboard(text);
+    if (copied.ok) {
+      triggerHaptic('confirm', hapticEnabled);
+      setShareFeedback('متن لیست کپی شد؛ می‌توانید در واتساپ، تلگرام یا بله پیست کنید.');
+    } else {
+      setShareFeedback(copied.errorMessage || 'امکان اشتراک یا کپی در این مرورگر وجود ندارد.');
+    }
+  };
+
+  const handleCopyMembersReadable = async () => {
+    if (scopedMembers.length === 0) return;
+    const text = serializeCafeMembersReadableText(scopedMembers, 'لیست اعضای ClubMan');
+    const copied = await copyTextToClipboard(text);
+    if (copied.ok) {
+      triggerHaptic('confirm', hapticEnabled);
+      setShareFeedback(`متن ${toPersianDigits(scopedMembers.length)} عضو کپی شد.`);
+    } else {
+      setShareFeedback(copied.errorMessage || 'امکان کپی متن وجود ندارد.');
+    }
+  };
+
+  const handleShareMembersJsonFile = async () => {
+    if (scopedMembers.length === 0) return;
+    triggerHaptic('confirm', hapticEnabled);
+    const res = await downloadCafeMembersBackup(scopedMembers);
+    if (res.ok) {
+      setShareFeedback(
+        res.mode === 'capacitor-filesystem'
+          ? 'فایل لیست آماده ارسال یا ذخیره شد.'
+          : 'فایل JSON ذخیره شد؛ می‌توانید از فایل‌ها به اشتراک بگذارید.'
+      );
+    } else {
+      setShareFeedback(res.errorMessage || 'ذخیره یا ارسال فایل ناموفق بود.');
+    }
+  };
+
+  const handleExportMembersJson = async () => {
+    if (scopedMembers.length === 0) return;
+    triggerHaptic('confirm', hapticEnabled);
+    const res = await downloadCafeMembersBackup(scopedMembers);
+    if (res.ok) {
+      setExportFeedback(`فایل JSON برای ${toPersianDigits(scopedMembers.length)} عضو ذخیره شد.`);
+    } else {
+      setExportFeedback(res.errorMessage || 'ذخیره فایل JSON انجام نشد.');
+    }
+  };
+
+  const handleExportMembersCsv = async () => {
+    if (scopedMembers.length === 0) return;
+    triggerHaptic('confirm', hapticEnabled);
+    const res = await downloadCafeMembersCsv(scopedMembers);
+    if (res.ok) {
+      setExportFeedback(`فایل CSV (اکسل) برای ${toPersianDigits(scopedMembers.length)} عضو ذخیره شد.`);
+    } else {
+      setExportFeedback(res.errorMessage || 'ذخیره فایل CSV انجام نشد.');
+    }
+  };
+
+  const handleCopyMembersData = async (format: 'json' | 'csv') => {
+    if (scopedMembers.length === 0) return;
+    const payload =
+      format === 'json'
+        ? serializeCafeMembersBackup(scopedMembers)
+        : serializeCafeMembersCsv(scopedMembers);
+    const copied = await copyTextToClipboard(payload);
+    if (copied.ok) {
+      triggerHaptic('confirm', hapticEnabled);
+      setExportFeedback(
+        format === 'json' ? 'کد JSON اعضا کپی شد.' : 'متن CSV اعضا کپی شد.'
+      );
+    } else {
+      setExportFeedback(copied.errorMessage || 'امکان کپی در کلیپ‌بورد وجود ندارد.');
+    }
+  };
+
+  const handleImportMembersFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    const res = await readTextFileFromInput(file);
+    if (!res.ok) {
+      setImportError(res.errorMessage || 'خواندن فایل ناموفق بود.');
+      return;
+    }
+    setImportTextInput(res.content);
+    setImportError(null);
+    triggerHaptic('tap', hapticEnabled);
+  };
+
+  const handleConfirmImportMembers = () => {
+    if (!onImportMembers) return;
+    setImportError(null);
+    try {
+      const parsed = parseCafeMembersImport(importTextInput);
+      const summary = onImportMembers(parsed, importMode);
+      triggerHaptic('confirm', hapticEnabled);
+      setShowImportMembersModal(false);
+      setImportTextInput('');
+      setBackupBanner(
+        importMode === 'replace'
+          ? `لیست اعضا با ${toPersianDigits(summary.totalCount)} عضو جدید جایگزین شد.`
+          : `ایمپورت و ادغام: ${toPersianDigits(summary.addedCount)} عضو جدید افزوده و ${toPersianDigits(summary.updatedCount)} عضو به‌روزرسانی شد (جمع: ${toPersianDigits(summary.totalCount)} نفر).`
+      );
+    } catch (err) {
+      setImportError(
+        err instanceof Error ? err.message : 'ورود اطلاعات با خطا مواجه شد.'
+      );
+    }
   };
 
   const handleSaveCurrentRoster = (e: React.FormEvent) => {
@@ -1066,8 +1362,8 @@ export const CafeMembersScreen: React.FC<CafeMembersScreenProps> = ({
 
         {/* Members List */}
         <section className="rounded-2xl border border-slate-200 dark:border-white/10 bg-white/95 dark:bg-[#121620]/95 p-3 sm:p-4 shadow-xs dark:shadow-none space-y-2.5">
-          {members.length > 0 && (
-            <div className="space-y-2">
+          <div className="space-y-2">
+            {members.length > 0 && (
               <div className="flex items-center gap-1.5 sm:gap-2">
                 <div className="relative flex-1 min-w-0">
                   <Search className="w-4 h-4 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -1080,25 +1376,19 @@ export const CafeMembersScreen: React.FC<CafeMembersScreenProps> = ({
                   />
                 </div>
 
-                <button
-                  type="button"
-                  onClick={handleOpenMergeModal}
-                  className={`relative min-h-11 px-2.5 sm:px-3 rounded-xl border text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer transition-colors shrink-0 whitespace-nowrap ${
-                    similarGroups.length > 0
-                      ? 'border-violet-500/45 bg-violet-500/12 hover:bg-violet-500/20 text-violet-800 dark:text-violet-300'
-                      : 'border-slate-300 dark:border-white/12 bg-slate-100 dark:bg-[#161B28] hover:bg-slate-200 dark:hover:bg-white/10 text-slate-600 dark:text-slate-300'
-                  }`}
-                  aria-label="ادغام پروفایل‌های مشابه"
-                  title="ادغام پروفایل‌های مشابه"
-                >
-                  <GitMerge className="w-4 h-4 shrink-0" />
-                  <span>ادغام</span>
-                  {similarGroups.length > 0 && (
-                    <span className="min-w-4 h-4 px-1 rounded-full bg-violet-600 text-white text-[0.625rem] font-extrabold flex items-center justify-center tabular-nums">
-                      {toPersianDigits(similarGroups.length)}
-                    </span>
-                  )}
-                </button>
+                {onImportMembers && (
+                  <button
+                    type="button"
+                    disabled={isPickingContacts}
+                    onClick={() => void handleImportFromPhonebook()}
+                    className="min-h-11 px-2.5 sm:px-3 rounded-xl border border-emerald-500/35 bg-emerald-500/12 hover:bg-emerald-500/20 disabled:opacity-50 text-xs font-extrabold text-emerald-800 dark:text-emerald-200 inline-flex items-center gap-1.5 cursor-pointer transition-colors shrink-0 whitespace-nowrap"
+                    aria-label="وارد کردن مخاطبین از دفترتلفن گوشی"
+                    title="افزودن از دفترتلفن گوشی"
+                  >
+                    <Contact className="w-4 h-4 shrink-0" />
+                    <span className="hidden sm:inline">دفترتلفن</span>
+                  </button>
+                )}
 
                 <button
                   type="button"
@@ -1111,39 +1401,98 @@ export const CafeMembersScreen: React.FC<CafeMembersScreenProps> = ({
                   <span>لیست‌ها</span>
                 </button>
               </div>
+            )}
 
-              {hasAnyListFilter && (
-                <div className="flex items-center justify-between gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-1.5 text-xs">
-                  <span className="font-bold text-amber-900 dark:text-amber-200 tabular-nums truncate">
-                    فیلتر:{' '}
-                    {[
-                      ...filterOptions
-                        .filter((f) => activeFilters.includes(f.key))
-                        .map((f) => f.label),
-                      hasBirthdayFilter
-                        ? `تولد ${formatBirthDateFilterLabel(birthDateFilter)}`
-                        : '',
-                    ]
-                      .filter(Boolean)
-                      .join(' · ')}{' '}
-                    ({toPersianDigits(filteredMembers.length)} نفر)
+            {/* Minimal Quick Tools: Share, Export, Import, Merge */}
+            <div className="grid grid-cols-4 gap-1.5">
+              <button
+                type="button"
+                disabled={members.length === 0}
+                onClick={openShareMembersModal}
+                className="min-h-10 px-1.5 rounded-xl border border-sky-500/35 bg-sky-500/10 hover:bg-sky-500/20 disabled:opacity-40 text-[0.75rem] font-extrabold text-sky-800 dark:text-sky-200 inline-flex items-center justify-center gap-1 cursor-pointer disabled:cursor-not-allowed transition-colors whitespace-nowrap"
+                aria-label="اشتراک‌گذاری لیست اعضا"
+                title="اشتراک لیست اعضا"
+              >
+                <Share2 className="w-3.5 h-3.5 shrink-0" />
+                <span>اشتراک</span>
+              </button>
+
+              <button
+                type="button"
+                disabled={members.length === 0}
+                onClick={openExportMembersModal}
+                className="min-h-10 px-1.5 rounded-xl border border-emerald-500/35 bg-emerald-500/10 hover:bg-emerald-500/20 disabled:opacity-40 text-[0.75rem] font-extrabold text-emerald-800 dark:text-emerald-200 inline-flex items-center justify-center gap-1 cursor-pointer disabled:cursor-not-allowed transition-colors whitespace-nowrap"
+                aria-label="اکسپورت لیست اعضا"
+                title="اکسپورت JSON / CSV"
+              >
+                <Download className="w-3.5 h-3.5 shrink-0" />
+                <span>اکسپورت</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={openImportMembersModal}
+                className="min-h-10 px-1.5 rounded-xl border border-amber-500/35 bg-amber-500/10 hover:bg-amber-500/20 text-[0.75rem] font-extrabold text-amber-800 dark:text-amber-200 inline-flex items-center justify-center gap-1 cursor-pointer transition-colors whitespace-nowrap"
+                aria-label="ایمپورت لیست اعضا"
+                title="ایمپورت از فایل یا متن و دفترتلفن"
+              >
+                <FileUp className="w-3.5 h-3.5 shrink-0" />
+                <span>ایمپورت</span>
+              </button>
+
+              <button
+                type="button"
+                disabled={members.length < 2}
+                onClick={handleOpenMergeModal}
+                className={`relative min-h-10 px-1.5 rounded-xl border text-[0.75rem] font-extrabold inline-flex items-center justify-center gap-1 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed transition-colors whitespace-nowrap ${
+                  similarGroups.length > 0
+                    ? 'border-violet-500/45 bg-violet-500/12 hover:bg-violet-500/20 text-violet-800 dark:text-violet-300'
+                    : 'border-slate-300 dark:border-white/12 bg-slate-100 dark:bg-[#161B28] hover:bg-slate-200 dark:hover:bg-white/10 text-slate-700 dark:text-slate-300'
+                }`}
+                aria-label="ادغام پروفایل‌های مشابه"
+                title="ادغام پروفایل‌های مشابه"
+              >
+                <GitMerge className="w-3.5 h-3.5 shrink-0" />
+                <span>ادغام</span>
+                {similarGroups.length > 0 && (
+                  <span className="min-w-4 h-4 px-1 rounded-full bg-violet-600 text-white text-[0.625rem] font-extrabold flex items-center justify-center tabular-nums">
+                    {toPersianDigits(similarGroups.length)}
                   </span>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      triggerHaptic('tap', hapticEnabled);
-                      setActiveFilters([]);
-                      setBirthDateFilter({});
-                    }}
-                    className="text-amber-700 dark:text-amber-300 hover:text-slate-900 dark:hover:text-white inline-flex items-center gap-1 font-bold cursor-pointer shrink-0"
-                  >
-                    <X className="w-3.5 h-3.5" />
-                    <span>حذف</span>
-                  </button>
-                </div>
-              )}
+                )}
+              </button>
             </div>
-          )}
+
+            {hasAnyListFilter && (
+              <div className="flex items-center justify-between gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-1.5 text-xs">
+                <span className="font-bold text-amber-900 dark:text-amber-200 tabular-nums truncate">
+                  فیلتر:{' '}
+                  {[
+                    ...filterOptions
+                      .filter((f) => activeFilters.includes(f.key))
+                      .map((f) => f.label),
+                    hasBirthdayFilter
+                      ? `تولد ${formatBirthDateFilterLabel(birthDateFilter)}`
+                      : '',
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')}{' '}
+                  ({toPersianDigits(filteredMembers.length)} نفر)
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    triggerHaptic('tap', hapticEnabled);
+                    setActiveFilters([]);
+                    setBirthDateFilter({});
+                  }}
+                  className="text-amber-700 dark:text-amber-300 hover:text-slate-900 dark:hover:text-white inline-flex items-center gap-1 font-bold cursor-pointer shrink-0"
+                >
+                  <X className="w-3.5 h-3.5" />
+                  <span>حذف</span>
+                </button>
+              </div>
+            )}
+          </div>
 
           {members.length === 0 ? (
             <div className="rounded-xl border border-dashed border-slate-300 dark:border-white/12 py-8 px-4 text-center space-y-2">
@@ -1306,6 +1655,12 @@ export const CafeMembersScreen: React.FC<CafeMembersScreenProps> = ({
                               href={href}
                               target={isExternal ? '_blank' : undefined}
                               rel={isExternal ? 'noopener noreferrer' : undefined}
+                              onClick={(e) => {
+                                if (!isExternal && getNativeAndroidBridge()?.makeCall) {
+                                  e.preventDefault();
+                                  void initiatePhoneCall(memberPhones[0]);
+                                }
+                              }}
                               role="button"
                               aria-label={`${contactActionLabel} با ${member.name}`}
                               title={`${contactActionLabel} با ${member.name}`}
@@ -1451,9 +1806,20 @@ export const CafeMembersScreen: React.FC<CafeMembersScreenProps> = ({
 
               <div className="space-y-2.5">
                 <div>
-                  <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">
-                    نام و نام خانوادگی
-                  </label>
+                  <div className="flex items-center justify-between gap-2 mb-1">
+                    <label className="text-xs font-bold text-slate-600 dark:text-slate-300">
+                      نام و نام خانوادگی
+                    </label>
+                    <button
+                      type="button"
+                      disabled={isPickingContacts}
+                      onClick={() => void handleFillNewMemberFromPhonebook()}
+                      className="text-[0.6875rem] font-bold text-emerald-700 dark:text-emerald-300 hover:underline inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                    >
+                      <Contact className="w-3.5 h-3.5" />
+                      <span>انتخاب از دفترتلفن</span>
+                    </button>
+                  </div>
                   <input
                     type="text"
                     value={nameInput}
@@ -2061,7 +2427,7 @@ export const CafeMembersScreen: React.FC<CafeMembersScreenProps> = ({
                   type="button"
                   onClick={() =>
                     setGroupMessageText(
-                      'سلام! امشب دورهمی بازی مافیا در کافه دیالوگ برقراره. برای رزرو صندلی خبر بدید.'
+                      'سلام! امشب دورهمی بازی مافیا در کلاب برقراره. برای رزرو صندلی خبر بدید.'
                     )
                   }
                   className="min-h-[32px] px-2.5 rounded-lg border border-slate-200 dark:border-white/12 bg-slate-50 dark:bg-[#090B10] hover:border-amber-500/50 text-[0.6875rem] font-bold text-slate-700 dark:text-slate-200 cursor-pointer"
@@ -2347,6 +2713,20 @@ export const CafeMembersScreen: React.FC<CafeMembersScreenProps> = ({
                   </button>
                 </div>
 
+                {groupSmsFeedback && (
+                  <div className="rounded-xl border border-emerald-500/35 bg-emerald-500/10 px-3 py-2 text-xs font-bold text-emerald-800 dark:text-emerald-200 flex items-center justify-between gap-2">
+                    <span>{groupSmsFeedback}</span>
+                    <button
+                      type="button"
+                      onClick={() => setGroupSmsFeedback(null)}
+                      className="text-emerald-700 dark:text-emerald-300 cursor-pointer"
+                      aria-label="بستن"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                )}
+
                 {selectedGroupPhones.length === 0 ? (
                   <button
                     type="button"
@@ -2357,16 +2737,19 @@ export const CafeMembersScreen: React.FC<CafeMembersScreenProps> = ({
                     <span>حداقل یک عضو شماره‌دار انتخاب کنید</span>
                   </button>
                 ) : groupMessageMethod === 'sms' ? (
-                  <a
-                    href={groupSmsHref}
-                    onClick={() => triggerHaptic('confirm', hapticEnabled)}
-                    className="w-full min-h-[46px] rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-extrabold text-xs sm:text-sm inline-flex items-center justify-center gap-2 shadow-sm transition-colors"
+                  <button
+                    type="button"
+                    disabled={isSendingGroupSms}
+                    onClick={() => void handleSendGroupSmsAction()}
+                    className="w-full min-h-[46px] rounded-xl bg-blue-600 hover:bg-blue-500 disabled:opacity-55 text-white font-extrabold text-xs sm:text-sm inline-flex items-center justify-center gap-2 shadow-sm transition-colors cursor-pointer"
                   >
                     <Send className="w-4 h-4" />
                     <span>
-                      ارسال پیامک گروهی ({toPersianDigits(selectedGroupPhones.length)} نفر)
+                      {canSendDirectSmsInApp()
+                        ? `ارسال مستقیم پیامک گروهی (${toPersianDigits(selectedGroupPhones.length)} نفر)`
+                        : `ارسال پیامک گروهی (${toPersianDigits(selectedGroupPhones.length)} نفر)`}
                     </span>
-                  </a>
+                  </button>
                 ) : nextUnsentGroupRecipient ? (
                   <a
                     href={buildDirectMessageHref(
@@ -2651,7 +3034,13 @@ export const CafeMembersScreen: React.FC<CafeMembersScreenProps> = ({
                     href={href}
                     target={isExternal ? '_blank' : undefined}
                     rel={isExternal ? 'noopener noreferrer' : undefined}
-                    onClick={() => setCallPickerMember(null)}
+                    onClick={(e) => {
+                      if (!isExternal && getNativeAndroidBridge()?.makeCall) {
+                        e.preventDefault();
+                        void initiatePhoneCall(phoneItem);
+                      }
+                      setCallPickerMember(null);
+                    }}
                     className={`w-full min-h-11 px-3 rounded-xl border flex items-center justify-between gap-2 text-slate-900 dark:text-slate-100 transition-colors ${rowTheme}`}
                   >
                     <span className={`text-xs font-bold ${labelTheme}`}>
@@ -2863,6 +3252,373 @@ export const CafeMembersScreen: React.FC<CafeMembersScreenProps> = ({
                 </button>
               </div>
             )}
+          </div>
+        </div>
+      )}
+      {/* Minimal Share Members Modal */}
+      {showShareMembersModal && (
+        <div
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-950/75 backdrop-blur-sm p-3 sm:p-4"
+          onClick={() => setShowShareMembersModal(false)}
+        >
+          <div
+            className="w-full max-w-md rounded-2xl border border-slate-200 dark:border-white/12 bg-white dark:bg-[#121620] shadow-2xl overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-4 py-3 border-b border-slate-200 dark:border-white/10 flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <Share2 className="w-4 h-4 text-sky-600 dark:text-sky-400 shrink-0" />
+                <h2 className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white truncate">
+                  اشتراک‌گذاری لیست اعضا
+                </h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowShareMembersModal(false)}
+                className="min-h-9 min-w-9 rounded-xl border border-slate-200 dark:border-white/10 flex items-center justify-center text-slate-500 cursor-pointer shrink-0"
+                aria-label="بستن"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-4 space-y-3">
+              {(isFilterActive || readyMembers.length > 0) && (
+                <div className="grid grid-cols-3 gap-1 p-1 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#090B10]">
+                  <button
+                    type="button"
+                    onClick={() => setMemberScope('all')}
+                    className={`min-h-8 px-2 rounded-lg text-[0.7rem] font-extrabold cursor-pointer transition-colors tabular-nums ${
+                      memberScope === 'all'
+                        ? 'bg-sky-500 text-white shadow-xs'
+                        : 'text-slate-600 dark:text-slate-300'
+                    }`}
+                  >
+                    همه ({toPersianDigits(members.length)})
+                  </button>
+                  <button
+                    type="button"
+                    disabled={!isFilterActive}
+                    onClick={() => setMemberScope('filtered')}
+                    className={`min-h-8 px-2 rounded-lg text-[0.7rem] font-extrabold cursor-pointer disabled:opacity-35 transition-colors tabular-nums ${
+                      memberScope === 'filtered'
+                        ? 'bg-sky-500 text-white shadow-xs'
+                        : 'text-slate-600 dark:text-slate-300'
+                    }`}
+                  >
+                    فیلتر ({toPersianDigits(filteredMembers.length)})
+                  </button>
+                  <button
+                    type="button"
+                    disabled={readyMembers.length === 0}
+                    onClick={() => setMemberScope('ready')}
+                    className={`min-h-8 px-2 rounded-lg text-[0.7rem] font-extrabold cursor-pointer disabled:opacity-35 transition-colors tabular-nums ${
+                      memberScope === 'ready'
+                        ? 'bg-sky-500 text-white shadow-xs'
+                        : 'text-slate-600 dark:text-slate-300'
+                    }`}
+                  >
+                    آماده ({toPersianDigits(readyMembers.length)})
+                  </button>
+                </div>
+              )}
+
+              <div className="space-y-2">
+                <button
+                  type="button"
+                  disabled={scopedMembers.length === 0}
+                  onClick={() => void handleShareMembersReadable()}
+                  className="w-full min-h-11 px-3.5 rounded-xl bg-sky-600 hover:bg-sky-500 disabled:opacity-45 text-white font-extrabold text-xs sm:text-sm inline-flex items-center justify-center gap-2 cursor-pointer tabular-nums"
+                >
+                  <Share2 className="w-4 h-4" />
+                  <span>ارسال مستقیم در پیام‌رسان‌ها ({toPersianDigits(scopedMembers.length)} نفر)</span>
+                </button>
+
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    disabled={scopedMembers.length === 0}
+                    onClick={() => void handleCopyMembersReadable()}
+                    className="min-h-10 px-3 rounded-xl border border-slate-200 dark:border-white/12 bg-slate-50 dark:bg-[#090B10] hover:border-sky-500/45 text-xs font-extrabold text-slate-800 dark:text-slate-100 inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                  >
+                    <Copy className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400" />
+                    <span>کپی متن لیست</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={scopedMembers.length === 0}
+                    onClick={() => void handleShareMembersJsonFile()}
+                    className="min-h-10 px-3 rounded-xl border border-slate-200 dark:border-white/12 bg-slate-50 dark:bg-[#090B10] hover:border-emerald-500/45 text-xs font-extrabold text-slate-800 dark:text-slate-100 inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                  >
+                    <FileText className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                    <span>اشتراک فایل JSON</span>
+                  </button>
+                </div>
+              </div>
+
+              {shareFeedback && (
+                <div className="rounded-xl border border-sky-500/35 bg-sky-500/10 px-3 py-2 text-xs font-bold text-sky-800 dark:text-sky-200">
+                  {shareFeedback}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Minimal Export Members Modal */}
+      {showExportMembersModal && (
+        <div
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-950/75 backdrop-blur-sm p-3 sm:p-4"
+          onClick={() => setShowExportMembersModal(false)}
+        >
+          <div
+            className="w-full max-w-md rounded-2xl border border-slate-200 dark:border-white/12 bg-white dark:bg-[#121620] shadow-2xl overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-4 py-3 border-b border-slate-200 dark:border-white/10 flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <Download className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                <h2 className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white truncate">
+                  اکسپورت لیست اعضا
+                </h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowExportMembersModal(false)}
+                className="min-h-9 min-w-9 rounded-xl border border-slate-200 dark:border-white/10 flex items-center justify-center text-slate-500 cursor-pointer shrink-0"
+                aria-label="بستن"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-4 space-y-3">
+              {(isFilterActive || readyMembers.length > 0) && (
+                <div className="grid grid-cols-3 gap-1 p-1 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#090B10]">
+                  <button
+                    type="button"
+                    onClick={() => setMemberScope('all')}
+                    className={`min-h-8 px-2 rounded-lg text-[0.7rem] font-extrabold cursor-pointer transition-colors tabular-nums ${
+                      memberScope === 'all'
+                        ? 'bg-emerald-500 text-slate-950 shadow-xs'
+                        : 'text-slate-600 dark:text-slate-300'
+                    }`}
+                  >
+                    همه ({toPersianDigits(members.length)})
+                  </button>
+                  <button
+                    type="button"
+                    disabled={!isFilterActive}
+                    onClick={() => setMemberScope('filtered')}
+                    className={`min-h-8 px-2 rounded-lg text-[0.7rem] font-extrabold cursor-pointer disabled:opacity-35 transition-colors tabular-nums ${
+                      memberScope === 'filtered'
+                        ? 'bg-emerald-500 text-slate-950 shadow-xs'
+                        : 'text-slate-600 dark:text-slate-300'
+                    }`}
+                  >
+                    فیلتر ({toPersianDigits(filteredMembers.length)})
+                  </button>
+                  <button
+                    type="button"
+                    disabled={readyMembers.length === 0}
+                    onClick={() => setMemberScope('ready')}
+                    className={`min-h-8 px-2 rounded-lg text-[0.7rem] font-extrabold cursor-pointer disabled:opacity-35 transition-colors tabular-nums ${
+                      memberScope === 'ready'
+                        ? 'bg-emerald-500 text-slate-950 shadow-xs'
+                        : 'text-slate-600 dark:text-slate-300'
+                    }`}
+                  >
+                    آماده ({toPersianDigits(readyMembers.length)})
+                  </button>
+                </div>
+              )}
+
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  disabled={scopedMembers.length === 0}
+                  onClick={() => void handleExportMembersJson()}
+                  className="min-h-11 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-45 text-white font-extrabold text-xs inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                >
+                  <Download className="w-4 h-4" />
+                  <span>فایل JSON (کامل)</span>
+                </button>
+
+                <button
+                  type="button"
+                  disabled={scopedMembers.length === 0}
+                  onClick={() => void handleExportMembersCsv()}
+                  className="min-h-11 px-3 rounded-xl border border-emerald-500/40 bg-emerald-500/12 hover:bg-emerald-500/20 disabled:opacity-45 text-emerald-800 dark:text-emerald-200 font-extrabold text-xs inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                >
+                  <FileText className="w-4 h-4" />
+                  <span>فایل CSV (اکسل)</span>
+                </button>
+
+                <button
+                  type="button"
+                  disabled={scopedMembers.length === 0}
+                  onClick={() => void handleCopyMembersData('json')}
+                  className="min-h-10 px-3 rounded-xl border border-slate-200 dark:border-white/12 bg-slate-50 dark:bg-[#090B10] hover:border-emerald-500/45 text-xs font-bold text-slate-700 dark:text-slate-200 inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                >
+                  <Copy className="w-3.5 h-3.5" />
+                  <span>کپی کد JSON</span>
+                </button>
+
+                <button
+                  type="button"
+                  disabled={scopedMembers.length === 0}
+                  onClick={() => void handleCopyMembersData('csv')}
+                  className="min-h-10 px-3 rounded-xl border border-slate-200 dark:border-white/12 bg-slate-50 dark:bg-[#090B10] hover:border-emerald-500/45 text-xs font-bold text-slate-700 dark:text-slate-200 inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                >
+                  <Copy className="w-3.5 h-3.5" />
+                  <span>کپی جدول CSV</span>
+                </button>
+              </div>
+
+              {exportFeedback && (
+                <div className="rounded-xl border border-emerald-500/35 bg-emerald-500/10 px-3 py-2 text-xs font-bold text-emerald-800 dark:text-emerald-200">
+                  {exportFeedback}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Minimal Import Members Modal */}
+      {showImportMembersModal && (
+        <div
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-950/75 backdrop-blur-sm p-3 sm:p-4"
+          onClick={() => setShowImportMembersModal(false)}
+        >
+          <div
+            className="w-full max-w-md max-h-[90dvh] flex flex-col rounded-2xl border border-slate-200 dark:border-white/12 bg-white dark:bg-[#121620] shadow-2xl overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-4 py-3 border-b border-slate-200 dark:border-white/10 flex items-center justify-between gap-2 shrink-0">
+              <div className="flex items-center gap-2 min-w-0">
+                <FileUp className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
+                <h2 className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white truncate">
+                  ایمپورت و ادغام اعضا
+                </h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowImportMembersModal(false)}
+                className="min-h-9 min-w-9 rounded-xl border border-slate-200 dark:border-white/10 flex items-center justify-center text-slate-500 cursor-pointer shrink-0"
+                aria-label="بستن"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-4 space-y-3 overflow-y-auto flex-1">
+              <div className="grid grid-cols-2 gap-2">
+                <label className="min-h-10 px-3 rounded-xl border border-amber-500/40 bg-amber-500/12 hover:bg-amber-500/20 text-amber-900 dark:text-amber-200 text-xs font-extrabold inline-flex items-center justify-center gap-1.5 cursor-pointer">
+                  <FileUp className="w-4 h-4 shrink-0" />
+                  <span>انتخاب فایل JSON / CSV</span>
+                  <input
+                    type="file"
+                    accept=".json,.csv,.txt,application/json,text/csv,text/plain"
+                    onChange={(e) => void handleImportMembersFileChange(e)}
+                    className="hidden"
+                  />
+                </label>
+
+                <button
+                  type="button"
+                  disabled={isPickingContacts}
+                  onClick={() => {
+                    setShowImportMembersModal(false);
+                    void handleImportFromPhonebook();
+                  }}
+                  className="min-h-10 px-3 rounded-xl border border-emerald-500/35 bg-emerald-500/12 hover:bg-emerald-500/20 disabled:opacity-45 text-emerald-800 dark:text-emerald-200 text-xs font-extrabold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                >
+                  <Contact className="w-4 h-4 shrink-0" />
+                  <span>دفترتلفن گوشی</span>
+                </button>
+              </div>
+
+              <textarea
+                rows={4}
+                dir="auto"
+                value={importTextInput}
+                onChange={(e) => {
+                  setImportTextInput(e.target.value);
+                  if (importError) setImportError(null);
+                }}
+                placeholder="محتوای فایل JSON یا CSV اعضا را اینجا پیست کنید یا از بالا فایل انتخاب کنید..."
+                className="w-full rounded-xl border border-slate-200 dark:border-white/12 bg-slate-50 dark:bg-[#090B10] p-3 text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-amber-500 resize-y"
+              />
+
+              {importTextInput.trim() && !importError && (
+                <div
+                  className={`rounded-xl border px-3 py-2 text-xs font-bold tabular-nums ${
+                    parsedImportSummary.error
+                      ? 'border-rose-500/35 bg-rose-500/10 text-rose-700 dark:text-rose-300'
+                      : 'border-emerald-500/35 bg-emerald-500/10 text-emerald-800 dark:text-emerald-200'
+                  }`}
+                >
+                  {parsedImportSummary.error
+                    ? parsedImportSummary.error
+                    : `${toPersianDigits(parsedImportSummary.count)} عضو معتبر آماده ایمپورت است.`}
+                </div>
+              )}
+
+              {importError && (
+                <div className="rounded-xl border border-rose-500/35 bg-rose-500/10 px-3 py-2 text-xs font-bold text-rose-700 dark:text-rose-300">
+                  {importError}
+                </div>
+              )}
+
+              <div className="grid grid-cols-2 gap-1.5 p-1 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#090B10]">
+                <button
+                  type="button"
+                  onClick={() => setImportMode('merge')}
+                  className={`min-h-9 px-2 rounded-lg text-xs font-extrabold cursor-pointer transition-colors ${
+                    importMode === 'merge'
+                      ? 'bg-amber-500 text-slate-950 shadow-xs'
+                      : 'text-slate-600 dark:text-slate-300'
+                  }`}
+                >
+                  ادغام با لیست فعلی
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setImportMode('replace')}
+                  className={`min-h-9 px-2 rounded-lg text-xs font-extrabold cursor-pointer transition-colors ${
+                    importMode === 'replace'
+                      ? 'bg-rose-500 text-white shadow-xs'
+                      : 'text-slate-600 dark:text-slate-300'
+                  }`}
+                >
+                  جایگزینی کل لیست
+                </button>
+              </div>
+            </div>
+
+            <div className="px-4 py-3 border-t border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#0E121B] flex items-center justify-end gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => setShowImportMembersModal(false)}
+                className="min-h-10 px-4 rounded-xl border border-slate-300 dark:border-white/15 text-xs font-bold text-slate-700 dark:text-slate-200 cursor-pointer"
+              >
+                انصراف
+              </button>
+              <button
+                type="button"
+                disabled={!importTextInput.trim() || Boolean(parsedImportSummary.error)}
+                onClick={handleConfirmImportMembers}
+                className="min-h-10 px-4 rounded-xl bg-amber-500 hover:bg-amber-400 disabled:bg-slate-200 dark:disabled:bg-slate-800 disabled:text-slate-400 text-slate-950 font-extrabold text-xs sm:text-sm inline-flex items-center gap-1.5 cursor-pointer disabled:cursor-not-allowed tabular-nums"
+              >
+                <FileUp className="w-4 h-4" />
+                <span>
+                  {importMode === 'merge' ? 'ایمپورت و ادغام' : 'جایگزینی اعضا'}
+                </span>
+              </button>
+            </div>
           </div>
         </div>
       )}

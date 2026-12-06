@@ -1,12 +1,13 @@
 import React, { useState } from 'react';
 import { CheckCircle2, Download, Smartphone, X } from 'lucide-react';
 import { usePWAInstall } from '../hooks/usePWAInstall';
+import { isCapacitorNativeRuntime } from '../utils/mobilePermissions';
 
 export const PWAInstallButton: React.FC = () => {
   const { isInstallable, isInstalled, isIOS, install } = usePWAInstall();
   const [showGuide, setShowGuide] = useState(false);
 
-  if (isInstalled) {
+  if (isInstalled || isCapacitorNativeRuntime()) {
     return null;
   }
 
@@ -38,7 +39,7 @@ export const PWAInstallButton: React.FC = () => {
 
             <div className="flex items-center justify-between mb-4">
               <h3 className="text-base sm:text-lg font-extrabold text-slate-900 dark:text-slate-100">
-                نصب و اجرای کاملاً آفلاین دیالوگ
+                نصب و اجرای کاملاً آفلاین ClubMan
               </h3>
               <button
                 type="button"
@@ -64,7 +65,7 @@ export const PWAInstallButton: React.FC = () => {
                 <ol className="space-y-2 list-decimal list-inside text-slate-800 dark:text-slate-200">
                   <li>برنامه را مستقیماً در مرورگر کروم (Chrome) باز کنید.</li>
                   <li>از منوی سه‌نقطه بالا سمت راست، گزینه <strong>Install app</strong> یا <strong>Add to Home screen</strong> را بزنید.</li>
-                  <li>آیکون «دیالوگ» روی صفحه گوشی نصب می‌شود و بدون اینترنت اجرا خواهد شد.</li>
+                  <li>آیکون «ClubMan» روی صفحه گوشی نصب می‌شود و بدون اینترنت اجرا خواهد شد.</li>
                 </ol>
               </div>
             )}

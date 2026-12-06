@@ -28,14 +28,14 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({ size = 'sm', className = '
       {!failed ? (
         <img
           src="/assets/aistudio/image_83_94a76e37.png"
-          alt="لوگوی دیالوگ — Dialogue"
+          alt="لوگوی ClubMan"
           referrerPolicy="no-referrer"
           onError={() => setFailed(true)}
           className="w-full h-full object-contain select-none"
         />
       ) : (
         <span className="font-extrabold text-[#C4161C] text-sm sm:text-base tracking-tight">
-          D
+          C
         </span>
       )}
     </div>

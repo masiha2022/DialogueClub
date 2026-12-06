@@ -29,7 +29,10 @@ import {
   RefreshCw,
   RotateCcw,
   Send,
+  ShieldCheck,
   SlidersHorizontal,
+  Smartphone,
+  Sparkles,
   Sun,
   Timer,
   Trash2,
@@ -40,6 +43,7 @@ import {
   X,
 } from 'lucide-react';
 import { CAFE_MENU_CATEGORIES, DEFAULT_CAFE_MENU } from '../../data/defaultCafeMenu';
+import { DEFAULT_LAST_MOVE_CARDS } from '../../data/lastMoveCards';
 import {
   AppPreferences,
   BaristaMessageMethod,
@@ -50,6 +54,7 @@ import {
   CustomNightTrack,
   HomeBackdropId,
   HomeLobbyPlayer,
+  LastMoveCard,
   MemberContactMethod,
   NightTrackId,
   RoleBankItem,
@@ -89,6 +94,19 @@ import {
   prepareGoogleSheetSyncPlan,
 } from '../../utils/googleSheetsSync';
 import { triggerHaptic } from '../../utils/haptics';
+import { copyTextToClipboard } from '../../utils/mobileClipboard';
+import { readTextFileFromInput } from '../../utils/mobileFiles';
+import {
+  getAllMobilePermissionItems,
+  getAndroidRuntimeInfo,
+  MOBILE_PERMISSIONS_EVENT,
+  MobilePermissionItem,
+  MobilePermissionKey,
+  requestEssentialMobilePermissions,
+  requestMobilePermission,
+} from '../../utils/mobilePermissions';
+import { getSmsDispatchCapability } from '../../utils/mobileSms';
+import { PWAInstallButton } from '../PWAInstallButton';
 import {
   formatTomanPrice,
   generateLocalId,
@@ -125,6 +143,7 @@ interface CustomizationModalProps {
   preferences: AppPreferences;
   orderColumns: CafeOrderColumn[];
   cafeMenu: CafeMenuItem[];
+  lastMoveCards: LastMoveCard[];
   scenarios: Scenario[];
   customBankRoles: RoleBankItem[];
   cafeMembers: CafeMember[];
@@ -133,6 +152,7 @@ interface CustomizationModalProps {
   onUpdatePreferences: (next: AppPreferences) => void;
   onUpdateOrderColumns: (next: CafeOrderColumn[]) => void;
   onUpdateCafeMenu: (next: CafeMenuItem[]) => void;
+  onUpdateLastMoveCards: (next: LastMoveCard[]) => void;
   onImportCafeMembers: (
     incoming: CafeMember[],
     mode: 'merge' | 'replace'
@@ -145,6 +165,7 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
   preferences,
   orderColumns,
   cafeMenu,
+  lastMoveCards,
   scenarios,
   customBankRoles,
   cafeMembers,
@@ -153,6 +174,7 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
   onUpdatePreferences,
   onUpdateOrderColumns,
   onUpdateCafeMenu,
+  onUpdateLastMoveCards,
   onImportCafeMembers,
   onRestoreFullBackup,
   onClose,
@@ -172,6 +194,12 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
   const [editMenuPrice, setEditMenuPrice] = useState('');
   const [menuImportError, setMenuImportError] = useState<string | null>(null);
   const menuImportFileInputRef = useRef<HTMLInputElement | null>(null);
+  const [showLastMoveEditor, setShowLastMoveEditor] = useState(false);
+  const [newLastMoveTitle, setNewLastMoveTitle] = useState('');
+  const [newLastMoveDesc, setNewLastMoveDesc] = useState('');
+  const [editingLastMoveId, setEditingLastMoveId] = useState<string | null>(null);
+  const [editLastMoveTitle, setEditLastMoveTitle] = useState('');
+  const [editLastMoveDesc, setEditLastMoveDesc] = useState('');
   const [pendingBackupRestore, setPendingBackupRestore] = useState<FullCafeBackupPayload | null>(null);
   const [backupRestoreError, setBackupRestoreError] = useState<string | null>(null);
   const [copiedFullBackup, setCopiedFullBackup] = useState(false);
@@ -210,6 +238,70 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
   const [isEditingExportSlug, setIsEditingExportSlug] = useState(false);
   const [exportSlugDraft, setExportSlugDraft] = useState(savedExportSlug);
   const [copiedExportLink, setCopiedExportLink] = useState(false);
+
+  // Mobile permissions & Android 8 optimization state
+  const [mobilePermissions, setMobilePermissions] = useState<MobilePermissionItem[]>([]);
+  const [isRequestingPermissions, setIsRequestingPermissions] = useState(false);
+  const androidRuntimeInfo = useMemo(() => getAndroidRuntimeInfo(), []);
+  const smsCapability = useMemo(() => getSmsDispatchCapability(), []);
+
+  useEffect(() => {
+    let active = true;
+    const loadPermissions = () => {
+      void getAllMobilePermissionItems().then((items) => {
+        if (active) setMobilePermissions(items);
+      });
+    };
+    loadPermissions();
+    window.addEventListener(MOBILE_PERMISSIONS_EVENT, loadPermissions);
+    return () => {
+      active = false;
+      window.removeEventListener(MOBILE_PERMISSIONS_EVENT, loadPermissions);
+    };
+  }, []);
+
+  const handleRequestAllMobilePermissions = async () => {
+    if (isRequestingPermissions) return;
+    triggerHaptic('tap', preferences.hapticFeedbackEnabled);
+    setIsRequestingPermissions(true);
+    try {
+      const res = await requestEssentialMobilePermissions();
+      setMobilePermissions(res.items);
+      triggerHaptic('confirm', preferences.hapticFeedbackEnabled);
+      if (res.deniedCount > 0) {
+        setAudioStatusMsg(
+          `بررسی مجوزها: ${toPersianDigits(res.grantedCount)} مورد تایید، ${toPersianDigits(res.deniedCount)} مورد رد شده.`
+        );
+      } else if (res.grantedCount > 0) {
+        setAudioStatusMsg(
+          `وضعیت مجوزهای موبایل بررسی شد (${toPersianDigits(res.grantedCount)} مورد تایید شده).`
+        );
+      } else {
+        setAudioStatusMsg(
+          'در این مرورگر برخی مجوزها تنها هنگام اجرا در اپ اندروید (Capacitor) یا هنگام استفاده مستقیم فعال می‌شوند.'
+        );
+      }
+    } finally {
+      setIsRequestingPermissions(false);
+    }
+  };
+
+  const handleRequestSinglePermission = async (key: MobilePermissionKey) => {
+    if (isRequestingPermissions) return;
+    triggerHaptic('tap', preferences.hapticFeedbackEnabled);
+    setIsRequestingPermissions(true);
+    try {
+      const res = await requestMobilePermission(key);
+      const updated = await getAllMobilePermissionItems();
+      setMobilePermissions(updated);
+      triggerHaptic(res.granted ? 'confirm' : 'tap', preferences.hapticFeedbackEnabled);
+      if (res.message) {
+        setAudioStatusMsg(res.message);
+      }
+    } finally {
+      setIsRequestingPermissions(false);
+    }
+  };
 
   useEffect(() => {
     const saved = preferences.membersSyncUrl ?? '';
@@ -412,9 +504,9 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
     });
   };
 
-  const handleDownloadFullBackup = () => {
+  const handleDownloadFullBackup = async () => {
     triggerHaptic('confirm', preferences.hapticFeedbackEnabled);
-    downloadFullCafeBackup({
+    const res = await downloadFullCafeBackup({
       scenarios,
       customBankRoles,
       cafeMembers,
@@ -423,7 +515,11 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
       homeLobbyPlayers,
       preferences,
     });
-    setAudioStatusMsg('فایل بکاپ کامل کافه با موفقیت دانلود شد.');
+    if (res.ok) {
+      setAudioStatusMsg('فایل بکاپ کامل کافه با موفقیت ذخیره شد.');
+    } else if (res.errorMessage) {
+      setAudioStatusMsg(res.errorMessage);
+    }
   };
 
   const handleCopyFullBackup = async () => {
@@ -436,39 +532,36 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
       homeLobbyPlayers,
       preferences,
     });
-    try {
-      await navigator.clipboard.writeText(json);
-    } catch {
-      const el = document.createElement('textarea');
-      el.value = json;
-      document.body.appendChild(el);
-      el.select();
-      document.execCommand('copy');
-      document.body.removeChild(el);
+    const res = await copyTextToClipboard(json);
+    if (!res.ok) {
+      setAudioStatusMsg(res.errorMessage || 'امکان کپی در کلیپ‌بورد وجود ندارد.');
+      return;
     }
     triggerHaptic('confirm', preferences.hapticFeedbackEnabled);
     setCopiedFullBackup(true);
     window.setTimeout(() => setCopiedFullBackup(false), 2000);
   };
 
-  const handleSelectBackupFile = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleSelectBackupFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      try {
-        const parsed = parseFullCafeBackup(String(reader.result ?? ''));
-        setPendingBackupRestore(parsed);
-        setBackupRestoreError(null);
-      } catch (err) {
-        setPendingBackupRestore(null);
-        setBackupRestoreError(
-          err instanceof Error ? err.message : 'خطا در خواندن فایل بکاپ.'
-        );
-      }
-    };
-    reader.readAsText(file);
+    const readRes = await readTextFileFromInput(file);
+    if (!readRes.ok) {
+      setPendingBackupRestore(null);
+      setBackupRestoreError(readRes.errorMessage || 'خطا در خواندن فایل بکاپ.');
+      return;
+    }
+    try {
+      const parsed = parseFullCafeBackup(readRes.content);
+      setPendingBackupRestore(parsed);
+      setBackupRestoreError(null);
+    } catch (err) {
+      setPendingBackupRestore(null);
+      setBackupRestoreError(
+        err instanceof Error ? err.message : 'خطا در خواندن فایل بکاپ.'
+      );
+    }
   };
 
   const handleConfirmRestoreFullBackup = () => {
@@ -496,31 +589,27 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
 
   const handleCopyMembersBackup = async () => {
     const json = serializeCafeMembersBackup(cafeMembers);
-    try {
-      await navigator.clipboard.writeText(json);
-    } catch {
-      const el = document.createElement('textarea');
-      el.value = json;
-      document.body.appendChild(el);
-      el.select();
-      document.execCommand('copy');
-      document.body.removeChild(el);
+    const res = await copyTextToClipboard(json);
+    if (!res.ok) {
+      setAudioStatusMsg(res.errorMessage || 'امکان کپی در کلیپ‌بورد وجود ندارد.');
+      return;
     }
     triggerHaptic('confirm', preferences.hapticFeedbackEnabled);
     setCopiedMembersJson(true);
     window.setTimeout(() => setCopiedMembersJson(false), 2000);
   };
 
-  const handleSelectMembersImportFile = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleSelectMembersImportFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      setMembersImportText(String(reader.result ?? ''));
-      setMembersImportError(null);
-    };
-    reader.readAsText(file);
+    const readRes = await readTextFileFromInput(file);
+    if (!readRes.ok) {
+      setMembersImportError(readRes.errorMessage || 'خطا در خواندن فایل انتخاب‌شده.');
+      return;
+    }
+    setMembersImportText(readRes.content);
+    setMembersImportError(null);
   };
 
   const handleApplyMembersImport = () => {
@@ -548,6 +637,10 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
   };
 
   const runGoogleSheetSyncPlan = async (targetUrl: string, tokenOverride?: string) => {
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      setUrlSyncError('در حالت آفلاین امکان اتصال به گوگل‌شیت وجود ندارد.');
+      return;
+    }
     const token = tokenOverride ?? (await getAccessToken());
     if (!token) {
       setNeedsGoogleAuth(true);
@@ -685,6 +778,11 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
     update({ membersSyncUrl: trimmed });
     setIsEditingSyncUrl(false);
 
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      setUrlSyncError('در حالت آفلاین امکان دریافت اطلاعات از لینک اینترنتی وجود ندارد.');
+      return;
+    }
+
     if (isGoogleSheetsUrl(trimmed)) {
       await runGoogleSheetSyncPlan(trimmed);
       return;
@@ -762,6 +860,10 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
 
   const handleCreateOrUpdateExportLink = async (customSlug?: string) => {
     if (cafeMembers.length === 0) return;
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      setUrlSyncError('در حالت آفلاین امکان ساخت یا به‌روزرسانی لینک اکسپورت وجود ندارد.');
+      return;
+    }
     const nextSlug = customSlug !== undefined ? customSlug.trim() : savedExportSlug;
     if (customSlug !== undefined && !/^[A-Za-z0-9_-]{3,64}$/.test(nextSlug)) {
       setUrlSyncError(
@@ -838,15 +940,10 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
 
   const handleCopyGeneratedExportLink = async () => {
     if (!savedExportUrl) return;
-    try {
-      await navigator.clipboard.writeText(savedExportUrl);
-    } catch {
-      const el = document.createElement('textarea');
-      el.value = savedExportUrl;
-      document.body.appendChild(el);
-      el.select();
-      document.execCommand('copy');
-      document.body.removeChild(el);
+    const res = await copyTextToClipboard(savedExportUrl);
+    if (!res.ok) {
+      setUrlSyncError(res.errorMessage || 'امکان کپی لینک در کلیپ‌بورد وجود ندارد.');
+      return;
     }
     triggerHaptic('confirm', preferences.hapticFeedbackEnabled);
     setCopiedExportLink(true);
@@ -857,6 +954,11 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
     const trimmed = syncUrlInput.trim();
     if (!trimmed || !/^https?:\/\//i.test(trimmed)) {
       setUrlSyncError('لینک مقصد معتبر نیست.');
+      setPendingPushConfirm(false);
+      return;
+    }
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      setUrlSyncError('در حالت آفلاین امکان ارسال به لینک اینترنتی وجود ندارد.');
       setPendingPushConfirm(false);
       return;
     }
@@ -1225,8 +1327,13 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
                       onClick={() => {
                         triggerHaptic('confirm', preferences.hapticFeedbackEnabled);
                         setMenuImportError(null);
-                        downloadCafeMenuCsv(cafeMenu);
-                        setAudioStatusMsg('فایل منوی کافه دانلود شد.');
+                        void downloadCafeMenuCsv(cafeMenu).then((res) => {
+                          if (res.ok) {
+                            setAudioStatusMsg('فایل منوی کافه ذخیره شد.');
+                          } else if (res.errorMessage) {
+                            setMenuImportError(res.errorMessage);
+                          }
+                        });
                       }}
                       title="خروجی فایل منو"
                       aria-label="خروجی منو"
@@ -1256,29 +1363,29 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
                       type="file"
                       accept=".csv,.json,.txt,text/csv,application/json,text/plain"
                       className="hidden"
-                      onChange={(e) => {
+                      onChange={async (e) => {
                         const file = e.target.files?.[0];
                         e.target.value = '';
                         if (!file) return;
-                        const reader = new FileReader();
-                        reader.onload = () => {
-                          try {
-                            const text = typeof reader.result === 'string' ? reader.result : '';
-                            const imported = parseCafeMenuImport(text);
-                            onUpdateCafeMenu(imported);
-                            setMenuImportError(null);
-                            setEditingMenuItemId(null);
-                            triggerHaptic('confirm', preferences.hapticFeedbackEnabled);
-                            setAudioStatusMsg(
-                              `منوی کافه با ${toPersianDigits(imported.length)} آیتم به‌روزرسانی شد.`
-                            );
-                          } catch (err) {
-                            setMenuImportError(
-                              err instanceof Error ? err.message : 'فایل منو معتبر نیست.'
-                            );
-                          }
-                        };
-                        reader.readAsText(file, 'utf-8');
+                        const readRes = await readTextFileFromInput(file);
+                        if (!readRes.ok) {
+                          setMenuImportError(readRes.errorMessage || 'خطا در خواندن فایل منو.');
+                          return;
+                        }
+                        try {
+                          const imported = parseCafeMenuImport(readRes.content);
+                          onUpdateCafeMenu(imported);
+                          setMenuImportError(null);
+                          setEditingMenuItemId(null);
+                          triggerHaptic('confirm', preferences.hapticFeedbackEnabled);
+                          setAudioStatusMsg(
+                            `منوی کافه با ${toPersianDigits(imported.length)} آیتم به‌روزرسانی شد.`
+                          );
+                        } catch (err) {
+                          setMenuImportError(
+                            err instanceof Error ? err.message : 'فایل منو معتبر نیست.'
+                          );
+                        }
                       }}
                     />
 
@@ -2057,6 +2164,230 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
               </div>
             </section>
 
+            {/* Last Move Cards Editor (کارت‌های حرکت آخر شهروند مافیا) */}
+            <section className="space-y-3 pt-4 border-t border-slate-200 dark:border-white/8">
+              <div className="flex items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
+                    <Sparkles className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
+                    <span>کارت‌های حرکت آخر (شهروند مافیا)</span>
+                  </h3>
+                  <p className="text-[0.6875rem] text-slate-500 dark:text-slate-400 mt-0.5 tabular-nums">
+                    {toPersianDigits(lastMoveCards.filter((c) => c.enabled).length)} کارت فعال از{' '}
+                    {toPersianDigits(lastMoveCards.length)} کارت
+                  </p>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    triggerHaptic('tap', preferences.hapticFeedbackEnabled);
+                    setShowLastMoveEditor((prev) => !prev);
+                  }}
+                  className="min-h-[34px] px-2.5 rounded-xl border border-slate-300 dark:border-white/12 bg-slate-100 dark:bg-[#161B28] hover:bg-slate-200 dark:hover:bg-white/10 text-[0.6875rem] font-bold text-slate-800 dark:text-slate-200 inline-flex items-center gap-1 cursor-pointer shrink-0"
+                >
+                  <span>{showLastMoveEditor ? 'بستن' : 'ویرایش'}</span>
+                  {showLastMoveEditor ? (
+                    <ChevronUp className="w-3.5 h-3.5" />
+                  ) : (
+                    <ChevronDown className="w-3.5 h-3.5" />
+                  )}
+                </button>
+              </div>
+
+              {showLastMoveEditor && (
+                <div className="rounded-2xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#090B10] p-3 space-y-3">
+                  {/* Add New Last Move Card */}
+                  <div className="rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#121620] p-2.5 space-y-2">
+                    <input
+                      type="text"
+                      value={newLastMoveTitle}
+                      onChange={(e) => setNewLastMoveTitle(e.target.value)}
+                      placeholder="نام کارت حرکت آخر جدید (مثلاً: عفو شهر)..."
+                      className="w-full min-h-[38px] rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#090B10] px-3 text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-amber-500"
+                    />
+                    <textarea
+                      rows={2}
+                      value={newLastMoveDesc}
+                      onChange={(e) => setNewLastMoveDesc(e.target.value)}
+                      placeholder="توضیح اثر کارت در بازی..."
+                      className="w-full rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#090B10] p-2.5 text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-amber-500"
+                    />
+                    <div className="flex items-center justify-between gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          triggerHaptic('tap', preferences.hapticFeedbackEnabled);
+                          onUpdateLastMoveCards(DEFAULT_LAST_MOVE_CARDS);
+                          setEditingLastMoveId(null);
+                          setAudioStatusMsg('کارت‌های حرکت آخر به حالت پیش‌فرض بازگشتند.');
+                        }}
+                        className="min-h-[34px] px-2.5 rounded-lg text-[0.6875rem] font-semibold text-slate-500 dark:text-slate-400 hover:text-amber-600 dark:hover:text-amber-300 inline-flex items-center gap-1 cursor-pointer"
+                      >
+                        <RotateCcw className="w-3 h-3" />
+                        <span>پیش‌فرض</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        disabled={!newLastMoveTitle.trim()}
+                        onClick={() => {
+                          const title = newLastMoveTitle.trim();
+                          if (!title) return;
+                          triggerHaptic('confirm', preferences.hapticFeedbackEnabled);
+                          onUpdateLastMoveCards([
+                            ...lastMoveCards,
+                            {
+                              id: generateLocalId('lm'),
+                              title,
+                              description: newLastMoveDesc.trim() || 'کارت حرکت آخر سفارشی',
+                              enabled: true,
+                              isBuiltIn: false,
+                            },
+                          ]);
+                          setNewLastMoveTitle('');
+                          setNewLastMoveDesc('');
+                        }}
+                        className="min-h-[36px] px-3.5 rounded-xl bg-amber-500 hover:bg-amber-400 disabled:opacity-40 text-slate-950 font-extrabold text-xs inline-flex items-center gap-1 cursor-pointer disabled:cursor-not-allowed"
+                      >
+                        <Plus className="w-3.5 h-3.5" />
+                        <span>افزودن کارت</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Cards List */}
+                  <div className="divide-y divide-slate-200/80 dark:divide-white/8 rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#121620] max-h-80 overflow-y-auto">
+                    {lastMoveCards.length === 0 ? (
+                      <p className="py-5 text-center text-xs text-slate-500 dark:text-slate-400">
+                        کارتی ثبت نشده است. کارت جدید اضافه کنید یا روی «پیش‌فرض» بزنید.
+                      </p>
+                    ) : (
+                      lastMoveCards.map((card) => {
+                        const isEditing = editingLastMoveId === card.id;
+
+                        if (isEditing) {
+                          return (
+                            <div key={card.id} className="p-2.5 space-y-2 bg-amber-500/6">
+                              <input
+                                type="text"
+                                value={editLastMoveTitle}
+                                onChange={(e) => setEditLastMoveTitle(e.target.value)}
+                                placeholder="نام کارت..."
+                                className="w-full min-h-[36px] rounded-lg border border-slate-300 dark:border-white/12 bg-white dark:bg-[#090B10] px-2.5 text-xs font-bold text-slate-900 dark:text-slate-100 focus:outline-none focus:border-amber-500"
+                              />
+                              <textarea
+                                rows={2}
+                                value={editLastMoveDesc}
+                                onChange={(e) => setEditLastMoveDesc(e.target.value)}
+                                placeholder="توضیح کارت..."
+                                className="w-full rounded-lg border border-slate-300 dark:border-white/12 bg-white dark:bg-[#090B10] p-2 text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:border-amber-500"
+                              />
+                              <div className="flex items-center justify-end gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={() => setEditingLastMoveId(null)}
+                                  className="min-h-[30px] px-2.5 rounded-lg border border-slate-300 dark:border-white/12 text-[0.6875rem] font-bold text-slate-600 dark:text-slate-300 cursor-pointer"
+                                >
+                                  انصراف
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={!editLastMoveTitle.trim()}
+                                  onClick={() => {
+                                    const cleanTitle = editLastMoveTitle.trim();
+                                    if (!cleanTitle) return;
+                                    triggerHaptic('confirm', preferences.hapticFeedbackEnabled);
+                                    onUpdateLastMoveCards(
+                                      lastMoveCards.map((c) =>
+                                        c.id === card.id
+                                          ? {
+                                              ...c,
+                                              title: cleanTitle,
+                                              description: editLastMoveDesc.trim(),
+                                            }
+                                          : c
+                                      )
+                                    );
+                                    setEditingLastMoveId(null);
+                                  }}
+                                  className="min-h-[30px] px-3 rounded-lg bg-amber-500 text-slate-950 text-[0.6875rem] font-extrabold cursor-pointer disabled:opacity-40"
+                                >
+                                  ذخیره
+                                </button>
+                              </div>
+                            </div>
+                          );
+                        }
+
+                        return (
+                          <div
+                            key={card.id}
+                            className="px-3 py-2.5 flex items-start justify-between gap-2"
+                          >
+                            <label className="flex items-start gap-2.5 min-w-0 flex-1 cursor-pointer">
+                              <input
+                                type="checkbox"
+                                checked={card.enabled}
+                                onChange={() => {
+                                  triggerHaptic('tap', preferences.hapticFeedbackEnabled);
+                                  onUpdateLastMoveCards(
+                                    lastMoveCards.map((c) =>
+                                      c.id === card.id ? { ...c, enabled: !c.enabled } : c
+                                    )
+                                  );
+                                }}
+                                className="mt-1 w-4 h-4 accent-amber-500 shrink-0 cursor-pointer"
+                              />
+                              <div className="min-w-0">
+                                <div className="text-xs font-bold text-slate-900 dark:text-slate-100">
+                                  {card.title}
+                                </div>
+                                {card.description && (
+                                  <p className="text-[0.6875rem] text-slate-500 dark:text-slate-400 mt-0.5 leading-relaxed">
+                                    {card.description}
+                                  </p>
+                                )}
+                              </div>
+                            </label>
+
+                            <div className="flex items-center gap-1 shrink-0">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  triggerHaptic('tap', preferences.hapticFeedbackEnabled);
+                                  setEditingLastMoveId(card.id);
+                                  setEditLastMoveTitle(card.title);
+                                  setEditLastMoveDesc(card.description);
+                                }}
+                                aria-label={`ویرایش ${card.title}`}
+                                className="w-8 h-8 rounded-lg border border-slate-200 dark:border-white/10 hover:border-amber-500/50 text-slate-600 dark:text-slate-300 flex items-center justify-center cursor-pointer"
+                              >
+                                <Pencil className="w-3.5 h-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  triggerHaptic('tap', preferences.hapticFeedbackEnabled);
+                                  onUpdateLastMoveCards(
+                                    lastMoveCards.filter((c) => c.id !== card.id)
+                                  );
+                                }}
+                                aria-label={`حذف ${card.title}`}
+                                className="w-8 h-8 rounded-lg border border-red-500/25 bg-red-500/8 hover:bg-red-500/18 text-red-600 dark:text-red-400 flex items-center justify-center cursor-pointer"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      })
+                    )}
+                  </div>
+                </div>
+              )}
+            </section>
+
             {/* Card Visual Theme */}
             <section className="space-y-3 pt-4 border-t border-slate-200 dark:border-white/8">
               <div className="rounded-2xl border border-slate-200 dark:border-white/8 bg-slate-50 dark:bg-[#090B10] p-4 space-y-3.5">
@@ -2303,8 +2634,13 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
                     disabled={cafeMembers.length === 0}
                     onClick={() => {
                       triggerHaptic('confirm', preferences.hapticFeedbackEnabled);
-                      downloadCafeMembersBackup(cafeMembers);
-                      setAudioStatusMsg('فایل اعضا دانلود شد.');
+                      void downloadCafeMembersBackup(cafeMembers).then((res) => {
+                        if (res.ok) {
+                          setAudioStatusMsg('فایل اعضا با موفقیت ذخیره شد.');
+                        } else if (res.errorMessage) {
+                          setAudioStatusMsg(res.errorMessage);
+                        }
+                      });
                     }}
                     className="min-h-11 px-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 disabled:opacity-45 text-white font-extrabold text-xs inline-flex items-center justify-center gap-1 cursor-pointer shadow-xs whitespace-nowrap"
                   >
@@ -2400,7 +2736,7 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
                                 void handleCreateOrUpdateExportLink(exportSlugDraft);
                               }
                             }}
-                            placeholder="dialogue-club"
+                            placeholder="clubman-club"
                             className="flex-1 min-w-0 bg-transparent px-1 text-xs font-bold text-slate-900 dark:text-slate-100 text-left focus:outline-none"
                           />
                           <span dir="ltr" className="text-[0.6875rem] text-slate-400 shrink-0">
@@ -2886,6 +3222,119 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
                     </div>
                   </div>
                 )}
+              </div>
+            </section>
+
+            {/* Mobile Permissions & Android 8+ Offline/Capacitor Compatibility */}
+            <section className="space-y-3 pt-4 border-t border-slate-200 dark:border-white/8">
+              <div className="rounded-2xl border border-slate-200 dark:border-white/8 bg-slate-50 dark:bg-[#090B10] p-4 space-y-3.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <Smartphone className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                    <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">
+                      مجوزها، اجرای آفلاین و نسخه اندروید ۸+
+                    </h3>
+                  </div>
+
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    <span className="px-2 py-0.5 rounded-lg border border-emerald-500/35 bg-emerald-500/10 text-[0.6875rem] font-extrabold text-emerald-700 dark:text-emerald-300">
+                      زوم قفل شده
+                    </span>
+                    <PWAInstallButton />
+                  </div>
+                </div>
+
+                <div className="rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#121620] px-3 py-2.5 flex flex-wrap items-center justify-between gap-2 text-[0.6875rem] text-slate-600 dark:text-slate-300">
+                  <span className="font-bold">
+                    {androidRuntimeInfo.isCapacitorNative
+                      ? 'محیط اجرا: اپ بومی اندروید (Capacitor)'
+                      : androidRuntimeInfo.isAndroid
+                      ? `محیط اجرا: اندروید ${androidRuntimeInfo.androidMajorVersion ? toPersianDigits(androidRuntimeInfo.androidMajorVersion) : ''} ${androidRuntimeInfo.hasNativeBridge ? '(پوسته بومی)' : '(مرورگر / وب)'}`
+                      : 'سازگار با اندروید ۸+، آفلاین کامل و Capacitor'}
+                  </span>
+                  <span className="font-extrabold text-amber-700 dark:text-amber-300">
+                    {smsCapability.supportsSilentDirectSend
+                      ? `ارسال مستقیم پیامک (${smsCapability.mode === 'capacitor' ? 'Capacitor' : 'پوسته بومی'})`
+                      : 'ارسال پیامک با اپلیکیشن پیش‌فرض دستگاه'}
+                  </span>
+                </div>
+
+                <div className="space-y-2">
+                  {mobilePermissions.map((item) => {
+                    const isGranted = item.status === 'granted';
+                    const isPermDenied = item.status === 'denied-permanently';
+                    const isDenied = item.status === 'denied';
+                    const isPrompt = item.status === 'prompt';
+                    const statusLabel = isGranted
+                      ? 'مجاز'
+                      : isPermDenied
+                      ? 'مسدود دائمی'
+                      : isDenied
+                      ? 'رد شده'
+                      : isPrompt
+                      ? 'نیاز به تایید'
+                      : 'جایگزین وب';
+                    const statusBadgeClass = isGranted
+                      ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                      : isPermDenied || isDenied
+                      ? 'bg-rose-500/15 text-rose-700 dark:text-rose-300'
+                      : isPrompt
+                      ? 'bg-amber-500/15 text-amber-800 dark:text-amber-300'
+                      : 'bg-slate-200/80 dark:bg-white/10 text-slate-700 dark:text-slate-300';
+
+                    return (
+                      <div
+                        key={item.key}
+                        className="rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#121620] px-3 py-2.5 flex items-center justify-between gap-2.5"
+                      >
+                        <div className="min-w-0 flex-1 space-y-0.5">
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <span className="text-xs font-extrabold text-slate-900 dark:text-slate-100">
+                              {item.title}
+                            </span>
+                            <span
+                              className={`px-1.5 py-0.5 rounded text-[0.625rem] font-extrabold ${statusBadgeClass}`}
+                            >
+                              {statusLabel}
+                            </span>
+                          </div>
+                          <p className="text-[0.6875rem] text-slate-500 dark:text-slate-400 leading-relaxed">
+                            {item.description}
+                          </p>
+                        </div>
+
+                        <button
+                          type="button"
+                          disabled={isRequestingPermissions}
+                          onClick={() => void handleRequestSinglePermission(item.key)}
+                          className={`min-h-9 px-3 rounded-xl text-xs font-extrabold shrink-0 cursor-pointer transition-colors disabled:opacity-50 ${
+                            isGranted
+                              ? 'border border-emerald-500/35 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/20'
+                              : isPermDenied
+                              ? 'border border-rose-500/35 bg-rose-500/10 text-rose-700 dark:text-rose-300 hover:bg-rose-500/20'
+                              : 'bg-amber-500 hover:bg-amber-400 text-slate-950'
+                          }`}
+                        >
+                          {isGranted ? 'بررسی مجدد' : isPermDenied ? 'بررسی وضعیت' : 'درخواست اجازه'}
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                <button
+                  type="button"
+                  disabled={isRequestingPermissions}
+                  onClick={() => void handleRequestAllMobilePermissions()}
+                  className="w-full min-h-11 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-55 text-white font-extrabold text-xs sm:text-sm inline-flex items-center justify-center gap-2 cursor-pointer shadow-xs transition-colors"
+                >
+                  <ShieldCheck className="w-4 h-4 shrink-0" />
+                  <span>
+                    {isRequestingPermissions
+                      ? 'در حال بررسی مجوزها...'
+                      : 'بررسی و درخواست مجوزهای موبایل (مخاطبین، تماس، پیامک، اعلان)'}
+                  </span>
+                </button>
               </div>
             </section>
 

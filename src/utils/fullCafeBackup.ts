@@ -12,12 +12,14 @@ import {
   Scenario,
 } from '../types/game';
 import { normalizeBirthDate } from './jalali';
+import { saveTextFile } from './mobileFiles';
 import {
   generateLocalId,
   getMemberPhones,
   syncMemberPhoneFields,
   toPersianDigits,
 } from './persian';
+import { sanitizeAlternateNames, sanitizeScenarioVariants } from './roleBank';
 import {
   clampUiScale,
   createDefaultLobbySeats,
@@ -29,6 +31,7 @@ import {
   loadLastMoveCards,
   loadRosters,
   normalizeCafeMenuItems,
+  normalizeLastMoveCards,
   sanitizeMenuOrdersRecord,
 } from './storage';
 
@@ -45,7 +48,7 @@ export interface FullCafeBackupData {
 }
 
 export interface FullCafeBackupPayload {
-  app: 'Dialogue';
+  app: 'ClubMan';
   type: 'full-cafe-backup';
   version: 1;
   exportedAt: string;
@@ -84,7 +87,7 @@ export function buildFullCafeBackupPayload(
   >
 ): FullCafeBackupPayload {
   return {
-    app: 'Dialogue',
+    app: 'ClubMan',
     type: 'full-cafe-backup',
     version: 1,
     exportedAt: new Date().toISOString(),
@@ -117,7 +120,7 @@ export function serializeFullCafeBackup(
   return JSON.stringify(buildFullCafeBackupPayload(input), null, 2);
 }
 
-export function downloadFullCafeBackup(
+export async function downloadFullCafeBackup(
   input: Pick<
     FullCafeBackupData,
     | 'scenarios'
@@ -128,18 +131,15 @@ export function downloadFullCafeBackup(
     | 'homeLobbyPlayers'
     | 'preferences'
   >
-): void {
+) {
   const json = serializeFullCafeBackup(input);
-  const blob = new Blob([json], { type: 'application/json;charset=utf-8' });
-  const url = URL.createObjectURL(blob);
   const datePart = new Date().toISOString().slice(0, 10);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = `dialogue-full-backup-${datePart}.json`;
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  URL.revokeObjectURL(url);
+  return saveTextFile({
+    filename: `clubman-full-backup-${datePart}.json`,
+    content: json,
+    mimeType: 'application/json;charset=utf-8',
+    shareTitle: 'بکاپ کامل ClubMan',
+  });
 }
 
 export function parseFullCafeBackup(rawText: string): FullCafeBackupPayload {
@@ -170,7 +170,7 @@ export function parseFullCafeBackup(rawText: string): FullCafeBackupPayload {
     !Array.isArray(rawData.cafeMembers) &&
     typeof rawData.preferences !== 'object'
   ) {
-    throw new Error('این فایل شامل اطلاعات بکاپ کامل کافه دیالوگ نیست.');
+    throw new Error('این فایل شامل اطلاعات بکاپ کامل ClubMan نیست.');
   }
 
   const scenarios = Array.isArray(rawData.scenarios)
@@ -181,8 +181,23 @@ export function parseFullCafeBackup(rawText: string): FullCafeBackupPayload {
     throw new Error('لیست سناریوها در فایل بکاپ خالی یا نامعتبر است.');
   }
 
-  const customBankRoles = Array.isArray(rawData.customBankRoles)
+  const customBankRoles: RoleBankItem[] = Array.isArray(rawData.customBankRoles)
     ? (rawData.customBankRoles as RoleBankItem[])
+        .filter((item) => Boolean(item && typeof item === 'object' && typeof item.name === 'string'))
+        .map((item) => {
+          const alternateNames = sanitizeAlternateNames(item.alternateNames, item.name);
+          const scenarioVariants = sanitizeScenarioVariants(item.scenarioVariants);
+          const counterpartRole =
+            typeof item.counterpartRole === 'string' && item.counterpartRole.trim()
+              ? item.counterpartRole.trim()
+              : undefined;
+          return {
+            ...item,
+            ...(counterpartRole ? { counterpartRole } : { counterpartRole: undefined }),
+            ...(alternateNames.length > 0 ? { alternateNames } : { alternateNames: undefined }),
+            ...(scenarioVariants.length > 0 ? { scenarioVariants } : { scenarioVariants: undefined }),
+          };
+        })
     : [];
 
   const cafeMembers: CafeMember[] = Array.isArray(rawData.cafeMembers)
@@ -349,7 +364,7 @@ export function parseFullCafeBackup(rawText: string): FullCafeBackupPayload {
   };
 
   const lastMoveCards = Array.isArray(rawData.lastMoveCards)
-    ? (rawData.lastMoveCards as LastMoveCard[])
+    ? normalizeLastMoveCards(rawData.lastMoveCards)
     : undefined;
 
   const rosters: SavedRoster[] | undefined = Array.isArray(rawData.rosters)
@@ -386,7 +401,7 @@ export function parseFullCafeBackup(rawText: string): FullCafeBackupPayload {
     : undefined;
 
   return {
-    app: 'Dialogue',
+    app: 'ClubMan',
     type: 'full-cafe-backup',
     version: 1,
     exportedAt:

@@ -1,6 +1,9 @@
 import React, { useState } from 'react';
 import { Check, Copy, Download, FileText, Share2, X } from 'lucide-react';
 import { Scenario } from '../../types/game';
+import { copyTextToClipboard } from '../../utils/mobileClipboard';
+import { saveTextFile } from '../../utils/mobileFiles';
+import { getCapacitorPlugins } from '../../utils/mobilePermissions';
 import {
   downloadScenarioPersianTextFile,
   encodeScenarioShareCode,
@@ -20,50 +23,58 @@ export const ShareScenarioModal: React.FC<ShareScenarioModalProps> = ({
   const [copiedType, setCopiedType] = useState<'text' | 'code' | null>(null);
 
   const shareCode = encodeScenarioShareCode(scenario);
-  const canNativeShare = typeof navigator !== 'undefined' && typeof navigator.share === 'function';
+  const hasCapacitorShare = Boolean(getCapacitorPlugins()?.Share?.share);
+  const canNativeShare =
+    hasCapacitorShare ||
+    (typeof navigator !== 'undefined' && typeof navigator.share === 'function');
 
   const copyText = async (text: string, type: 'text' | 'code') => {
-    try {
-      await navigator.clipboard.writeText(text);
-      setCopiedType(type);
-      window.setTimeout(() => setCopiedType(null), 2200);
-    } catch {
-      const el = document.createElement('textarea');
-      el.value = text;
-      document.body.appendChild(el);
-      el.select();
-      document.execCommand('copy');
-      document.body.removeChild(el);
+    const res = await copyTextToClipboard(text);
+    if (res.ok) {
       setCopiedType(type);
       window.setTimeout(() => setCopiedType(null), 2200);
     }
   };
 
   const handleDownloadEditedTxt = () => {
-    // If user didn't modify text, use helper; if modified, download exact edited text
+    // If user didn't modify text, use helper; if modified, save exact edited text
     if (persianText === serializeScenarioToPersianText(scenario)) {
-      downloadScenarioPersianTextFile(scenario);
+      void downloadScenarioPersianTextFile(scenario);
       return;
     }
-    const blob = new Blob(['\uFEFF' + persianText], { type: 'text/plain;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `${scenario.name.replace(/\s+/g, '_')}.txt`;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
+    void saveTextFile({
+      filename: `${scenario.name.replace(/\s+/g, '_')}.txt`,
+      content: persianText,
+      mimeType: 'text/plain;charset=utf-8',
+      includeUtf8Bom: true,
+      shareTitle: `سناریوی ${scenario.name} — ClubMan`,
+    });
   };
 
   const handleNativeShare = async () => {
-    try {
-      await navigator.share({
-        title: `سناریوی ${scenario.name} — دیالوگ`,
-        text: persianText,
-      });
-    } catch {
-      // User cancelled native share sheet
+    const shareTitle = `سناریوی ${scenario.name} — ClubMan`;
+    const plugins = getCapacitorPlugins();
+    if (plugins?.Share?.share) {
+      try {
+        await plugins.Share.share({
+          title: shareTitle,
+          text: persianText,
+          dialogTitle: shareTitle,
+        });
+        return;
+      } catch {
+        // User cancelled or fall through to navigator.share if available
+      }
+    }
+    if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+      try {
+        await navigator.share({
+          title: shareTitle,
+          text: persianText,
+        });
+      } catch {
+        // User cancelled native share sheet
+      }
     }
   };
 

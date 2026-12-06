@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import {
+  ArrowLeftRight,
   ArrowRight,
   BookOpen,
   Copy,
@@ -11,6 +12,7 @@ import {
   Save,
   Share2,
   Sparkles,
+  Tag,
   Trash2,
   Users,
   X,
@@ -19,6 +21,7 @@ import { ROLE_COLOR_PALETTE } from '../../data/defaultScenarios';
 import { RoleDefinition, Scenario, ScenarioTier, ScenarioTierKey } from '../../types/game';
 import { triggerHaptic } from '../../utils/haptics';
 import { generateLocalId, getReadableRoleColor, getTotalRoleCount, hexToRgba, toPersianDigits } from '../../utils/persian';
+import { isRedundantText } from '../../utils/roleBank';
 import {
   downloadScenarioPersianTextFile,
   parsePersianTextScenario,
@@ -828,6 +831,39 @@ export const ScenarioEditorScreen: React.FC<ScenarioEditorScreenProps> = ({
                       </button>
                     </div>
                   </div>
+
+                  {/* Counterpart role, alternate names & non-redundant special ability */}
+                  {((role.alternateNames && role.alternateNames.length > 0) ||
+                    role.counterpartRole?.trim() ||
+                    (role.specialAbility?.trim() &&
+                      !isRedundantText(role.specialAbility, [role.description]))) && (
+                    <div className="space-y-1 text-xs leading-relaxed">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {role.alternateNames && role.alternateNames.length > 0 && (
+                          <div className="inline-flex items-center gap-1 rounded-md border border-slate-200 dark:border-white/10 bg-white dark:bg-[#090B10] px-2 py-0.5 text-[0.6875rem] font-semibold text-slate-600 dark:text-slate-300">
+                            <Tag className="w-3 h-3 shrink-0" />
+                            <span>نام‌های دیگر: {role.alternateNames.join('، ')}</span>
+                          </div>
+                        )}
+                        {role.counterpartRole?.trim() && (
+                          <div className="inline-flex items-center gap-1 rounded-md border border-rose-500/25 bg-rose-500/8 px-2 py-0.5 text-[0.6875rem] font-semibold text-rose-700 dark:text-rose-300">
+                            <ArrowLeftRight className="w-3 h-3 shrink-0" />
+                            <span>نقش مقابل: {role.counterpartRole.trim()}</span>
+                          </div>
+                        )}
+                      </div>
+                      {role.specialAbility?.trim() &&
+                        !isRedundantText(role.specialAbility, [role.description]) && (
+                        <div className="rounded-xl border border-purple-500/30 bg-purple-500/10 px-2.5 py-1.5 text-purple-900 dark:text-purple-200 flex items-start gap-1.5">
+                          <Sparkles className="w-3.5 h-3.5 text-purple-600 dark:text-purple-300 shrink-0 mt-0.5" />
+                          <div>
+                            <span className="font-bold">توانایی ویژه: </span>
+                            {role.specialAbility.trim()}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  )}
 
                   {/* Inline editable short description */}
                   <div>

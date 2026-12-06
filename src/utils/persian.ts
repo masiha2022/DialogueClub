@@ -8,6 +8,7 @@ import {
   RoleDefinition,
   RoleTeam,
 } from '../types/game';
+import { buildSmsIntentUri } from './mobileSms';
 
 const PERSIAN_DIGITS = ['۰', '۱', '۲', '۳', '۴', '۵', '۶', '۷', '۸', '۹'];
 
@@ -169,16 +170,22 @@ export function membersShareAnyPhone(
 }
 
 /**
- * Converts a local/international phone string into international digits without leading + or 00
- * (e.g. "09128357950" -> "989128357950") for Telegram/WhatsApp deep links.
+ * Converts a local/international phone string into international digits starting with 98 instead of leading 0
+ * (e.g. "09128357950" -> "989128357950") for Bale, Telegram, and WhatsApp messenger links.
  */
 export function toInternationalPhoneDigits(phone: string): string {
   const digits = toEnglishDigits(phone).replace(/\D/g, '');
   if (!digits) return '';
+  if (digits.startsWith('00980')) {
+    return `98${digits.slice(5)}`;
+  }
   if (digits.startsWith('00')) {
     return digits.slice(2);
   }
-  if (digits.startsWith('0') && digits.length >= 10) {
+  if (digits.startsWith('980')) {
+    return `98${digits.slice(3)}`;
+  }
+  if (digits.startsWith('0')) {
     return `98${digits.slice(1)}`;
   }
   if (digits.length === 10 && digits.startsWith('9')) {
@@ -188,7 +195,7 @@ export function toInternationalPhoneDigits(phone: string): string {
 }
 
 /**
- * Builds a Bale chat URL using international phone digits (e.g. https://ble.ir/989100043503).
+ * Builds a Bale chat URL using international phone digits with 98 replacing leading 0 (e.g. https://ble.ir/989100043503).
  */
 export function buildBaleHref(phone: string): string {
   const intl = toInternationalPhoneDigits(phone);
@@ -207,7 +214,7 @@ export function buildMemberContactHref(
   }
   if (method === 'telegram') {
     const intl = toInternationalPhoneDigits(phone);
-    return intl ? `https://t.me/${intl}` : '#';
+    return intl ? `https://t.me/+${intl}` : '#';
   }
   if (method === 'whatsapp') {
     const intl = toInternationalPhoneDigits(phone);
@@ -371,7 +378,7 @@ export function buildBaristaOrderMessage(
     return `${seatNum}. ${label}: ${items.join('، ')}`;
   });
 
-  const lines = ['گزارش کافه دیالوگ', timestampLine];
+  const lines = ['گزارش سفارش ClubMan', timestampLine];
   if (orderSummaryLines.length > 0) {
     lines.push('', 'خلاصه سفارشات:', ...orderSummaryLines);
   }
@@ -408,9 +415,7 @@ export function buildDirectMessageHref(
       ? `https://wa.me/${intl}?text=${encodeURIComponent(body)}`
       : `https://wa.me/${intl}`;
   }
-  const dial = normalizePhoneForMatch(trimmed) || toEnglishDigits(trimmed).replace(/[^\d+]/g, '');
-  if (!dial) return '';
-  return body ? `sms:${dial}?body=${encodeURIComponent(body)}` : `sms:${dial}`;
+  return buildSmsIntentUri(trimmed, body);
 }
 
 /**

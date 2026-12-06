@@ -151,12 +151,23 @@ export interface AppPreferences {
   uiScale: number;
 }
 
+export interface RoleScenarioVariant {
+  scenarioId?: string;
+  scenarioName: string;
+  aliasName?: string;
+  specialAbility?: string;
+}
+
 export interface RoleDefinition {
   id: string;
   name: string;
   count: number;
   description: string;
   roleplayTip?: string;
+  counterpartRole?: string;
+  alternateNames?: string[];
+  specialAbility?: string;
+  scenarioVariants?: RoleScenarioVariant[];
   color: string;
   icon: RoleIconName;
   team?: RoleTeam;
@@ -168,6 +179,9 @@ export interface RoleBankItem {
   name: string;
   description: string;
   roleplayTip?: string;
+  counterpartRole?: string;
+  alternateNames?: string[];
+  scenarioVariants?: RoleScenarioVariant[];
   color: string;
   icon: RoleIconName;
   team?: RoleTeam;
@@ -234,7 +248,6 @@ export interface AssignedPlayerRole {
 
 export type AppScreen =
   | 'home'
-  | 'cafe-about'
   | 'cafe-members'
   | 'scenarios'
   | 'role-bank'

@@ -1,13 +1,15 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { motion } from 'motion/react';
-import { Check, EyeOff, Fingerprint, ShieldCheck, Timer, X } from 'lucide-react';
+import { ArrowLeftRight, Check, EyeOff, Fingerprint, ShieldCheck, Sparkles, Tag, Timer, X } from 'lucide-react';
 import { useWakeLock } from '../../hooks/useWakeLock';
 import {
   AppPreferences,
   AssignedPlayerRole,
   RevealMode,
+  RoleBankItem,
   ScenarioVisualThemeId,
 } from '../../types/game';
+import { resolveRoleCardMeta } from '../../utils/roleBank';
 import { triggerHaptic } from '../../utils/haptics';
 import {
   getReadableRoleColor,
@@ -32,8 +34,10 @@ import { RoleIcon } from '../RoleIcon';
 
 interface RoleRevealScreenProps {
   deck: AssignedPlayerRole[];
+  scenarioId?: string;
   scenarioName: string;
   tierLabel: string;
+  customBankRoles?: RoleBankItem[];
   visualTheme?: ScenarioVisualThemeId;
   revealMode: RevealMode;
   preferences: AppPreferences;
@@ -47,8 +51,10 @@ const HOLD_EXIT_DURATION_MS = 1200;
 
 export const RoleRevealScreen: React.FC<RoleRevealScreenProps> = ({
   deck,
+  scenarioId,
   scenarioName,
   tierLabel,
+  customBankRoles = [],
   visualTheme,
   revealMode,
   preferences,
@@ -240,6 +246,7 @@ export const RoleRevealScreen: React.FC<RoleRevealScreenProps> = ({
   const glowSoft = hexToRgba(role.color, isDark ? 0.18 : 0.14);
   const borderTint = hexToRgba(readableColor, 0.52);
   const teamLabel = getRoleTeamLabel(inferRoleTeam(role));
+  const cardMeta = resolveRoleCardMeta(role, scenarioId, scenarioName, customBankRoles);
 
   return (
     <div
@@ -471,9 +478,11 @@ export const RoleRevealScreen: React.FC<RoleRevealScreenProps> = ({
                         صندلی {toPersianDigits(playerNumber)}: {teamLabel}
                       </p>
 
-                      {/* 2. عنوان نقش */}
+                      {/* 2. عنوان نقش و نام‌های جایگزین */}
                       <h1
-                        className={`relative z-10 font-extrabold tracking-tight text-balance mb-3.5 ${
+                        className={`relative z-10 font-extrabold tracking-tight text-balance ${
+                          cardMeta.alternateNames.length > 0 ? 'mb-1.5' : 'mb-3.5'
+                        } ${
                           preferences.largeRevealFont
                             ? 'text-3xl sm:text-5xl'
                             : 'text-2xl sm:text-4xl'
@@ -485,6 +494,15 @@ export const RoleRevealScreen: React.FC<RoleRevealScreenProps> = ({
                       >
                         {role.name}
                       </h1>
+
+                      {cardMeta.alternateNames.length > 0 && (
+                        <div className="relative z-10 mb-2.5 inline-flex items-center gap-1 rounded-lg border border-slate-300/70 dark:border-white/15 bg-white/70 dark:bg-black/30 px-2.5 py-0.5 text-[0.6875rem] sm:text-xs font-bold text-slate-700 dark:text-slate-300">
+                          <Tag className="w-3 h-3 shrink-0 opacity-80" />
+                          <span>
+                            نام‌های دیگر: {cardMeta.alternateNames.join('، ')}
+                          </span>
+                        </div>
+                      )}
 
                       {/* 3. آیکون */}
                       <div
@@ -512,8 +530,28 @@ export const RoleRevealScreen: React.FC<RoleRevealScreenProps> = ({
                         {role.description || 'توضیحی برای این نقش ثبت نشده است.'}
                       </p>
 
+                      {cardMeta.counterpartRole && (
+                        <div className="relative z-10 mt-3 rounded-xl border border-rose-500/30 bg-rose-500/10 px-3 py-1.5 max-w-md text-xs sm:text-sm text-rose-900 dark:text-rose-200 leading-relaxed inline-flex items-center gap-1.5">
+                          <ArrowLeftRight className="w-3.5 h-3.5 text-rose-600 dark:text-rose-300 shrink-0" />
+                          <span>
+                            <span className="font-extrabold">نقش مقابل: </span>
+                            {cardMeta.counterpartRole}
+                          </span>
+                        </div>
+                      )}
+
+                      {cardMeta.specialAbility && (
+                        <div className="relative z-10 mt-2.5 rounded-2xl border border-purple-500/35 bg-purple-500/12 px-3.5 py-2 max-w-md text-xs sm:text-sm text-purple-900 dark:text-purple-200 leading-relaxed flex items-start gap-1.5 text-right">
+                          <Sparkles className="w-4 h-4 text-purple-600 dark:text-purple-300 shrink-0 mt-0.5" />
+                          <div>
+                            <span className="font-extrabold">توانایی ویژه: </span>
+                            {cardMeta.specialAbility}
+                          </div>
+                        </div>
+                      )}
+
                       {role.roleplayTip && (
-                        <div className="relative z-10 mt-3 rounded-2xl border border-amber-500/30 bg-amber-500/10 px-3.5 py-2 max-w-md text-xs sm:text-sm text-amber-900 dark:text-amber-200 leading-relaxed">
+                        <div className="relative z-10 mt-2.5 rounded-2xl border border-amber-500/30 bg-amber-500/10 px-3.5 py-2 max-w-md text-xs sm:text-sm text-amber-900 dark:text-amber-200 leading-relaxed">
                           <span className="font-extrabold">نکته: </span>
                           {role.roleplayTip}
                         </div>

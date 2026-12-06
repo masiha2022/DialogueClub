@@ -12,16 +12,23 @@ export default defineConfig(() => {
       tailwindcss(),
       VitePWA({
         registerType: 'autoUpdate',
-        includeAssets: ['favicon.ico', 'apple-touch-icon.png', 'pwa-192x192.png', 'pwa-512x512.png', 'pwa-maskable-512x512.png'],
+        includeAssets: [
+          'app-icon.png',
+          'favicon.ico',
+          'apple-touch-icon.png',
+          'pwa-192x192.png',
+          'pwa-512x512.png',
+          'pwa-maskable-512x512.png',
+        ],
         manifest: {
           id: '/',
-          name: 'دیالوگ — دستیار گرداننده مافیا',
-          short_name: 'دیالوگ',
-          description: 'اپلیکیشن آفلاین دیالوگ برای گردانندگان بازی‌های نقش‌محور مثل مافیا و گرگینه',
+          name: 'ClubMan — دستیار گرداننده مافیا',
+          short_name: 'ClubMan',
+          description: 'اپلیکیشن آفلاین ClubMan برای گردانندگان بازی‌های نقش‌محور و مدیریت باشگاه',
           theme_color: '#090B10',
           background_color: '#090B10',
-          display: 'fullscreen',
-          display_override: ['fullscreen', 'standalone'],
+          display: 'standalone',
+          display_override: ['standalone', 'fullscreen'],
           orientation: 'portrait',
           dir: 'rtl',
           lang: 'fa',
@@ -49,12 +56,19 @@ export default defineConfig(() => {
           ],
         },
         workbox: {
+          cleanupOutdatedCaches: true,
+          clientsClaim: true,
+          skipWaiting: true,
+          navigateFallback: '/index.html',
+          navigateFallbackDenylist: [/^\/api\//],
           globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2,wav,mp3,ogg,webp}'],
           maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
         },
         devOptions: {
-          enabled: true,
-          type: 'module',
+          // Disabled in dev because vite-plugin-pwa's dev entry invokes import.meta.hot.send
+          // immediately on load, throwing SendBeforeConnectError in Vite 8 when HMR is off.
+          // Production builds (npm run build) still generate the full manifest and service worker.
+          enabled: false,
         },
       }),
       // Copies src/assets into dist/ so root-relative URLs like
@@ -87,6 +101,9 @@ export default defineConfig(() => {
       hmr: process.env.DISABLE_HMR !== 'true',
       // Disable file watching when DISABLE_HMR is true to save CPU during agent edits.
       watch: process.env.DISABLE_HMR === 'true' ? null : {},
+    },
+    build: {
+      target: ['es2018', 'chrome61'],
     },
   };
 });

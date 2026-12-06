@@ -9,9 +9,11 @@ import { useWakeLock } from '../../hooks/useWakeLock';
 import {
   ActiveGameSession,
   AppPreferences,
+  LastMoveCard,
   NightTrackId,
 } from '../../types/game';
 import { triggerHaptic } from '../../utils/haptics';
+import { sendMobileNotification } from '../../utils/mobileNotifications';
 import {
   nightAmbient,
   playLastWordsAlarm,
@@ -23,6 +25,11 @@ import { TimerAndAudioTab } from '../moderator/TimerAndAudioTab';
 interface ModeratorToolsScreenProps {
   session: ActiveGameSession | null;
   preferences: AppPreferences;
+  lastMoveCards: LastMoveCard[];
+  usedLastMoveCardIds: string[];
+  onDrawLastMoveCard: (cardId: string) => void;
+  onUndoUsedLastMoveCard: (cardId: string) => void;
+  onResetLastMoveDeck: () => void;
   onUpdatePreferences: (next: AppPreferences) => void;
   onOpenCustomization: () => void;
   onBack: () => void;
@@ -33,6 +40,11 @@ interface ModeratorToolsScreenProps {
 export const ModeratorToolsScreen: React.FC<ModeratorToolsScreenProps> = ({
   session,
   preferences,
+  lastMoveCards,
+  usedLastMoveCardIds,
+  onDrawLastMoveCard,
+  onUndoUsedLastMoveCard,
+  onResetLastMoveDeck,
   onUpdatePreferences,
   onOpenCustomization,
   onBack,
@@ -85,6 +97,13 @@ export const ModeratorToolsScreen: React.FC<ModeratorToolsScreenProps> = ({
             void playTimerEndAlarm(preferences.alarmSoundId, 2);
           }
           triggerHaptic('timerEnd', preferences.vibrateOnTimerEnd);
+          void sendMobileNotification({
+            title: 'پایان زمان — ClubMan',
+            body: session
+              ? `زمان نوبت در سناریوی ${session.scenarioName} به پایان رسید.`
+              : 'زمان تایمر به پایان رسید.',
+            tag: 'dialogue-timer-end',
+          });
         }
         return;
       }
@@ -276,6 +295,12 @@ export const ModeratorToolsScreen: React.FC<ModeratorToolsScreenProps> = ({
           onToggleAmbient={() => void handleToggleAmbient()}
           onChangeAmbientVolume={handleChangeAmbientVolume}
           onSelectNightTrack={(t) => void handleSelectNightTrack(t)}
+          lastMoveCards={lastMoveCards}
+          usedLastMoveCardIds={usedLastMoveCardIds}
+          onDrawLastMoveCard={onDrawLastMoveCard}
+          onUndoUsedLastMoveCard={onUndoUsedLastMoveCard}
+          onResetLastMoveDeck={onResetLastMoveDeck}
+          onOpenLastMoveSettings={onOpenCustomization}
         />
       </main>
     </div>

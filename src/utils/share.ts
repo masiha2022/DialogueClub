@@ -1,7 +1,9 @@
 import { ROLE_COLOR_PALETTE } from '../data/defaultScenarios';
 import { ROLE_ICON_OPTIONS } from '../components/RoleIcon';
 import { RoleDefinition, RoleIconName, Scenario, ScenarioTier, ScenarioTierKey } from '../types/game';
+import { saveTextFile } from './mobileFiles';
 import { generateLocalId, getTotalRoleCount, toPersianDigits } from './persian';
+import { sanitizeAlternateNames, sanitizeScenarioVariants } from './roleBank';
 
 const SHARE_PREFIX = 'RN2:';
 
@@ -95,7 +97,7 @@ function base64ToUtf8(b64: string): string {
  */
 export function serializeScenarioToPersianText(scenario: Scenario): string {
   const lines: string[] = [
-    '=== سناریو دیالوگ ===',
+    '=== سناریو ClubMan ===',
     `نام سناریو: ${scenario.name}`,
     `معرفی کوتاه: ${scenario.tagline}`,
     '',
@@ -113,8 +115,20 @@ export function serializeScenarioToPersianText(scenario: Scenario): string {
       const colorLabel = colorHexToPersianLabel(role.color);
       const iconLabel = iconNameToPersianLabel(role.icon);
       const cleanDesc = role.description.replace(/\s*\n\s*/g, ' ').trim();
+      const extraParts: string[] = [];
+      if (role.counterpartRole?.trim()) {
+        extraParts.push(`نقش مقابل: ${role.counterpartRole.replace(/\s*\n\s*/g, ' ').trim()}`);
+      }
+      if (role.alternateNames && role.alternateNames.length > 0) {
+        extraParts.push(`نام‌های دیگر: ${role.alternateNames.join('، ')}`);
+      }
+      if (role.specialAbility?.trim()) {
+        extraParts.push(`توانایی ویژه: ${role.specialAbility.replace(/\s*\n\s*/g, ' ').trim()}`);
+      }
       lines.push(
-        `نقش: ${role.name} | تعداد: ${toPersianDigits(role.count)} | رنگ: ${colorLabel} | آیکون: ${iconLabel} | توضیح: ${cleanDesc}`
+        `نقش: ${role.name} | تعداد: ${toPersianDigits(role.count)} | رنگ: ${colorLabel} | آیکون: ${iconLabel} | توضیح: ${cleanDesc}${
+          extraParts.length > 0 ? ` | ${extraParts.join(' | ')}` : ''
+        }`
       );
     }
     lines.push('');
@@ -228,6 +242,10 @@ export function parsePersianTextScenario(text: string): Scenario {
         let icon: RoleIconName = 'user';
         let description = '';
 
+        let counterpartRole: string | undefined;
+        let alternateNames: string[] | undefined;
+        let specialAbility: string | undefined;
+
         for (const part of parts) {
           if (part.startsWith('نقش:')) {
             roleName = part.slice('نقش:'.length).trim();
@@ -239,6 +257,19 @@ export function parsePersianTextScenario(text: string): Scenario {
             icon = resolveIconInput(part.slice('آیکون:'.length));
           } else if (part.startsWith('توضیح:')) {
             description = part.slice('توضیح:'.length).trim();
+          } else if (part.startsWith('نقش مقابل:')) {
+            const cp = part.slice('نقش مقابل:'.length).trim();
+            if (cp) counterpartRole = cp;
+          } else if (part.startsWith('نام‌های دیگر:')) {
+            const alts = part
+              .slice('نام‌های دیگر:'.length)
+              .split(/[،,]+/)
+              .map((s) => s.trim())
+              .filter(Boolean);
+            if (alts.length > 0) alternateNames = alts;
+          } else if (part.startsWith('توانایی ویژه:')) {
+            const spec = part.slice('توانایی ویژه:'.length).trim();
+            if (spec) specialAbility = spec;
           }
         }
 
@@ -250,6 +281,9 @@ export function parsePersianTextScenario(text: string): Scenario {
             color,
             icon,
             description,
+            ...(counterpartRole ? { counterpartRole } : {}),
+            ...(alternateNames ? { alternateNames } : {}),
+            ...(specialAbility ? { specialAbility } : {}),
           });
         }
         continue;
@@ -349,13 +383,33 @@ export function encodeScenarioShareCode(scenario: Scenario): string {
 }
 
 function sanitizeRole(raw: Partial<RoleDefinition>): RoleDefinition {
+  const name = typeof raw.name === 'string' && raw.name.trim() ? raw.name.trim() : 'نقش بدون نام';
+  const alternateNames = sanitizeAlternateNames(raw.alternateNames, name);
+  const scenarioVariants = sanitizeScenarioVariants(raw.scenarioVariants);
+  const counterpartRole =
+    typeof raw.counterpartRole === 'string' && raw.counterpartRole.trim()
+      ? raw.counterpartRole.trim()
+      : undefined;
+  const specialAbility =
+    typeof raw.specialAbility === 'string' && raw.specialAbility.trim()
+      ? raw.specialAbility.trim()
+      : undefined;
   return {
     id: typeof raw.id === 'string' && raw.id ? raw.id : generateLocalId('role'),
-    name: typeof raw.name === 'string' && raw.name.trim() ? raw.name.trim() : 'نقش بدون نام',
+    name,
     count: typeof raw.count === 'number' && raw.count >= 0 ? Math.floor(raw.count) : 1,
     description: typeof raw.description === 'string' ? raw.description : '',
+    ...(typeof raw.roleplayTip === 'string' && raw.roleplayTip.trim()
+      ? { roleplayTip: raw.roleplayTip.trim() }
+      : {}),
+    ...(counterpartRole ? { counterpartRole } : {}),
+    ...(alternateNames.length > 0 ? { alternateNames } : {}),
+    ...(specialAbility ? { specialAbility } : {}),
+    ...(scenarioVariants.length > 0 ? { scenarioVariants } : {}),
     color: typeof raw.color === 'string' && raw.color.startsWith('#') ? raw.color : '#94A3B8',
     icon: raw.icon ?? 'user',
+    ...(raw.team ? { team: raw.team } : {}),
+    ...(raw.inquiryOverride ? { inquiryOverride: raw.inquiryOverride } : {}),
   };
 }
 
@@ -368,9 +422,10 @@ export function decodeScenarioInput(input: string): Scenario {
     throw new Error('متن یا فایل سناریو خالی است.');
   }
 
-  // 1. Check editable Persian text format first (support both Dialogue & legacy header)
+  // 1. Check editable Persian text format first (support ClubMan, Dialogue & legacy headers)
   if (
     trimmed.includes('نام سناریو:') ||
+    trimmed.includes('=== سناریو ClubMan ===') ||
     trimmed.includes('=== سناریو دیالوگ ===') ||
     trimmed.includes('=== سناریو راوی نقش ===')
   ) {
@@ -460,23 +515,21 @@ export function decodeScenarioInput(input: string): Scenario {
 /**
  * Triggers a client-side editable Persian .txt download for offline sharing & editing.
  */
-export function downloadScenarioPersianTextFile(scenario: Scenario): void {
+export async function downloadScenarioPersianTextFile(scenario: Scenario) {
   const textContent = serializeScenarioToPersianText(scenario);
-  const blob = new Blob(['\uFEFF' + textContent], { type: 'text/plain;charset=utf-8' });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = `${scenario.name.replace(/\s+/g, '_')}.txt`;
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  URL.revokeObjectURL(url);
+  return saveTextFile({
+    filename: `${scenario.name.replace(/\s+/g, '_')}.txt`,
+    content: textContent,
+    mimeType: 'text/plain;charset=utf-8',
+    includeUtf8Bom: true,
+    shareTitle: `سناریوی ${scenario.name} — ClubMan`,
+  });
 }
 
 /**
  * Triggers a client-side .json download as secondary backup.
  */
-export function downloadScenarioJsonFile(scenario: Scenario): void {
+export async function downloadScenarioJsonFile(scenario: Scenario) {
   const payload = {
     v: 2,
     name: scenario.name,
@@ -484,13 +537,10 @@ export function downloadScenarioJsonFile(scenario: Scenario): void {
     tiers: scenario.tiers,
     rules: scenario.rules,
   };
-  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json;charset=utf-8' });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = `${scenario.name.replace(/\s+/g, '_')}.ravi.json`;
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  URL.revokeObjectURL(url);
+  return saveTextFile({
+    filename: `${scenario.name.replace(/\s+/g, '_')}.ravi.json`,
+    content: JSON.stringify(payload, null, 2),
+    mimeType: 'application/json;charset=utf-8',
+    shareTitle: `بکاپ سناریوی ${scenario.name}`,
+  });
 }

@@ -2,11 +2,13 @@ import { buildPortraitAvatarDataUrl } from '../data/defaultCafeMembers';
 import { CafeMember, MemberGender } from '../types/game';
 import {
   buildBirthDateString,
+  formatBirthDateDisplay,
   gregorianToJalali,
   JALALI_MONTH_NAMES,
   normalizeBirthDate,
   parseBirthDate,
 } from './jalali';
+import { saveTextFile } from './mobileFiles';
 import {
   generateLocalId,
   getMemberPhones,
@@ -16,6 +18,7 @@ import {
   parsePhoneListInput,
   syncMemberPhoneFields,
   toEnglishDigits,
+  toPersianDigits,
 } from './persian';
 
 interface CafeMembersBackupPayload {
@@ -28,7 +31,7 @@ interface CafeMembersBackupPayload {
 
 export function serializeCafeMembersBackup(members: CafeMember[]): string {
   const payload: CafeMembersBackupPayload = {
-    app: 'Dialogue',
+    app: 'ClubMan',
     type: 'cafe-members',
     version: 1,
     exportedAt: new Date().toISOString(),
@@ -63,18 +66,56 @@ export function serializeCafeMembersCsv(members: CafeMember[]): string {
   return lines.join('\r\n');
 }
 
-export function downloadCafeMembersBackup(members: CafeMember[]): void {
+export function serializeCafeMembersReadableText(
+  members: CafeMember[],
+  title = 'لیست اعضای ClubMan'
+): string {
+  const header = `${title} (${toPersianDigits(members.length)} نفر)`;
+  if (members.length === 0) return header;
+
+  const lines = members.map((member, idx) => {
+    const phones = getMemberPhones(member);
+    const phonePart =
+      phones.length > 0 ? phones.map((p) => toPersianDigits(p)).join('، ') : 'بدون شماره';
+    const metaParts: string[] = [];
+    if (member.gender === 'male') metaParts.push('آقا');
+    else if (member.gender === 'female') metaParts.push('خانم');
+    const birthDisplay = member.birthDate ? formatBirthDateDisplay(member.birthDate) : '';
+    if (birthDisplay) metaParts.push(`تولد ${birthDisplay}`);
+    const metaSuffix = metaParts.length > 0 ? ` (${metaParts.join(' · ')})` : '';
+    return `${toPersianDigits(idx + 1)}. ${member.name} — ${phonePart}${metaSuffix}`;
+  });
+
+  return [header, ...lines].join('\n');
+}
+
+export async function downloadCafeMembersBackup(
+  members: CafeMember[],
+  filenamePrefix = 'clubman-cafe-members'
+) {
   const json = serializeCafeMembersBackup(members);
-  const blob = new Blob([json], { type: 'application/json;charset=utf-8' });
-  const url = URL.createObjectURL(blob);
   const datePart = new Date().toISOString().slice(0, 10);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = `dialogue-cafe-members-${datePart}.json`;
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  URL.revokeObjectURL(url);
+  return saveTextFile({
+    filename: `${filenamePrefix}-${datePart}.json`,
+    content: json,
+    mimeType: 'application/json;charset=utf-8',
+    shareTitle: 'پشتیبان اعضای ClubMan',
+  });
+}
+
+export async function downloadCafeMembersCsv(
+  members: CafeMember[],
+  filenamePrefix = 'clubman-cafe-members'
+) {
+  const csv = serializeCafeMembersCsv(members);
+  const datePart = new Date().toISOString().slice(0, 10);
+  return saveTextFile({
+    filename: `${filenamePrefix}-${datePart}.csv`,
+    content: csv,
+    mimeType: 'text/csv;charset=utf-8',
+    shareTitle: 'لیست اکسل اعضای ClubMan',
+    includeUtf8Bom: true,
+  });
 }
 
 function detectCsvDelimiter(headerLine: string): string {
