@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   ArrowLeftRight,
   Check,
@@ -45,6 +45,7 @@ interface RoleEditModalProps {
   scenarios?: Scenario[];
   showSyncAcrossScenarios?: boolean;
   syncScenarioCount?: number;
+  initialFocusSection?: 'tip' | 'scenarios';
   onSave: (updated: RoleDefinition, syncAcrossScenarios?: boolean) => void;
   onClose: () => void;
 }
@@ -59,6 +60,7 @@ export const RoleEditModal: React.FC<RoleEditModalProps> = ({
   scenarios = [],
   showSyncAcrossScenarios = false,
   syncScenarioCount = 0,
+  initialFocusSection,
   onSave,
   onClose,
 }) => {
@@ -88,6 +90,25 @@ export const RoleEditModal: React.FC<RoleEditModalProps> = ({
   const [syncAcrossScenarios, setSyncAcrossScenarios] = useState(true);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!initialFocusSection) return;
+    const timer = window.setTimeout(() => {
+      if (initialFocusSection === 'tip') {
+        const el = document.getElementById('role-modal-tip') as HTMLTextAreaElement | null;
+        if (el) {
+          el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          el.focus();
+        }
+      } else if (initialFocusSection === 'scenarios') {
+        const el = document.getElementById('role-modal-scenarios');
+        if (el) {
+          el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+      }
+    }, 80);
+    return () => window.clearTimeout(timer);
+  }, [initialFocusSection]);
 
   const filteredIcons = ROLE_ICON_OPTIONS.filter(
     (opt) =>
@@ -464,7 +485,10 @@ export const RoleEditModal: React.FC<RoleEditModalProps> = ({
 
           {/* Scenario-Specific Name & Special Ability Variants (Role Bank mode) */}
           {allowScenarioVariants && (
-            <div className="space-y-3 rounded-2xl border border-purple-500/25 bg-purple-500/[0.04] dark:bg-purple-500/[0.06] p-3.5">
+            <div
+              id="role-modal-scenarios"
+              className="space-y-3 rounded-2xl border border-purple-500/25 bg-purple-500/[0.04] dark:bg-purple-500/[0.06] p-3.5"
+            >
               <div className="flex items-center gap-1.5 text-xs font-extrabold text-purple-800 dark:text-purple-200">
                 <Layers className="w-4 h-4 text-purple-600 dark:text-purple-400" />
                 <span>نام و توانایی اضافه در سناریوهای خاص</span>

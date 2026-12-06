@@ -100,6 +100,7 @@ export const RoleBankScreen: React.FC<RoleBankScreenProps> = ({
     scenarioCount: number;
     bankItemId?: string;
     isNew: boolean;
+    focusSection?: 'tip' | 'scenarios';
   } | null>(null);
 
   const [addToScenarioEntry, setAddToScenarioEntry] = useState<AggregatedRoleEntry | null>(null);
@@ -179,7 +180,10 @@ export const RoleBankScreen: React.FC<RoleBankScreenProps> = ({
     });
   };
 
-  const handleOpenEditEntry = (entry: AggregatedRoleEntry) => {
+  const handleOpenEditEntry = (
+    entry: AggregatedRoleEntry,
+    focusSection?: 'tip' | 'scenarios'
+  ) => {
     triggerHaptic('tap', hapticEnabled);
     setEditingTarget({
       originalMeta: {
@@ -195,6 +199,7 @@ export const RoleBankScreen: React.FC<RoleBankScreenProps> = ({
       scenarioCount: entry.usages.length,
       bankItemId: entry.bankItemId,
       isNew: false,
+      focusSection,
     });
   };
 
@@ -508,7 +513,7 @@ export const RoleBankScreen: React.FC<RoleBankScreenProps> = ({
                       </div>
                     )}
 
-                    {role.roleplayTip?.trim() ? (
+                    {role.roleplayTip?.trim() && (
                       <div className="rounded-xl border border-amber-500/30 bg-amber-500/8 px-3 py-2 flex items-start gap-2">
                         <Lightbulb className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
                         <div className="text-xs text-slate-800 dark:text-amber-100/95 leading-relaxed">
@@ -518,36 +523,36 @@ export const RoleBankScreen: React.FC<RoleBankScreenProps> = ({
                           {role.roleplayTip}
                         </div>
                       </div>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() => handleOpenEditEntry(entry)}
-                        className="w-full rounded-xl border border-dashed border-slate-300 dark:border-white/12 px-3 py-2 text-xs text-slate-500 dark:text-slate-400 hover:border-amber-500/50 hover:text-amber-700 dark:hover:text-amber-300 flex items-center gap-1.5 transition-colors cursor-pointer"
-                      >
-                        <Lightbulb className="w-3.5 h-3.5" />
-                        <span>افزودن نکته، نقش مقابل یا توانایی سناریو...</span>
-                      </button>
                     )}
                   </div>
 
-                  <div className="flex items-center gap-2 pt-1 border-t border-slate-100 dark:border-white/6">
+                  <div className="flex items-center gap-1.5 pt-2 border-t border-slate-100 dark:border-white/6">
                     <button
                       type="button"
-                      onClick={() => handleOpenEditEntry(entry)}
-                      className="flex-1 min-h-[44px] rounded-xl border border-slate-200 dark:border-white/12 bg-slate-100 dark:bg-[#171D2B] hover:bg-slate-200 dark:hover:bg-white/10 text-slate-800 dark:text-slate-100 text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                      onClick={() => handleOpenEditEntry(entry, 'tip')}
+                      className="flex-1 min-w-0 min-h-9 px-1.5 rounded-xl border border-amber-500/30 bg-amber-500/10 hover:bg-amber-500/18 text-amber-800 dark:text-amber-200 text-[0.6875rem] sm:text-xs font-bold inline-flex items-center justify-center gap-1 transition-colors cursor-pointer whitespace-nowrap"
                     >
-                      <Pencil className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
-                      <span>ویرایش / سناریوها</span>
+                      <Lightbulb className="w-3.5 h-3.5 shrink-0" />
+                      <span className="truncate">افزودن نکته</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => handleOpenEditEntry(entry, 'scenarios')}
+                      className="flex-1 min-w-0 min-h-9 px-1.5 rounded-xl border border-slate-200 dark:border-white/12 bg-slate-100 dark:bg-[#171D2B] hover:bg-slate-200 dark:hover:bg-white/10 text-slate-800 dark:text-slate-100 text-[0.6875rem] sm:text-xs font-bold inline-flex items-center justify-center gap-1 transition-colors cursor-pointer whitespace-nowrap"
+                    >
+                      <Pencil className="w-3.5 h-3.5 text-purple-600 dark:text-purple-400 shrink-0" />
+                      <span className="truncate">ویرایش سناریو</span>
                     </button>
 
                     {scenarios.length > 0 && (
                       <button
                         type="button"
                         onClick={() => handleOpenAddToScenario(entry)}
-                        className="flex-1 min-h-[44px] rounded-xl border border-emerald-500/30 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-800 dark:text-emerald-200 text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                        className="flex-1 min-w-0 min-h-9 px-1.5 rounded-xl border border-emerald-500/30 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-800 dark:text-emerald-200 text-[0.6875rem] sm:text-xs font-bold inline-flex items-center justify-center gap-1 transition-colors cursor-pointer whitespace-nowrap"
                       >
-                        <FolderPlus className="w-3.5 h-3.5" />
-                        <span>افزودن به سناریو</span>
+                        <FolderPlus className="w-3.5 h-3.5 shrink-0" />
+                        <span className="truncate">افزودن به سناریو</span>
                       </button>
                     )}
 
@@ -560,9 +565,9 @@ export const RoleBankScreen: React.FC<RoleBankScreenProps> = ({
                           showBanner(`نقش «${role.name}» از بانک شخصی حذف شد.`);
                         }}
                         aria-label={`حذف نقش ${role.name}`}
-                        className="min-h-[44px] min-w-[44px] rounded-xl border border-rose-500/25 bg-rose-500/8 hover:bg-rose-500/18 text-rose-600 dark:text-rose-300 flex items-center justify-center transition-colors cursor-pointer shrink-0"
+                        className="min-h-9 min-w-9 rounded-xl border border-rose-500/25 bg-rose-500/8 hover:bg-rose-500/18 text-rose-600 dark:text-rose-300 flex items-center justify-center transition-colors cursor-pointer shrink-0"
                       >
-                        <Trash2 className="w-4 h-4" />
+                        <Trash2 className="w-3.5 h-3.5" />
                       </button>
                     )}
                   </div>
@@ -582,6 +587,7 @@ export const RoleBankScreen: React.FC<RoleBankScreenProps> = ({
           scenarios={scenarios}
           showSyncAcrossScenarios={!editingTarget.isNew && editingTarget.scenarioCount > 0}
           syncScenarioCount={editingTarget.scenarioCount}
+          initialFocusSection={editingTarget.focusSection}
           onSave={(updated, syncAcrossScenarios = true) => {
             onSaveRole(
               editingTarget.originalMeta,
