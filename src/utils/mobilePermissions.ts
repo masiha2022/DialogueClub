@@ -3,7 +3,8 @@
  * Centralized Mobile Permissions, Error Classification & Capacitor Bridge
  * (src/utils/mobilePermissions.ts)
  * ============================================================================
- * Checks `window.Capacitor?.Plugins` FIRST for every capability and cleanly
+ * Checks `window.Capacitor?.Plugins` FIRST for every capability, supports
+ * `window.ClubManNative` (MainActivity.java) and legacy bridges, and cleanly
  * distinguishes between:
  *   - 'granted'
  *   - 'denied'
@@ -75,12 +76,15 @@ export interface NativeAndroidBridge {
   checkPermission?: (permission: string) => unknown;
   requestPermission?: (permission: string) => unknown;
   requestPermissions?: (permissionsJson: string) => unknown;
+  requestRuntimePermissions?: () => unknown;
   hasSmsPermission?: () => unknown;
   hasContactsPermission?: () => unknown;
   hasPhonePermission?: () => unknown;
   sendSms?: (phone: string, message: string) => unknown;
+  sendDirectSms?: (phoneNumber: string, message: string) => unknown;
   sendBatchSms?: (itemsJson: string) => unknown;
   getContacts?: () => unknown;
+  getContactsJson?: () => unknown;
   pickContact?: () => unknown;
   makeCall?: (phone: string) => unknown;
 }
@@ -211,6 +215,7 @@ export interface NavigatorWithContacts extends Navigator {
 declare global {
   interface Window {
     Capacitor?: CapacitorGlobalLike;
+    ClubManNative?: NativeAndroidBridge;
     ClubManAndroid?: NativeAndroidBridge;
     DialogueAndroid?: NativeAndroidBridge;
     AndroidBridge?: NativeAndroidBridge;
@@ -291,6 +296,7 @@ export function isCapacitorNativeRuntime(): boolean {
 export function getNativeAndroidBridge(): NativeAndroidBridge | null {
   if (typeof window === 'undefined') return null;
   return (
+    window.ClubManNative ??
     window.ClubManAndroid ??
     window.DialogueAndroid ??
     window.AndroidBridge ??
@@ -417,7 +423,7 @@ export function buildPermissionMessage(
     case 'unsupported':
     default:
       if (key === 'sms') {
-        return 'دسترسی مستقیم پیامک (Capacitor) در مرورگر وب فعال نیست؛ هنگام ارسال، برنامه پیام‌رسان دستگاه باز می‌شود.';
+        return 'دسترسی مستقیم پیامک در مرورگر وب فعال نیست؛ هنگام ارسال، برنامه پیام‌رسان دستگاه باز می‌شود.';
       }
       if (key === 'phone') {
         return 'تماس مستقیم درون‌برنامه‌ای در مرورگر وب فعال نیست؛ هنگام لمس، شماره‌گیر گوشی باز می‌شود.';
@@ -464,6 +470,7 @@ export function getAndroidRuntimeInfo(): AndroidRuntimeInfo {
     plugins?.Contacts?.getContacts ||
       plugins?.Contacts?.pickContact ||
       bridge?.getContacts ||
+      bridge?.getContactsJson ||
       bridge?.pickContact ||
       (nav.contacts && typeof nav.contacts.find === 'function')
   );
@@ -471,6 +478,7 @@ export function getAndroidRuntimeInfo(): AndroidRuntimeInfo {
     plugins?.SmsManager?.send ||
       plugins?.Sms?.send ||
       bridge?.sendSms ||
+      bridge?.sendDirectSms ||
       window.sms?.send
   );
 
@@ -536,24 +544,20 @@ export async function checkMobilePermission(
     }
   }
 
-  // 2. Check custom Android WebView @JavascriptInterface bridge
+  // 2. Check custom Android WebView @JavascriptInterface bridge (ClubManNative / legacy)
   if (bridge) {
     try {
       if (key === 'sms' && typeof bridge.hasSmsPermission === 'function') {
-        const parsed = normalizePermissionResult(await resolveMaybePromise(bridge.hasSmsPermission()));
-        if (parsed) return parsed;
+        const granted = Boolean(await resolveMaybePromise(bridge.hasSmsPermission()));
+        return granted ? 'granted' : 'prompt';
       }
       if (key === 'contacts' && typeof bridge.hasContactsPermission === 'function') {
-        const parsed = normalizePermissionResult(
-          await resolveMaybePromise(bridge.hasContactsPermission())
-        );
-        if (parsed) return parsed;
+        const granted = Boolean(await resolveMaybePromise(bridge.hasContactsPermission()));
+        return granted ? 'granted' : 'prompt';
       }
       if (key === 'phone' && typeof bridge.hasPhonePermission === 'function') {
-        const parsed = normalizePermissionResult(
-          await resolveMaybePromise(bridge.hasPhonePermission())
-        );
-        if (parsed) return parsed;
+        const granted = Boolean(await resolveMaybePromise(bridge.hasPhonePermission()));
+        return granted ? 'granted' : 'prompt';
       }
       if (typeof bridge.checkPermission === 'function') {
         const raw = await resolveMaybePromise(bridge.checkPermission(manifestPerm));
@@ -616,7 +620,6 @@ export async function checkMobilePermission(
     return typeof Blob !== 'undefined' ? 'granted' : 'unsupported';
   }
 
-  // Plain web browsers do not expose runtime grants for SEND_SMS / CALL_PHONE
   return 'unsupported';
 }
 
@@ -637,13 +640,14 @@ export async function getAllMobilePermissionItems(): Promise<MobilePermissionIte
       key: 'contacts',
       title: 'دسترسی به دفتر تلفن و مخاطبین',
       description: runtime.hasContactPicker
-        ? 'وارد کردن مستقیم نام و شماره موبایل از مخاطبین گوشی (Capacitor یا Contact Picker)'
+        ? 'وارد کردن مستقیم نام و شماره موبایل از مخاطبین گوشی (Capacitor / Native Bridge / Contact Picker)'
         : 'در مرورگر فعلی انتخابگر مخاطبین پشتیبانی نمی‌شود؛ از فایل JSON/CSV می‌توانید استفاده کنید.',
       androidManifestPermission: ANDROID_MANIFEST_MAP.contacts,
       status: contacts,
       nativeSupported: Boolean(
         plugins?.Contacts ||
           bridge?.getContacts ||
+          bridge?.getContactsJson ||
           bridge?.pickContact ||
           runtime.hasContactPicker ||
           window.cordova?.plugins?.permissions
@@ -666,12 +670,15 @@ export async function getAllMobilePermissionItems(): Promise<MobilePermissionIte
       key: 'sms',
       title: 'دسترسی به ارسال پیامک',
       description: runtime.hasDirectSmsBridge
-        ? 'ارسال مستقیم پیامک از درون برنامه (Capacitor / Native Bridge)'
-        : 'در مرورگر وب با کلیک روی ارسال، ماژول مرکزی اپلیکیشن پیامک گوشی را آماده باز می‌کند.',
+        ? 'ارسال مستقیم پیامک از درون برنامه (Capacitor / ClubManNative / Bridge)'
+        : 'در مرورگر وب با کلیک روی ارسال، ماژول مرکزی اپلیکیشن پیامک گوشی را باز می‌کند.',
       androidManifestPermission: ANDROID_MANIFEST_MAP.sms,
       status: sms,
       nativeSupported: Boolean(
-        runtime.hasDirectSmsBridge || bridge?.requestPermission || window.cordova?.plugins?.permissions
+        runtime.hasDirectSmsBridge ||
+          bridge?.requestPermission ||
+          bridge?.requestRuntimePermissions ||
+          window.cordova?.plugins?.permissions
       ),
     },
     {
@@ -814,7 +821,6 @@ export async function requestMobilePermission(
           message: classified.message,
         };
       }
-      // If plugin missing/unavailable in hybrid web context, continue to fallback
     }
   }
 
@@ -823,7 +829,7 @@ export async function requestMobilePermission(
     try {
       if (typeof bridge.requestPermission === 'function') {
         const res = await resolveMaybePromise(bridge.requestPermission(manifestPerm));
-        const status = normalizePermissionResult(res) ?? 'denied';
+        const status = normalizePermissionResult(res) ?? (await checkMobilePermission(key));
         emitPermissionsChanged(key, status);
         return {
           key,
@@ -840,6 +846,25 @@ export async function requestMobilePermission(
       }
       if (typeof bridge.requestPermissions === 'function') {
         await resolveMaybePromise(bridge.requestPermissions(JSON.stringify([manifestPerm])));
+        const checked = await checkMobilePermission(key);
+        emitPermissionsChanged(key, checked);
+        return {
+          key,
+          status: checked,
+          granted: checked === 'granted',
+          errorCode:
+            checked === 'denied-permanently'
+              ? 'permission-permanently-denied'
+              : checked === 'denied'
+              ? 'permission-denied'
+              : checked === 'unsupported'
+              ? 'unsupported'
+              : undefined,
+          message: buildPermissionMessage(key, checked),
+        };
+      }
+      if (typeof bridge.requestRuntimePermissions === 'function') {
+        await resolveMaybePromise(bridge.requestRuntimePermissions());
         const checked = await checkMobilePermission(key);
         emitPermissionsChanged(key, checked);
         return {
@@ -995,6 +1020,8 @@ export async function requestEssentialMobilePermissions(): Promise<{
     'storage',
   ];
 
+  let handledBatchNative = false;
+
   if (bridge && typeof bridge.requestPermissions === 'function') {
     try {
       await resolveMaybePromise(
@@ -1002,13 +1029,21 @@ export async function requestEssentialMobilePermissions(): Promise<{
           JSON.stringify(essentialKeys.map((k) => ANDROID_MANIFEST_MAP[k]))
         )
       );
+      handledBatchNative = true;
     } catch {
-      // handled per permission below
+      // fall through
+    }
+  } else if (bridge && typeof bridge.requestRuntimePermissions === 'function') {
+    try {
+      await resolveMaybePromise(bridge.requestRuntimePermissions());
+      handledBatchNative = true;
+    } catch {
+      // fall through
     }
   }
 
   const cordovaPerms = typeof window !== 'undefined' ? window.cordova?.plugins?.permissions : undefined;
-  if (cordovaPerms?.requestPermissions) {
+  if (!handledBatchNative && cordovaPerms?.requestPermissions) {
     await new Promise<void>((resolve) => {
       try {
         cordovaPerms.requestPermissions?.(
@@ -1016,6 +1051,7 @@ export async function requestEssentialMobilePermissions(): Promise<{
           () => resolve(),
           () => resolve()
         );
+        handledBatchNative = true;
       } catch {
         resolve();
       }
@@ -1023,8 +1059,29 @@ export async function requestEssentialMobilePermissions(): Promise<{
   }
 
   const results: PermissionRequestResult[] = [];
-  for (const key of essentialKeys) {
-    results.push(await requestMobilePermission(key));
+  if (handledBatchNative) {
+    for (const key of essentialKeys) {
+      const status = await checkMobilePermission(key);
+      emitPermissionsChanged(key, status);
+      results.push({
+        key,
+        status,
+        granted: status === 'granted',
+        errorCode:
+          status === 'denied-permanently'
+            ? 'permission-permanently-denied'
+            : status === 'denied'
+            ? 'permission-denied'
+            : status === 'unsupported'
+            ? 'unsupported'
+            : undefined,
+        message: buildPermissionMessage(key, status),
+      });
+    }
+  } else {
+    for (const key of essentialKeys) {
+      results.push(await requestMobilePermission(key));
+    }
   }
 
   const items = await getAllMobilePermissionItems();
