@@ -63,15 +63,17 @@ jobs:
                 "iconColor": "#F59E0B"
               },
               "SplashScreen": {
-                "launchShowDuration": 600,
+                "launchShowDuration": 1200,
+                "launchAutoHide": true,
                 "backgroundColor": "#090B10",
+                "androidSplashResourceName": "splash",
                 "showSpinner": false
               }
             }
           }
           EOF
 
-      - name: Enhance scripts/generate-icons.mjs for web + native Android mipmaps
+      - name: Enhance scripts/generate-icons.mjs for web + native Android mipmaps & splash
         run: |
           cat << 'EOF' > scripts/generate-icons.mjs
           #!/usr/bin/env node
@@ -329,6 +331,9 @@ jobs:
               fs.writeFileSync(path.join(targetDir, 'ic_launcher_round.png'), encodeRgbaToPng(d.launcher, d.launcher, buildRoundRgba(rgba, width, height, d.launcher)));
               fs.writeFileSync(path.join(targetDir, 'ic_launcher_foreground.png'), encodeRgbaToPng(d.foreground, d.foreground, buildMaskableRgba(rgba, width, height, d.foreground, 0.66)));
             }
+            const drawableDir = path.join(ANDROID_RES_DIR, 'drawable');
+            fs.mkdirSync(drawableDir, { recursive: true });
+            fs.writeFileSync(path.join(drawableDir, 'splash.png'), encodeRgbaToPng(512, 512, resizeRgbaArea(rgba, width, height, 512, 512)));
             const valuesDir = path.join(ANDROID_RES_DIR, 'values');
             fs.mkdirSync(valuesDir, { recursive: true });
             fs.writeFileSync(path.join(valuesDir, 'ic_launcher_background.xml'), `<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <color name="ic_launcher_background">${bgHex}</color>\n</resources>\n`);
