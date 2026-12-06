@@ -38,41 +38,37 @@ jobs:
       - name: Install web dependencies
         run: npm install --legacy-peer-deps --no-audit --no-fund
 
-      - name: Write capacitor.config.ts for offline Android 8+ WebView
+      - name: Write capacitor.config.json for offline Android 8+ WebView
         run: |
-          cat << 'EOF' > capacitor.config.ts
-          import type { CapacitorConfig } from '@capacitor/cli';
-
-          const config: CapacitorConfig = {
-            appId: 'ir.dialogueclub.clubman',
-            appName: 'ClubMan',
-            webDir: 'dist',
-            bundledWebRuntime: false,
-            server: {
-              androidScheme: 'https',
-              cleartext: false,
+          cat << 'EOF' > capacitor.config.json
+          {
+            "appId": "ir.dialogueclub.clubman",
+            "appName": "ClubMan",
+            "webDir": "dist",
+            "bundledWebRuntime": false,
+            "server": {
+              "androidScheme": "https",
+              "cleartext": false
             },
-            android: {
-              allowMixedContent: false,
-              captureInput: true,
-              webContentsDebuggingEnabled: false,
-              backgroundColor: '#090B10',
-              initialFocus: true,
+            "android": {
+              "allowMixedContent": false,
+              "captureInput": true,
+              "webContentsDebuggingEnabled": false,
+              "backgroundColor": "#090B10",
+              "initialFocus": true
             },
-            plugins: {
-              LocalNotifications: {
-                smallIcon: 'ic_launcher_foreground',
-                iconColor: '#F59E0B',
+            "plugins": {
+              "LocalNotifications": {
+                "smallIcon": "ic_launcher_foreground",
+                "iconColor": "#F59E0B"
               },
-              SplashScreen: {
-                launchShowDuration: 600,
-                backgroundColor: '#090B10',
-                showSpinner: false,
-              },
-            },
-          };
-
-          export default config;
+              "SplashScreen": {
+                "launchShowDuration": 600,
+                "backgroundColor": "#090B10",
+                "showSpinner": false
+              }
+            }
+          }
           EOF
 
       - name: Enhance scripts/generate-icons.mjs for web + native Android mipmaps
