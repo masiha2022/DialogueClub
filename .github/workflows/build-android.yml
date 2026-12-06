@@ -36,7 +36,7 @@ jobs:
           packages: 'platform-tools platforms;android-34 build-tools;34.0.0'
 
       - name: Install web dependencies
-        run: npm install --no-audit --no-fund
+        run: npm install --legacy-peer-deps --no-audit --no-fund
 
       - name: Write capacitor.config.ts for offline Android 8+ WebView
         run: |
@@ -369,7 +369,7 @@ jobs:
 
       - name: Install Capacitor packages
         run: |
-          npm install --no-save @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6 @capacitor/filesystem@6 @capacitor/share@6 @capacitor/clipboard@6 @capacitor/local-notifications@6 @capacitor-community/contacts@6
+          npm install --legacy-peer-deps --no-save @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6 @capacitor/filesystem@6 @capacitor/share@6 @capacitor/clipboard@6 @capacitor/local-notifications@6 @capacitor-community/contacts@6
 
       - name: Add Android platform if missing
         run: |
