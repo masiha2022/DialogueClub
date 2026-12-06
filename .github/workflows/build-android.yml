@@ -568,7 +568,7 @@ jobs:
           ./gradlew assembleDebug --no-daemon
 
       - name: Build Release AAB (fallback signed with debug keystore if release signing not configured)
-        working-directory: android
+        working-directory: android 
         run: |
           ./gradlew bundleRelease --no-daemon || true
 
