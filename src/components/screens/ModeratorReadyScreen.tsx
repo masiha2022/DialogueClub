@@ -243,30 +243,10 @@ export const ModeratorReadyScreen: React.FC<ModeratorReadyScreenProps> = ({
     [deck, sentSet]
   );
 
-  const buildRoleMessageText = (item: AssignedPlayerRole): string => {
-    const teamLabel = getRoleTeamLabel(inferRoleTeam(item.role));
-    const cardMeta = resolveRoleCardMeta(
-      item.role,
-      scenarioId,
-      scenarioName,
-      customBankRoles
-    );
-    const lines = [
-      `ClubMan — ${scenarioName} (${tierLabel})`,
-      item.playerName || `صندلی ${toPersianDigits(item.playerNumber)}`,
-      `نقش شما: ${item.role.name} (${teamLabel})`,
-      cardMeta.alternateNames.length > 0
-        ? `نام‌های دیگر: ${cardMeta.alternateNames.join('، ')}`
-        : '',
-      cardMeta.counterpartRole
-        ? `نقش مقابل: ${cardMeta.counterpartRole}`
-        : '',
-      item.role.description ? `توضیح: ${item.role.description}` : '',
-      cardMeta.specialAbility
-        ? `توانایی ویژه: ${cardMeta.specialAbility}`
-        : '',
-    ].filter(Boolean);
-    return lines.join('\n');
+const buildRoleMessageText = (item: AssignedPlayerRole): string => {
+    const roleName = item.role.name.trim();
+    const roleDescription = (item.role.description ?? '').trim();
+    return [roleName, roleDescription].filter(Boolean).join('\n');
   };
 
   const buildRoleHref = (phone: string, item: AssignedPlayerRole): string =>
