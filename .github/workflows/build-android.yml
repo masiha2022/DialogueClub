@@ -21,7 +21,6 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: '20'
-          cache: 'npm'
 
       - name: Setup Java 17 (Temurin)
         uses: actions/setup-java@v4
@@ -33,7 +32,7 @@ jobs:
         uses: android-actions/setup-android@v3
 
       - name: Install web dependencies
-        run: npm ci || npm install
+        run: npm install --no-audit --no-fund
 
       - name: Write capacitor.config.ts for offline Android 8+ WebView
         run: |
