@@ -4,9 +4,9 @@
  * ============================================================================
  * Priority order:
  *   1. Capacitor.Plugins.Contacts (pickContact / getContacts)
- *   2. Native Android WebView bridge (@JavascriptInterface)
- *   3. Cordova Contacts plugin
- *   4. Web Contact Picker API (navigator.contacts.select)
+ *   2. Native Android WebView bridge (ClubManNative.getContactsJson / getContacts / pickContact)
+ *   3. Web Contact Picker API (navigator.contacts.select)
+ *   4. Cordova Contacts plugin
  */
 
 import {
@@ -48,8 +48,10 @@ function normalizeDialDigits(phone: string): string {
 function parseRawContactsPayload(raw: unknown): ImportedDeviceContact[] {
   let list: unknown[] = [];
   if (typeof raw === 'string') {
+    const trimmed = raw.trim();
+    if (!trimmed) return [];
     try {
-      const parsed = JSON.parse(raw);
+      const parsed = JSON.parse(trimmed);
       list = Array.isArray(parsed) ? parsed : [parsed];
     } catch {
       return [];
@@ -57,7 +59,14 @@ function parseRawContactsPayload(raw: unknown): ImportedDeviceContact[] {
   } else if (Array.isArray(raw)) {
     list = raw;
   } else if (raw && typeof raw === 'object') {
-    list = [raw];
+    const wrapped = raw as { contacts?: unknown; contact?: unknown };
+    if (Array.isArray(wrapped.contacts)) {
+      list = wrapped.contacts;
+    } else if (wrapped.contact) {
+      list = Array.isArray(wrapped.contact) ? wrapped.contact : [wrapped.contact];
+    } else {
+      list = [raw];
+    }
   }
 
   const result: ImportedDeviceContact[] = [];
@@ -128,7 +137,8 @@ export async function requestDeviceContactsPermission() {
 
 /**
  * Picks contacts from the mobile device's phonebook.
- * Checks Capacitor.Plugins.Contacts FIRST, then native Android bridge / Cordova, then Web Contact Picker API.
+ * Checks Capacitor.Plugins.Contacts FIRST, then native Android bridge (ClubManNative),
+ * Web Contact Picker API, and Cordova Contacts.
  */
 export async function pickContactsFromDevice(): Promise<ContactPickResult> {
   const plugins = getCapacitorPlugins();
@@ -219,27 +229,29 @@ export async function pickContactsFromDevice(): Promise<ContactPickResult> {
           message: classified.message,
         };
       }
-      // Plugin missing or runtime issue -> continue to fallback bridges
     }
   }
 
-  // 2. Native Android WebView bridge
+  // 2. Native Android WebView bridge (ClubManNative.getContactsJson / getContacts / pickContact)
   const bridge = getNativeAndroidBridge();
-  if (bridge?.pickContact || bridge?.getContacts) {
+  const nativeContactGetter =
+    bridge?.pickContact ?? bridge?.getContactsJson ?? bridge?.getContacts;
+  if (nativeContactGetter) {
     try {
-      const perm = await requestMobilePermission('contacts');
-      if (perm.status === 'denied' || perm.status === 'denied-permanently') {
-        return {
-          ok: false,
-          source: 'native-bridge',
-          contacts: [],
-          errorCode: perm.errorCode,
-          message: perm.message,
-        };
+      const currentPerm = await checkMobilePermission('contacts');
+      if (currentPerm !== 'granted') {
+        const perm = await requestMobilePermission('contacts');
+        if (perm.status === 'denied' || perm.status === 'denied-permanently') {
+          return {
+            ok: false,
+            source: 'native-bridge',
+            contacts: [],
+            errorCode: perm.errorCode,
+            message: perm.message,
+          };
+        }
       }
-      const raw = bridge.pickContact
-        ? await Promise.resolve(bridge.pickContact())
-        : await Promise.resolve(bridge.getContacts!());
+      const raw = await Promise.resolve(nativeContactGetter.call(bridge));
       const contacts = parseRawContactsPayload(raw);
       if (contacts.length === 0) {
         return {
@@ -247,9 +259,10 @@ export async function pickContactsFromDevice(): Promise<ContactPickResult> {
           source: 'native-bridge',
           contacts: [],
           errorCode: 'empty',
-          message: 'مخاطب شماره‌داری انتخاب نشد.',
+          message: 'مخاطب شماره‌داری در دفترتلفن یافت نشد.',
         };
       }
+      emitPermissionsChanged('contacts', 'granted');
       return { ok: true, source: 'native-bridge', contacts };
     } catch (err) {
       const classified = classifyDeviceError(err, 'دفتر تلفن');
