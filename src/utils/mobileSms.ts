@@ -7,12 +7,13 @@
  *
  * Transport priority:
  *   1. Capacitor.Plugins.SmsManager / Capacitor.Plugins.Sms
- *   2. Native Android 8+ WebView @JavascriptInterface bridge
+ *   2. Native Android 8+ WebView @JavascriptInterface bridge (ClubManNative.sendDirectSms / sendSms)
  *   3. Cordova SMS plugin (window.sms.send)
  *   4. Android 8+ / Web Intent URI fallback (`sms:<recipient>?body=<encoded>`)
  */
 
 import {
+  checkMobilePermission,
   classifyDeviceError,
   DeviceActionErrorCode,
   emitPermissionsChanged,
@@ -45,6 +46,7 @@ export interface SmsDispatchResult {
   ok: boolean;
   mode: SmsTransportMode;
   sentCount: number;
+  openedInComposer?: boolean;
   failedPhones?: string[];
   intentUri?: string;
   errorCode?: DeviceActionErrorCode;
@@ -71,6 +73,18 @@ export function normalizeSmsRecipientPhone(phone: string): string {
   return ascii;
 }
 
+function getNativeSingleSmsSender() {
+  const bridge = getNativeAndroidBridge();
+  if (!bridge) return null;
+  if (typeof bridge.sendDirectSms === 'function') {
+    return bridge.sendDirectSms.bind(bridge);
+  }
+  if (typeof bridge.sendSms === 'function') {
+    return bridge.sendSms.bind(bridge);
+  }
+  return null;
+}
+
 export function getSmsDispatchCapability(): SmsCapabilityInfo {
   if (typeof window === 'undefined') {
     return { mode: 'intent-fallback', supportsSilentDirectSend: false };
@@ -79,8 +93,7 @@ export function getSmsDispatchCapability(): SmsCapabilityInfo {
   if (plugins?.SmsManager?.send || plugins?.Sms?.send) {
     return { mode: 'capacitor', supportsSilentDirectSend: true };
   }
-  const bridge = getNativeAndroidBridge();
-  if (bridge && typeof bridge.sendSms === 'function') {
+  if (getNativeSingleSmsSender()) {
     return { mode: 'native-bridge', supportsSilentDirectSend: true };
   }
   if (window.sms && typeof window.sms.send === 'function') {
@@ -151,8 +164,8 @@ function isBridgeSuccess(result: unknown): boolean {
 
 /**
  * CENTRALIZED SINGLE SMS DISPATCHER
- * Checks Capacitor.Plugins (SmsManager / Sms) FIRST, then native Android bridge / Cordova,
- * and falls back seamlessly to Web `sms:` intent URI.
+ * Checks Capacitor.Plugins (SmsManager / Sms) FIRST, then native Android bridge
+ * (ClubManNative.sendDirectSms / sendSms) / Cordova, and falls back to Web `sms:` intent URI.
  */
 export async function sendDirectSms({
   phone,
@@ -226,29 +239,32 @@ export async function sendDirectSms({
           errorMessage: classified.message,
         };
       }
-      // On non-permission plugin error / unimplemented web shim, fall through to bridge/intent
     }
   }
 
   // 2. Native Android WebView @JavascriptInterface bridge
-  const bridge = getNativeAndroidBridge();
-  if (bridge && typeof bridge.sendSms === 'function') {
+  const nativeSend = getNativeSingleSmsSender();
+  if (nativeSend) {
     if (requestPermissionIfNeeded) {
-      const perm = await requestMobilePermission('sms');
-      if (perm.status === 'denied' || perm.status === 'denied-permanently') {
-        return {
-          ok: false,
-          mode: 'native-bridge',
-          sentCount: 0,
-          failedPhones: [dial],
-          errorCode: perm.errorCode,
-          errorMessage: perm.message,
-        };
+      const currentPerm = await checkMobilePermission('sms');
+      if (currentPerm !== 'granted') {
+        const perm = await requestMobilePermission('sms');
+        if (perm.status === 'denied' || perm.status === 'denied-permanently') {
+          return {
+            ok: false,
+            mode: 'native-bridge',
+            sentCount: 0,
+            failedPhones: [dial],
+            errorCode: perm.errorCode,
+            errorMessage: perm.message,
+          };
+        }
       }
     }
     try {
-      const res = await Promise.resolve(bridge.sendSms(dial, body));
-      if (isBridgeSuccess(res) || res === undefined) {
+      const res = await Promise.resolve(nativeSend(dial, body));
+      if (isBridgeSuccess(res)) {
+        emitPermissionsChanged('sms', 'granted');
         return {
           ok: true,
           mode: 'native-bridge',
@@ -276,6 +292,7 @@ export async function sendDirectSms({
       }
     });
     if (cordovaSent) {
+      emitPermissionsChanged('sms', 'granted');
       return { ok: true, mode: 'cordova', sentCount: 1 };
     }
   }
@@ -286,11 +303,12 @@ export async function sendDirectSms({
   return {
     ok: triggered,
     mode: 'intent-fallback',
-    sentCount: triggered ? 1 : 0,
+    sentCount: 0,
+    openedInComposer: triggered,
     intentUri,
     errorCode: triggered ? undefined : 'unsupported',
     errorMessage: triggered
-      ? undefined
+      ? 'برنامه پیامک دستگاه باز شد؛ ارسال نهایی را در برنامه پیامک تایید کنید.'
       : 'امکان بازکردن برنامه پیامک در این دستگاه وجود ندارد.',
   };
 }
@@ -326,23 +344,35 @@ export async function sendBatchPersonalizedSms(
 
   const capability = getSmsDispatchCapability();
   if (!capability.supportsSilentDirectSend) {
+    const firstItem = validItems[0];
+    const intentUri = buildSmsIntentUri(firstItem.phone, firstItem.message);
+    const triggered = triggerSmsIntentUri(intentUri);
     return {
-      ok: false,
+      ok: triggered,
       mode: 'intent-fallback',
       sentCount: 0,
+      openedInComposer: triggered,
+      intentUri,
+      errorCode: triggered ? undefined : 'unsupported',
+      errorMessage: triggered
+        ? 'ارسال خودکار چندتایی در این محیط در دسترس نیست؛ برنامه پیامک برای اولین گیرنده باز شد.'
+        : 'امکان بازکردن برنامه پیامک در این دستگاه وجود ندارد.',
     };
   }
 
-  const perm = await requestMobilePermission('sms');
-  if (perm.status === 'denied' || perm.status === 'denied-permanently') {
-    return {
-      ok: false,
-      mode: capability.mode,
-      sentCount: 0,
-      failedPhones: validItems.map((i) => i.phone),
-      errorCode: perm.errorCode,
-      errorMessage: perm.message,
-    };
+  const currentPerm = await checkMobilePermission('sms');
+  if (currentPerm !== 'granted') {
+    const perm = await requestMobilePermission('sms');
+    if (perm.status === 'denied' || perm.status === 'denied-permanently') {
+      return {
+        ok: false,
+        mode: capability.mode,
+        sentCount: 0,
+        failedPhones: validItems.map((i) => i.phone),
+        errorCode: perm.errorCode,
+        errorMessage: perm.message,
+      };
+    }
   }
 
   const bridge = getNativeAndroidBridge();
@@ -352,7 +382,8 @@ export async function sendBatchPersonalizedSms(
         validItems.map((i) => ({ phone: i.phone, message: i.message, label: i.label ?? '' }))
       );
       const res = await Promise.resolve(bridge.sendBatchSms(payload));
-      if (isBridgeSuccess(res) || res === undefined) {
+      if (isBridgeSuccess(res)) {
+        emitPermissionsChanged('sms', 'granted');
         validItems.forEach((item, idx) => options?.onItemSent?.(item, idx));
         return {
           ok: true,
@@ -448,9 +479,12 @@ export async function sendGroupBroadcastSms(params: {
   return {
     ok: triggered,
     mode: 'intent-fallback',
-    sentCount: triggered ? uniquePhones.length : 0,
+    sentCount: 0,
+    openedInComposer: triggered,
     intentUri,
     errorCode: triggered ? undefined : 'unsupported',
-    errorMessage: triggered ? undefined : 'بازکردن برنامه پیامک ناموفق بود.',
+    errorMessage: triggered
+      ? 'برنامه پیامک دستگاه با لیست گیرندگان باز شد؛ ارسال را در برنامه پیامک تایید کنید.'
+      : 'بازکردن برنامه پیامک ناموفق بود.',
   };
 }
