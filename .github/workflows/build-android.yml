@@ -578,4 +578,4 @@ jobs:
           name: ClubMan-Android8plus-debug-apk
           path: android/app/build/outputs/apk/debug/app-debug.apk
           retention-days: 30
-```[cite: 12]
+
