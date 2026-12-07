@@ -1,18 +1,13 @@
 /**
  * ============================================================================
- * CENTRALIZED DIRECT SMS SENDING MODULE (src/utils/mobileSms.ts)
+ * CENTRALIZED SMS SENDING MODULE (src/utils/mobileSms.ts)
  * ============================================================================
- * ALL SMS sending across the entire application routes exclusively through
- * this module.
- *
- * Transport priority:
- *   1. Capacitor.Plugins.SmsManager / Capacitor.Plugins.Sms
- *   2. Native Android 8+ WebView @JavascriptInterface bridge
- *   3. Cordova SMS plugin (window.sms.send)
- *   4. Android 8+ / Web Intent URI fallback (`sms:<recipient>?body=<encoded>`)
+ * Primary store-safe path: System SMS Composer (`sms:<recipient>?body=<encoded>`
+ * or native composer plugin) without requiring sensitive SEND_SMS permission.
+ * Optional direct SMS path: Only used when explicitly requested via
+ * `preferredMode: 'direct-android'` or `sendSmsDirectAndroid` / `sendDirectSms`.
  */
 
-// این بخش برای Capacitor آماده شده
 import {
   classifyDeviceError,
   DeviceActionErrorCode,
@@ -95,7 +90,6 @@ export function canSendDirectSmsInApp(): boolean {
   return getSmsDispatchCapability().supportsSilentDirectSend;
 }
 
-// این بخش برای Capacitor آماده شده
 export function buildSmsIntentUri(
   recipients: string | string[],
   message: string
@@ -117,7 +111,6 @@ export function buildSmsIntentUri(
   const joinedRecipients = normalizedList.join(',');
   if (!body) return `sms:${joinedRecipients}`;
 
-  // iOS Safari / WebKit prefers `&body=` while Android expects `?body=`
   const ua = typeof navigator !== 'undefined' ? navigator.userAgent : '';
   const isIos =
     getCapacitorPlatform() === 'ios' || /iphone|ipad|ipod/i.test(ua);
@@ -137,9 +130,9 @@ export function triggerSmsIntentUri(uri: string): boolean {
 }
 
 /**
- * این بخش برای Capacitor آماده شده
- * مسیر ۱ (امن - اندروید و iOS): باز کردن صفحه SMS پیش‌فرض گوشی با شماره و متن از پیش پر شده.
- * بدون نیاز به مجوز حساس SEND_SMS و کاملاً منطبق با قوانین گوگل پلی و اپل استور.
+ * Primary store-safe path (Android & iOS):
+ * Opens the system SMS app pre-filled with recipient and message body.
+ * Requires no SEND_SMS permission and complies with Google Play & App Store policies.
  */
 export async function openSmsComposer(params: {
   phones: string | string[];
@@ -169,7 +162,6 @@ export async function openSmsComposer(params: {
   const body = params.message.trim();
   const plugins = getCapacitorPlugins();
 
-  // Check native SmsComposer plugin if installed in Capacitor
   if (plugins?.SmsComposer?.open) {
     try {
       await plugins.SmsComposer.open({ numbers: normalizedList, body });
@@ -208,6 +200,16 @@ export async function openSmsComposer(params: {
   };
 }
 
+/**
+ * Default recommended entry point: uses SMS Composer first.
+ */
+export async function sendSms(params: {
+  phones: string | string[];
+  message: string;
+}): Promise<SmsDispatchResult> {
+  return openSmsComposer(params);
+}
+
 function isBridgeSuccess(result: unknown): boolean {
   if (result === true || result === 'ok' || result === 'OK' || result === 'sent') {
     return true;
@@ -230,9 +232,8 @@ function isBridgeSuccess(result: unknown): boolean {
 }
 
 /**
- * این بخش برای Capacitor آماده شده
- * مسیر ۲ (پیشرفته - فقط اندروید با مجوز SEND_SMS):
- * ارسال مستقیم پیامک از داخل برنامه بدون ترک اپلیکیشن (روی iOS پشتیبانی نمی‌شود).
+ * Optional Android-only direct SMS path (requires SEND_SMS permission;
+ * restricted under Google Play policies unless explicitly approved).
  */
 export async function sendSmsDirectAndroid({
   phone,
@@ -245,15 +246,14 @@ export async function sendSmsDirectAndroid({
       mode: 'intent-fallback',
       sentCount: 0,
       errorCode: 'unsupported',
-      errorMessage: 'ارسال مستقیم پیامک (SEND_SMS) در iOS مجاز نیست؛ از مسیر Composer استفاده کنید.',
+      errorMessage: 'ارسال مستقیم پیامک در iOS مجاز نیست؛ از مسیر Composer استفاده کنید.',
     };
   }
   return sendDirectSms({ phone, message, requestPermissionIfNeeded });
 }
 
 /**
- * این بخش برای Capacitor آماده شده
- * انتخاب هوشمند بین مسیر امن (Composer) و مسیر پیشرفته (ارسال مستقیم اندروید).
+ * Smart SMS dispatcher defaulting to safe Composer (`preferredMode = 'composer'`).
  */
 export async function dispatchSmsWithFallback(params: {
   phones: string | string[];
@@ -264,12 +264,12 @@ export async function dispatchSmsWithFallback(params: {
   const {
     phones,
     message,
-    preferredMode = 'auto',
+    preferredMode = 'composer',
     fallbackToComposer = true,
   } = params;
   const list = Array.isArray(phones) ? phones : [phones];
 
-  if (preferredMode === 'composer') {
+  if (preferredMode !== 'direct-android') {
     return openSmsComposer({ phones: list, message });
   }
 
@@ -284,24 +284,19 @@ export async function dispatchSmsWithFallback(params: {
       const res = await sendGroupBroadcastSms({ phones: list, message });
       if (res.ok || !fallbackToComposer) return res;
     }
-  } else if (preferredMode === 'direct-android' && !fallbackToComposer) {
+  } else if (!fallbackToComposer) {
     return {
       ok: false,
       mode: 'intent-fallback',
       sentCount: 0,
       errorCode: 'unsupported',
-      errorMessage: 'ارسال مستقیم پیامک فقط در نسخه اندرویدی دارای مجوز SEND_SMS فعال است.',
+      errorMessage: 'ارسال مستقیم پیامک فقط در بیلد اندرویدی دارای مجوز SEND_SMS فعال است.',
     };
   }
 
   return openSmsComposer({ phones: list, message });
 }
 
-/**
- * CENTRALIZED SINGLE SMS DISPATCHER
- * Checks Capacitor.Plugins (SmsManager / Sms) FIRST, then native Android bridge / Cordova,
- * and falls back seamlessly to safe SMS Composer (`sms:` URI).
- */
 export async function sendDirectSms({
   phone,
   message,
@@ -320,7 +315,6 @@ export async function sendDirectSms({
     };
   }
 
-  // 1. Capacitor.Plugins FIRST
   const plugins = getCapacitorPlugins();
   const capSms = plugins?.SmsManager ?? plugins?.Sms;
   if (capSms?.send) {
@@ -374,11 +368,9 @@ export async function sendDirectSms({
           errorMessage: classified.message,
         };
       }
-      // On non-permission plugin error / unimplemented web shim, fall through to bridge/intent
     }
   }
 
-  // 2. Native Android WebView @JavascriptInterface bridge
   const bridge = getNativeAndroidBridge();
   if (bridge && typeof bridge.sendSms === 'function') {
     if (requestPermissionIfNeeded) {
@@ -408,7 +400,6 @@ export async function sendDirectSms({
     }
   }
 
-  // 3. Cordova SMS Plugin
   if (typeof window !== 'undefined' && window.sms?.send) {
     const cordovaSent = await new Promise<boolean>((resolve) => {
       try {
@@ -428,7 +419,6 @@ export async function sendDirectSms({
     }
   }
 
-  // 4. Web / Android 8+ Standard SMS Intent URI fallback
   const intentUri = buildSmsIntentUri(dial, body);
   const triggered = triggerSmsIntentUri(intentUri);
   return {
@@ -443,9 +433,6 @@ export async function sendDirectSms({
   };
 }
 
-/**
- * CENTRALIZED BATCH PERSONALIZED SMS DISPATCHER (e.g., Role Distribution)
- */
 export async function sendBatchPersonalizedSms(
   items: SmsBatchItem[],
   options?: {
@@ -556,9 +543,6 @@ export async function sendBatchPersonalizedSms(
   };
 }
 
-/**
- * CENTRALIZED GROUP BROADCAST SMS DISPATCHER (same message to multiple recipients).
- */
 export async function sendGroupBroadcastSms(params: {
   phones: string[];
   message: string;
