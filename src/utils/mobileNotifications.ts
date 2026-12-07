@@ -35,6 +35,7 @@ export interface MobileNotificationResult {
 }
 
 const DEFAULT_ANDROID_CHANNEL_ID = 'dialogue_timer_alerts';
+const DEFAULT_SMALL_ICON = 'ic_launcher_foreground';
 let channelInitialized = false;
 
 export async function getNotificationPermissionStatus(): Promise<MobilePermissionStatus> {
@@ -94,7 +95,11 @@ export async function sendMobileNotification(
     try {
       if (plugins.LocalNotifications.checkPermissions) {
         const current = await plugins.LocalNotifications.checkPermissions();
-        const status = normalizePermissionResult(current?.display);
+        let status = normalizePermissionResult(current?.display);
+        if (status === 'prompt' && plugins.LocalNotifications.requestPermissions) {
+          const requested = await plugins.LocalNotifications.requestPermissions();
+          status = normalizePermissionResult(requested?.display) ?? status;
+        }
         if (status === 'denied' || status === 'denied-permanently') {
           emitPermissionsChanged('notifications', status);
           return {
@@ -121,7 +126,7 @@ export async function sendMobileNotification(
             title,
             body,
             channelId,
-            smallIcon: 'ic_stat_icon_config_sample',
+            smallIcon: DEFAULT_SMALL_ICON,
             schedule: { at: new Date(Date.now() + 50) },
           },
         ],
