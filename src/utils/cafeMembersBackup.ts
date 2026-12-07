@@ -20,6 +20,10 @@ import {
   toEnglishDigits,
   toPersianDigits,
 } from './persian';
+import {
+  sanitizeMemberAccountBalance,
+  sanitizeMemberAccountTransactions,
+} from './storage';
 
 interface CafeMembersBackupPayload {
   app?: string;
@@ -456,6 +460,8 @@ export function parseCafeMembersImport(rawText: string): CafeMember[] {
       typeof obj.createdAt === 'number' && Number.isFinite(obj.createdAt)
         ? obj.createdAt
         : Date.now();
+    const accountBalance = sanitizeMemberAccountBalance(obj.accountBalance);
+    const accountTransactions = sanitizeMemberAccountTransactions(obj.accountTransactions);
 
     normalized.push({
       id,
@@ -466,6 +472,8 @@ export function parseCafeMembersImport(rawText: string): CafeMember[] {
       birthDate,
       avatarUrl,
       notes,
+      ...(accountBalance !== undefined ? { accountBalance } : {}),
+      ...(accountTransactions ? { accountTransactions } : {}),
       createdAt,
     });
   });
@@ -537,6 +545,16 @@ export function mergeCafeMembers(
         ...getMemberPhones(item),
       ]);
 
+      const mergedTx = sanitizeMemberAccountTransactions([
+        ...(cur.accountTransactions ?? []),
+        ...(item.accountTransactions ?? []),
+      ]);
+      const nextBalance = sanitizeMemberAccountBalance(
+        cur.accountBalance !== undefined
+          ? cur.accountBalance
+          : item.accountBalance
+      );
+
       const updated: CafeMember = {
         ...cur,
         name: item.name.trim() || cur.name,
@@ -546,6 +564,8 @@ export function mergeCafeMembers(
         birthDate: nextBirthDate,
         notes: nextNotes,
         avatarUrl: nextAvatar,
+        ...(nextBalance !== undefined ? { accountBalance: nextBalance } : { accountBalance: undefined }),
+        ...(mergedTx ? { accountTransactions: mergedTx } : { accountTransactions: undefined }),
       };
       const changed =
         updated.name !== cur.name ||
@@ -554,7 +574,9 @@ export function mergeCafeMembers(
         updated.gender !== cur.gender ||
         updated.birthDate !== cur.birthDate ||
         updated.notes !== cur.notes ||
-        updated.avatarUrl !== cur.avatarUrl;
+        updated.avatarUrl !== cur.avatarUrl ||
+        updated.accountBalance !== cur.accountBalance ||
+        (updated.accountTransactions?.length ?? 0) !== (cur.accountTransactions?.length ?? 0);
       if (changed) {
         next[matchIdx] = updated;
         updatedCount += 1;
@@ -723,6 +745,15 @@ export function buildMergedMemberFromGroup(
     ...ordered.map((m) => (Number.isFinite(m.createdAt) ? m.createdAt : Date.now()))
   );
 
+  const combinedBalance = ordered.reduce(
+    (sum, m) => sum + (typeof m.accountBalance === 'number' && Number.isFinite(m.accountBalance) ? m.accountBalance : 0),
+    0
+  );
+  const mergedBalance = sanitizeMemberAccountBalance(combinedBalance);
+  const mergedTransactions = sanitizeMemberAccountTransactions(
+    ordered.flatMap((m) => m.accountTransactions ?? [])
+  );
+
   return {
     ...primary,
     name: primary.name.trim() || ordered.find((m) => m.name.trim())?.name.trim() || primary.name,
@@ -732,6 +763,8 @@ export function buildMergedMemberFromGroup(
     birthDate: primary.birthDate ?? ordered.find((m) => m.birthDate)?.birthDate,
     avatarUrl: customAvatar || primary.avatarUrl || ordered.find((m) => m.avatarUrl)?.avatarUrl,
     notes: uniqueNotes.length > 0 ? uniqueNotes.join('\n') : undefined,
+    ...(mergedBalance !== undefined ? { accountBalance: mergedBalance } : { accountBalance: undefined }),
+    ...(mergedTransactions ? { accountTransactions: mergedTransactions } : { accountTransactions: undefined }),
     createdAt,
   };
 }

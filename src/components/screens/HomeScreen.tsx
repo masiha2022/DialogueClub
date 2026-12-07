@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowUpDown,
   Calendar,
@@ -34,11 +34,12 @@ import {
   CafeMenuCategory,
   CafeMenuItem,
   CafeOrderColumn,
+  CashierChargeEntry,
   HomeLobbyPlayer,
 } from '../../types/game';
 import { triggerHaptic } from '../../utils/haptics';
 import { copyTextToClipboard } from '../../utils/mobileClipboard';
-import { sendDirectSms } from '../../utils/mobileSms';
+import { NativeServices } from '../../services/nativeServices';
 import {
   formatBirthDateDisplay,
   getCurrentIranDateTimeLabel,
@@ -52,6 +53,8 @@ import {
   getMemberPhones,
   memberMatchesPhoneQuery,
   normalizePhoneForMatch,
+  ReportedOrdersMap,
+  toEnglishDigits,
   toPersianDigits,
 } from '../../utils/persian';
 import { BrandLogo } from '../BrandLogo';
@@ -66,11 +69,25 @@ interface HomeScreenProps {
   cafeMenu: CafeMenuItem[];
   baristaPhone?: string;
   baristaMessageMethod?: BaristaMessageMethod;
+  gameEntryUnitFee?: number;
+  cafeBankEnabled?: boolean;
+  cafeBankDisabledForWomen?: boolean;
+  cafeBankAmount?: number;
+  cashierSettleImmediately?: boolean;
+  reportedOrdersSnapshot?: ReportedOrdersMap | null;
   hapticEnabled?: boolean;
   onUpdateBaristaConfig?: (next: {
     baristaPhone?: string;
     baristaMessageMethod?: BaristaMessageMethod;
   }) => void;
+  onUpdateCashierConfig?: (next: {
+    gameEntryUnitFee?: number;
+    cafeBankEnabled?: boolean;
+    cafeBankDisabledForWomen?: boolean;
+    cafeBankAmount?: number;
+  }) => void;
+  onApplyCashierCharges?: (charges: CashierChargeEntry[], clearTableOrders: boolean) => void;
+  onCommitBaristaOrderReport?: () => void;
   onUpdatePlayerMenuOrders: (
     playerId: string,
     nextOrders: Record<string, number> | undefined
@@ -104,8 +121,17 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   cafeMenu,
   baristaPhone = '',
   baristaMessageMethod = 'sms',
+  gameEntryUnitFee = 5000,
+  cafeBankEnabled = true,
+  cafeBankDisabledForWomen = false,
+  cafeBankAmount = 50000,
+  cashierSettleImmediately = false,
+  reportedOrdersSnapshot = null,
   hapticEnabled = false,
   onUpdateBaristaConfig,
+  onUpdateCashierConfig,
+  onApplyCashierCharges,
+  onCommitBaristaOrderReport,
   onUpdatePlayerMenuOrders,
   onOpenScenarios,
   onOpenTools,
@@ -140,6 +166,28 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   const [menuPickerPlayerId, setMenuPickerPlayerId] = useState<string | null>(null);
   const [menuSearch, setMenuSearch] = useState('');
   const [menuCategoryFilter, setMenuCategoryFilter] = useState<'all' | CafeMenuCategory>('all');
+  const [showMenuCafeBankConfig, setShowMenuCafeBankConfig] = useState(false);
+  const [cashierBanner, setCashierBanner] = useState<string | null>(null);
+  const bannerTimerRef = useRef<number | null>(null);
+
+  const showCashierBanner = (msg: string) => {
+    setCashierBanner(msg);
+    if (bannerTimerRef.current !== null) {
+      window.clearTimeout(bannerTimerRef.current);
+    }
+    bannerTimerRef.current = window.setTimeout(() => {
+      setCashierBanner(null);
+      bannerTimerRef.current = null;
+    }, 4500);
+  };
+
+  useEffect(() => {
+    return () => {
+      if (bannerTimerRef.current !== null) {
+        window.clearTimeout(bannerTimerRef.current);
+      }
+    };
+  }, []);
 
   useEffect(() => {
     setBaristaPhoneDraft(baristaPhone);
@@ -276,6 +324,20 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
     [cafeMenu, orderColumns]
   );
 
+  const getPlayerTotalCafeCost = (player: HomeLobbyPlayer): number => {
+    let total = getPlayerMenuSummary(player).totalCost;
+    ([0, 1] as const).forEach((colIdx) => {
+      const quickItem = quickMenuItems[colIdx];
+      const menuQty = quickItem
+        ? Math.max(0, Math.floor(player.menuOrders?.[quickItem.id] ?? 0))
+        : 0;
+      if (player.checks[colIdx] && menuQty === 0 && quickItem) {
+        total += quickItem.price;
+      }
+    });
+    return total;
+  };
+
   const quickMenuIdSet = useMemo(
     () =>
       new Set(
@@ -285,6 +347,18 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
       ),
     [quickMenuItems]
   );
+
+  const activeSeatedPlayers = useMemo(
+    () => lobbyPlayers.filter((p) => !p.isSeatPlaceholder && Boolean(p.name.trim())),
+    [lobbyPlayers]
+  );
+
+  const parseNumericToman = (raw: string): number => {
+    const digits = toEnglishDigits(raw).replace(/\D/g, '');
+    if (!digits) return 0;
+    const num = Number.parseInt(digits, 10);
+    return Number.isFinite(num) ? Math.max(0, num) : 0;
+  };
 
   const getPlayerExtraMenuCount = (player: HomeLobbyPlayer): number => {
     if (!player.menuOrders) return 0;
@@ -334,15 +408,75 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
     [lobbyPlayers, menuItemById]
   );
 
+  const handleInstantCashier = () => {
+    if (activeSeatedPlayers.length === 0) {
+      if (hasAnyCheck) {
+        triggerHaptic('confirm', hapticEnabled);
+        onApplyCashierCharges?.([], true);
+        showCashierBanner('بازیکنی برای ثبت صندوق انتخاب نشده بود؛ تیک‌ها صفر و سفارش آزاد شد.');
+      } else {
+        triggerHaptic('tap', hapticEnabled);
+        showCashierBanner('ابتدا بازیکنان را در جدول انتخاب کنید.');
+      }
+      return;
+    }
+
+    triggerHaptic('confirm', hapticEnabled);
+    const selectedCount = activeSeatedPlayers.length;
+    const safeUnitFee = Math.max(0, Math.round(gameEntryUnitFee));
+    const entryFeePerPlayer = safeUnitFee * selectedCount;
+    const safeBankAmount = Math.max(0, Math.round(cafeBankAmount));
+
+    const charges: CashierChargeEntry[] = activeSeatedPlayers.map((player) => {
+      const linkedMember = player.memberId ? cafeMemberById.get(player.memberId) : undefined;
+      const isFemale = linkedMember?.gender === 'female';
+      const cafeOrdersTotal = getPlayerTotalCafeCost(player);
+      const exemptByGender = cafeBankDisabledForWomen && isFemale;
+      const cafeBankFee =
+        cafeBankEnabled &&
+        !exemptByGender &&
+        safeBankAmount > 0 &&
+        cafeOrdersTotal < safeBankAmount
+          ? safeBankAmount
+          : 0;
+
+      return {
+        seatId: player.id,
+        memberId: player.memberId,
+        playerName: player.name,
+        phone: player.phone,
+        entryFee: entryFeePerPlayer,
+        cafeOrdersTotal,
+        cafeBankFee,
+        playerCount: selectedCount,
+        settleImmediately: Boolean(cashierSettleImmediately),
+      };
+    });
+
+    const grandTotal = charges.reduce(
+      (sum, c) => sum + c.entryFee + c.cafeOrdersTotal + c.cafeBankFee,
+      0
+    );
+    onApplyCashierCharges?.(charges, true);
+    const modeNote = cashierSettleImmediately ? 'ثبت و تسویه شد' : 'در حساب بازیکنان ثبت شد';
+    showCashierBanner(
+      `صندوق ${toPersianDigits(selectedCount)} بازیکن (${formatTomanPrice(grandTotal)}) ${modeNote}؛ تیک‌ها صفر و سفارش آزاد شد.`
+    );
+  };
+
+  const hasReportedOrders =
+    reportedOrdersSnapshot !== null && reportedOrdersSnapshot !== undefined;
+
   const baristaOrderMessage = useMemo(
     () =>
       buildBaristaOrderMessage(
         lobbyPlayers,
         orderColumns,
         cafeMenu,
-        baristaReportTimestamp
+        baristaReportTimestamp,
+        reportedOrdersSnapshot
       ),
-    [lobbyPlayers, orderColumns, cafeMenu, baristaReportTimestamp]
+    [lobbyPlayers, orderColumns, cafeMenu, baristaReportTimestamp, reportedOrdersSnapshot]
   );
 
   const menuPickerPlayerIndex = useMemo(
@@ -603,9 +737,23 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
 
         {/* Minimal 12-Row Players & 4-Checkbox Cafe List (fits mobile viewport without scrolling) */}
         <section className="rounded-2xl border border-slate-200/90 dark:border-white/12 bg-white/92 dark:bg-[#121620]/92 backdrop-blur-md p-2.5 sm:p-4 shadow-sm dark:shadow-none space-y-1.5 sm:space-y-2">
+          {cashierBanner && (
+            <div className="rounded-xl border border-emerald-500/40 bg-emerald-500/12 px-3 py-1.5 text-xs font-bold text-emerald-800 dark:text-emerald-200 flex items-center justify-between gap-2">
+              <span>{cashierBanner}</span>
+              <button
+                type="button"
+                onClick={() => setCashierBanner(null)}
+                className="text-emerald-700 dark:text-emerald-300 hover:text-slate-900 dark:hover:text-white cursor-pointer"
+                aria-label="بستن پیام"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          )}
+
           {/* Column Headers with Custom Icons + Attached Totals */}
           <div className="grid grid-cols-[minmax(0,1fr)_repeat(4,1.875rem)] sm:grid-cols-[minmax(0,1fr)_repeat(4,2.25rem)] items-center gap-0.5 sm:gap-1 pb-1.5 border-b border-slate-200 dark:border-white/10">
-            <div className="flex items-center gap-1 pr-1 min-w-0">
+            <div className="flex items-center gap-1 pr-0.5 min-w-0">
               <div className="flex items-center gap-1 shrink-0">
                 <button
                   type="button"
@@ -654,6 +802,20 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                   </button>
                 )}
               </div>
+
+              {!isReorderMode && (
+                <div className="flex-1 flex justify-center min-w-0">
+                  <button
+                    type="button"
+                    onClick={handleInstantCashier}
+                    aria-label="ثبت مستقیم صندوق و صفر کردن تیک‌ها"
+                    title="ثبت فوری هزینه بازی و سفارش‌ها در صندوق و صفر کردن تیک‌ها"
+                    className="h-6 sm:h-7 px-2.5 sm:px-3.5 rounded-md sm:rounded-lg border border-amber-500/45 bg-amber-500/15 hover:bg-amber-500/25 text-amber-800 dark:text-amber-200 text-[0.6875rem] sm:text-xs font-extrabold inline-flex items-center justify-center cursor-pointer transition-colors whitespace-nowrap active:scale-95"
+                  >
+                    صندوق
+                  </button>
+                </div>
+              )}
             </div>
             {orderColumns.slice(0, 2).map((col, idx) => {
               const count = columnCounts[idx] ?? 0;
@@ -692,11 +854,15 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                     setBaristaReportTimestamp(getCurrentIranDateTimeLabel());
                     setShowBaristaModal(true);
                   }}
-                  aria-label="ثبت و ارسال سفارش به باریستا"
+                  aria-label="ارسال سفارش به باریستا"
                   title={
-                    totalMenuCount > 0
-                      ? `ثبت و ارسال سفارش به باریستا (${toPersianDigits(totalMenuCount)} مورد منو)`
-                      : 'ثبت و ارسال سفارش به باریستا'
+                    hasReportedOrders && !baristaOrderMessage
+                      ? 'سفارش‌های قبلی ارسال شده — در انتظار سفارش جدید'
+                      : hasReportedOrders
+                      ? 'گزارش فقط سفارش‌های جدید به باریستا'
+                      : totalMenuCount > 0
+                      ? `ارسال سفارش به باریستا (${toPersianDigits(totalMenuCount)} مورد منو)`
+                      : 'ارسال سفارش به باریستا'
                   }
                   className={`w-full h-6 sm:h-7 px-1.5 rounded-md sm:rounded-lg border text-[0.6875rem] sm:text-xs font-extrabold inline-flex items-center justify-center cursor-pointer transition-colors whitespace-nowrap active:scale-95 ${
                     baristaOrderMessage
@@ -704,7 +870,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                       : 'border-slate-200 dark:border-white/12 bg-slate-50 dark:bg-[#0B0E15] hover:bg-slate-100 dark:hover:bg-white/10 text-slate-600 dark:text-slate-300'
                   }`}
                 >
-                  <span>ثبت</span>
+                  <span>سفارش</span>
                 </button>
               ) : (
                 <div
@@ -1283,13 +1449,20 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                     </button>
                   )}
                 </div>
+                {hasReportedOrders && (
+                  <p className="text-[0.6875rem] font-bold text-amber-700 dark:text-amber-300">
+                    سفارش قبلی ثبت شده است؛ فقط سفارش‌های جدید گزارش می‌شوند.
+                  </p>
+                )}
                 {baristaOrderMessage ? (
                   <pre className="rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#090B10] p-3 text-xs leading-relaxed text-slate-800 dark:text-slate-200 whitespace-pre-wrap font-sans max-h-44 overflow-y-auto">
                     {baristaOrderMessage}
                   </pre>
                 ) : (
                   <div className="rounded-xl border border-dashed border-slate-300 dark:border-white/12 py-5 px-3 text-center text-xs text-slate-500 dark:text-slate-400">
-                    هنوز بازیکنی در جدول ثبت نشده است.
+                    {hasReportedOrders
+                      ? 'سفارش جدیدی نسبت به گزارش قبلی ثبت نشده است.'
+                      : 'هنوز بازیکنی در جدول ثبت نشده است.'}
                   </div>
                 )}
               </div>
@@ -1309,10 +1482,12 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                       if (baristaOrderMessage) {
                         void copyTextToClipboard(baristaOrderMessage);
                       }
-                      void sendDirectSms({
-                        phone: baristaPhoneDraft,
+                      // این بخش برای Capacitor آماده شده
+                      void NativeServices.sms.dispatch({
+                        phones: baristaPhoneDraft,
                         message: baristaOrderMessage,
                       });
+                      onCommitBaristaOrderReport?.();
                       setShowBaristaModal(false);
                     }}
                     className="flex-1 min-h-[44px] rounded-xl font-extrabold text-sm inline-flex items-center justify-center gap-2 transition-colors bg-amber-500 hover:bg-amber-400 text-slate-950 cursor-pointer"
@@ -1325,7 +1500,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                     href={baristaOrderHref}
                     target="_blank"
                     rel="noopener noreferrer"
-                    onClick={() => {
+                    onClick={(e) => {
                       triggerHaptic('confirm', hapticEnabled);
                       onUpdateBaristaConfig?.({
                         baristaPhone: baristaPhoneDraft.trim(),
@@ -1334,6 +1509,12 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                       if (baristaOrderMessage) {
                         void copyTextToClipboard(baristaOrderMessage);
                       }
+                      // این بخش برای Capacitor آماده شده
+                      if (NativeServices.runtime.isNative()) {
+                        e.preventDefault();
+                        void NativeServices.browser.openExternal(baristaOrderHref);
+                      }
+                      onCommitBaristaOrderReport?.();
                       setShowBaristaModal(false);
                     }}
                     className={`flex-1 min-h-[44px] rounded-xl font-extrabold text-sm inline-flex items-center justify-center gap-2 transition-colors ${
@@ -1360,15 +1541,30 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                     </span>
                   </a>
                 )
+              ) : baristaOrderMessage ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    triggerHaptic('confirm', hapticEnabled);
+                    void copyTextToClipboard(baristaOrderMessage);
+                    onCommitBaristaOrderReport?.();
+                    setShowBaristaModal(false);
+                    showCashierBanner('سفارش کپی و ثبت شد؛ سفارش‌های بعدی مجزا گزارش می‌شوند.');
+                  }}
+                  className="flex-1 min-h-[44px] rounded-xl font-extrabold text-sm inline-flex items-center justify-center gap-2 transition-colors bg-amber-500 hover:bg-amber-400 text-slate-950 cursor-pointer"
+                >
+                  <Copy className="w-4 h-4" />
+                  <span>کپی و ثبت سفارش</span>
+                </button>
               ) : (
                 <button
                   type="button"
                   disabled
                   className="flex-1 min-h-[44px] rounded-xl bg-slate-200 dark:bg-white/10 text-slate-500 dark:text-slate-400 font-bold text-xs cursor-not-allowed"
                 >
-                  {!baristaOrderMessage
-                    ? 'ابتدا بازیکنان را در جدول ثبت کنید'
-                    : 'شماره باریستا را وارد کنید'}
+                  {hasReportedOrders
+                    ? 'سفارش جدیدی ثبت نشده است'
+                    : 'ابتدا بازیکنان را در جدول ثبت کنید'}
                 </button>
               )}
             </div>
@@ -1421,8 +1617,102 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
               </div>
             </div>
 
-            {/* Search & Category Tabs */}
-            <div className="px-4 pt-3 pb-2 space-y-2.5 border-b border-slate-200/80 dark:border-white/8 shrink-0">
+            {/* Search, Cafe Bank Option & Category Tabs */}
+            <div className="px-4 pt-3 pb-2 space-y-2 border-b border-slate-200/80 dark:border-white/8 shrink-0">
+              {/* Cafe Bank Control Bar */}
+              <div className="rounded-xl border border-amber-500/30 bg-amber-500/8 px-3 py-2 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="text-xs font-extrabold text-slate-900 dark:text-white flex items-center gap-1.5">
+                      <span>بانک کافه</span>
+                      <span className="text-[0.6875rem] font-bold text-amber-700 dark:text-amber-300 tabular-nums">
+                        {cafeBankEnabled
+                          ? `· ${formatTomanPrice(cafeBankAmount)}`
+                          : '· غیرفعال'}
+                      </span>
+                    </div>
+                    {cafeBankEnabled && cafeBankDisabledForWomen && (
+                      <div className="text-[0.625rem] font-semibold text-rose-700 dark:text-rose-300">
+                        غیرفعال برای بانوان روشن است
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        triggerHaptic('tap', hapticEnabled);
+                        onUpdateCashierConfig?.({ cafeBankEnabled: !cafeBankEnabled });
+                      }}
+                      className={`min-h-[30px] px-2.5 rounded-lg text-[0.6875rem] font-extrabold cursor-pointer transition-colors whitespace-nowrap ${
+                        cafeBankEnabled
+                          ? 'bg-emerald-600 hover:bg-emerald-500 text-white'
+                          : 'border border-slate-300 dark:border-white/15 bg-white dark:bg-[#121620] text-slate-600 dark:text-slate-300'
+                      }`}
+                    >
+                      {cafeBankEnabled ? 'فعال' : 'غیرفعال'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        triggerHaptic('tap', hapticEnabled);
+                        setShowMenuCafeBankConfig((prev) => !prev);
+                      }}
+                      className="min-h-[30px] px-2 rounded-lg border border-slate-300 dark:border-white/15 bg-white dark:bg-[#121620] text-[0.6875rem] font-bold text-slate-700 dark:text-slate-200 inline-flex items-center gap-1 cursor-pointer"
+                    >
+                      <span>تنظیم</span>
+                      {showMenuCafeBankConfig ? (
+                        <ChevronUp className="w-3 h-3" />
+                      ) : (
+                        <ChevronDown className="w-3 h-3" />
+                      )}
+                    </button>
+                  </div>
+                </div>
+
+                {showMenuCafeBankConfig && (
+                  <div className="pt-2 border-t border-amber-500/20 grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <label className="flex items-center gap-1.5">
+                      <span className="text-[0.6875rem] font-bold text-slate-700 dark:text-slate-300 whitespace-nowrap">
+                        مبلغ (تومان):
+                      </span>
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        dir="ltr"
+                        value={String(cafeBankAmount)}
+                        onChange={(e) =>
+                          onUpdateCashierConfig?.({
+                            cafeBankAmount: parseNumericToman(e.target.value),
+                          })
+                        }
+                        className="flex-1 min-w-0 min-h-[34px] rounded-lg border border-slate-300 dark:border-white/15 bg-white dark:bg-[#121620] px-2.5 text-xs font-extrabold text-slate-900 dark:text-slate-100 text-left tabular-nums focus:outline-none focus:border-amber-500"
+                      />
+                    </label>
+
+                    <button
+                      type="button"
+                      aria-pressed={cafeBankDisabledForWomen}
+                      onClick={() => {
+                        triggerHaptic('tap', hapticEnabled);
+                        onUpdateCashierConfig?.({
+                          cafeBankDisabledForWomen: !cafeBankDisabledForWomen,
+                        });
+                      }}
+                      className={`min-h-[34px] px-2.5 rounded-lg border text-[0.6875rem] font-extrabold inline-flex items-center justify-between gap-2 cursor-pointer transition-colors ${
+                        cafeBankDisabledForWomen
+                          ? 'border-rose-500/50 bg-rose-500/15 text-rose-800 dark:text-rose-200'
+                          : 'border-slate-300 dark:border-white/12 bg-white dark:bg-[#121620] text-slate-700 dark:text-slate-300'
+                      }`}
+                    >
+                      <span>غیرفعال برای بانوان</span>
+                      <span>{cafeBankDisabledForWomen ? 'بله' : 'خیر'}</span>
+                    </button>
+                  </div>
+                )}
+              </div>
+
               <div className="relative">
                 <Search className="w-4 h-4 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
@@ -1553,20 +1843,46 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
               )}
             </div>
 
-            {/* Footer Subtotal */}
+            {/* Footer Subtotal & Cafe Bank Status */}
             {(() => {
-              const { count, totalCost } = getPlayerMenuSummary(menuPickerPlayer);
+              const { count } = getPlayerMenuSummary(menuPickerPlayer);
+              const totalCost = getPlayerTotalCafeCost(menuPickerPlayer);
+              const linked = menuPickerPlayer.memberId
+                ? cafeMemberById.get(menuPickerPlayer.memberId)
+                : undefined;
+              const isFemaleExempt =
+                cafeBankDisabledForWomen && linked?.gender === 'female';
+              const safeBankAmount = Math.max(0, Math.round(cafeBankAmount));
+              const bankShortfall =
+                cafeBankEnabled && !isFemaleExempt && safeBankAmount > 0
+                  ? Math.max(0, safeBankAmount - totalCost)
+                  : 0;
+
               return (
                 <div className="px-4 py-3 border-t border-slate-200 dark:border-white/10 flex items-center justify-between gap-3 shrink-0 bg-slate-50/70 dark:bg-[#090B10]/70">
-                  <div className="min-w-0">
-                    <div className="text-[0.6875rem] text-slate-500 dark:text-slate-400 tabular-nums">
-                      {count > 0
+                  <div className="min-w-0 space-y-0.5">
+                    <div className="text-[0.6875rem] text-slate-600 dark:text-slate-300 tabular-nums font-bold">
+                      {totalCost > 0
+                        ? `${toPersianDigits(count)} مورد · ${formatTomanPrice(totalCost)}`
+                        : count > 0
                         ? `${toPersianDigits(count)} مورد انتخاب شده`
                         : 'آیتمی انتخاب نشده'}
                     </div>
-                    {totalCost > 0 && (
-                      <div className="text-xs sm:text-sm font-extrabold text-amber-700 dark:text-amber-300 tabular-nums">
-                        {formatTomanPrice(totalCost)}
+                    {cafeBankEnabled && safeBankAmount > 0 && (
+                      <div className="text-[0.625rem] font-bold tabular-nums">
+                        {isFemaleExempt ? (
+                          <span className="text-rose-600 dark:text-rose-300">
+                            بانک کافه برای بانوان غیرفعال است
+                          </span>
+                        ) : bankShortfall === 0 ? (
+                          <span className="text-emerald-600 dark:text-emerald-400">
+                            سفارش به حد نصاب بانک کافه رسید ✓
+                          </span>
+                        ) : (
+                          <span className="text-amber-700 dark:text-amber-300">
+                            مانده تا حد نصاب بانک کافه: {formatTomanPrice(bankShortfall)}
+                          </span>
+                        )}
                       </div>
                     )}
                   </div>

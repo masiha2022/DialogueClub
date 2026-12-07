@@ -32,6 +32,8 @@ import {
   loadRosters,
   normalizeCafeMenuItems,
   normalizeLastMoveCards,
+  sanitizeMemberAccountBalance,
+  sanitizeMemberAccountTransactions,
   sanitizeMenuOrdersRecord,
 } from './storage';
 
@@ -215,6 +217,8 @@ export function parseFullCafeBackup(rawText: string): FullCafeBackupPayload {
               phones: rawPhonesArray,
             })
           );
+          const accountBalance = sanitizeMemberAccountBalance(m.accountBalance);
+          const accountTransactions = sanitizeMemberAccountTransactions(m.accountTransactions);
           return {
             id:
               typeof m.id === 'string' && m.id.trim()
@@ -235,6 +239,8 @@ export function parseFullCafeBackup(rawText: string): FullCafeBackupPayload {
                 : buildPortraitAvatarDataUrl(idx),
             notes:
               typeof m.notes === 'string' && m.notes.trim() ? m.notes.trim() : undefined,
+            ...(accountBalance !== undefined ? { accountBalance } : {}),
+            ...(accountTransactions ? { accountTransactions } : {}),
             createdAt:
               typeof m.createdAt === 'number' && Number.isFinite(m.createdAt)
                 ? m.createdAt
@@ -311,10 +317,14 @@ export function parseFullCafeBackup(rawText: string): FullCafeBackupPayload {
       : { ...p, memberId: undefined };
   });
 
-  const rawPrefs =
+  const rawPrefsObj =
     rawData.preferences && typeof rawData.preferences === 'object'
-      ? (rawData.preferences as Partial<AppPreferences>)
+      ? { ...(rawData.preferences as Record<string, unknown>) }
       : {};
+  delete rawPrefsObj.homeBackdropId;
+  delete rawPrefsObj.homeBackdropCustomDataUrl;
+  const rawPrefs = rawPrefsObj as Partial<AppPreferences>;
+
   const preferences: AppPreferences = {
     ...DEFAULT_APP_PREFERENCES,
     ...rawPrefs,
@@ -333,6 +343,8 @@ export function parseFullCafeBackup(rawText: string): FullCafeBackupPayload {
       rawPrefs.memberContactMethod === 'phone'
         ? rawPrefs.memberContactMethod
         : DEFAULT_APP_PREFERENCES.memberContactMethod,
+    membersViewMode:
+      rawPrefs.membersViewMode === 'minimal' ? 'minimal' : 'detailed',
     baristaPhone:
       typeof rawPrefs.baristaPhone === 'string' ? rawPrefs.baristaPhone.trim() : '',
     baristaMessageMethod:
@@ -349,6 +361,22 @@ export function parseFullCafeBackup(rawText: string): FullCafeBackupPayload {
       rawPrefs.cardDistributionMethod === 'sms'
         ? rawPrefs.cardDistributionMethod
         : DEFAULT_APP_PREFERENCES.cardDistributionMethod,
+    gameEntryUnitFee:
+      typeof rawPrefs.gameEntryUnitFee === 'number' && Number.isFinite(rawPrefs.gameEntryUnitFee)
+        ? Math.max(0, Math.round(rawPrefs.gameEntryUnitFee))
+        : DEFAULT_APP_PREFERENCES.gameEntryUnitFee,
+    cafeBankEnabled:
+      typeof rawPrefs.cafeBankEnabled === 'boolean'
+        ? rawPrefs.cafeBankEnabled
+        : DEFAULT_APP_PREFERENCES.cafeBankEnabled,
+    cafeBankDisabledForWomen:
+      typeof rawPrefs.cafeBankDisabledForWomen === 'boolean'
+        ? rawPrefs.cafeBankDisabledForWomen
+        : DEFAULT_APP_PREFERENCES.cafeBankDisabledForWomen,
+    cafeBankAmount:
+      typeof rawPrefs.cafeBankAmount === 'number' && Number.isFinite(rawPrefs.cafeBankAmount)
+        ? Math.max(0, Math.round(rawPrefs.cafeBankAmount))
+        : DEFAULT_APP_PREFERENCES.cafeBankAmount,
     membersSyncUrl:
       typeof rawPrefs.membersSyncUrl === 'string' &&
       /^https?:\/\//i.test(rawPrefs.membersSyncUrl.trim())

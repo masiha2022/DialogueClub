@@ -68,6 +68,14 @@ export const googleSignIn = async (): Promise<{
     if (code === 'auth/popup-blocked') {
       throw new Error('مرورگر پنجره ورود گوگل را مسدود کرد (پاپ‌آپ را مجاز کنید).');
     }
+    if (
+      code === 'auth/operation-not-supported-in-this-environment' ||
+      code === 'auth/unauthorized-domain'
+    ) {
+      throw new Error(
+        'ورود پاپ‌آپ گوگل در WebView نیتیو پشتیبانی نمی‌شود؛ برای نسخه موبایل از پلاگین نیتیو احراز هویت گوگل استفاده کنید.'
+      );
+    }
     throw error;
   } finally {
     isSigningIn = false;

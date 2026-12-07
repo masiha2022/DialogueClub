@@ -3,8 +3,16 @@ import { registerSW } from 'virtual:pwa-register';
 import App from './App.tsx';
 import './index.css';
 import { installMobileZoomLock } from './utils/mobileViewport';
+import { isCapacitorNativeRuntime } from './utils/mobilePermissions';
 
 installMobileZoomLock();
-registerSW({ immediate: true });
+
+if (
+  !isCapacitorNativeRuntime() &&
+  typeof window !== 'undefined' &&
+  window.location.protocol !== 'capacitor:'
+) {
+  registerSW({ immediate: true });
+}
 
 createRoot(document.getElementById('root')!).render(<App />);

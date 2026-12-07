@@ -304,16 +304,48 @@ export function findQuickOrderMenuItem(
   });
 }
 
+export interface ReportedSeatOrders {
+  checks: [boolean, boolean];
+  menuOrders?: Record<string, number>;
+}
+
+export type ReportedOrdersMap = Record<string, ReportedSeatOrders>;
+
 /**
- * Formats the complete list of seated players (for game entry fee calculation)
- * with current date/time and each player's orders (without prices).
+ * Captures each seat's current cafe checks & menu order quantities for incremental barista reporting.
+ */
+export function createReportedOrdersSnapshot(
+  players: HomeLobbyPlayer[]
+): ReportedOrdersMap {
+  const snapshot: ReportedOrdersMap = {};
+  players.forEach((player) => {
+    const cleanMenu: Record<string, number> = {};
+    if (player.menuOrders) {
+      for (const [itemId, rawQty] of Object.entries(player.menuOrders)) {
+        const qty = typeof rawQty === 'number' && rawQty > 0 ? Math.floor(rawQty) : 0;
+        if (qty > 0) cleanMenu[itemId] = qty;
+      }
+    }
+    snapshot[player.id] = {
+      checks: [Boolean(player.checks[0]), Boolean(player.checks[1])],
+      ...(Object.keys(cleanMenu).length > 0 ? { menuOrders: cleanMenu } : {}),
+    };
+  });
+  return snapshot;
+}
+
+/**
+ * Formats the barista order report with current date/time and each player's orders (without prices).
+ * When `reportedSnapshot` is provided (non-null), only NEW orders added since that snapshot are included.
  */
 export function buildBaristaOrderMessage(
   players: HomeLobbyPlayer[],
   orderColumns: CafeOrderColumn[],
   cafeMenu: CafeMenuItem[] = [],
-  dateTimeLabel?: string
+  dateTimeLabel?: string,
+  reportedSnapshot?: ReportedOrdersMap | null
 ): string {
+  const hasPreviousReport = reportedSnapshot !== undefined && reportedSnapshot !== null;
   const quickColumns = orderColumns.slice(0, 2);
   const quickMenuItems = quickColumns.map((col, idx) =>
     findQuickOrderMenuItem(cafeMenu, idx === 0 ? 0 : 1, col.label)
@@ -324,13 +356,15 @@ export function buildBaristaOrderMessage(
 
   const includedEntries = players
     .map((player, idx) => {
+      const prevSeat = hasPreviousReport ? reportedSnapshot?.[player.id] : undefined;
       const items: string[] = [];
       quickColumns.forEach((col, colIdx) => {
         const linkedMenuId = quickMenuItems[colIdx]?.id;
         const linkedMenuQty = linkedMenuId
           ? Math.max(0, Math.floor(player.menuOrders?.[linkedMenuId] ?? 0))
           : 0;
-        if (player.checks[colIdx] && linkedMenuQty === 0) {
+        const prevChecked = Boolean(prevSeat?.checks?.[colIdx]);
+        if (player.checks[colIdx] && linkedMenuQty === 0 && (!hasPreviousReport || !prevChecked)) {
           items.push(col.label);
           quickFallbackTotals[colIdx] += 1;
         }
@@ -339,16 +373,24 @@ export function buildBaristaOrderMessage(
       if (player.menuOrders) {
         for (const [itemId, rawQty] of Object.entries(player.menuOrders)) {
           const qty = typeof rawQty === 'number' && rawQty > 0 ? Math.floor(rawQty) : 0;
-          if (qty <= 0) continue;
+          const prevQty = hasPreviousReport
+            ? Math.max(0, Math.floor(prevSeat?.menuOrders?.[itemId] ?? 0))
+            : 0;
+          const deltaQty = hasPreviousReport ? Math.max(0, qty - prevQty) : qty;
+          if (deltaQty <= 0) continue;
           const menuItem = menuById.get(itemId);
           if (!menuItem) continue;
-          menuTotals.set(itemId, (menuTotals.get(itemId) ?? 0) + qty);
-          items.push(qty > 1 ? `${menuItem.name} ×${toPersianDigits(qty)}` : menuItem.name);
+          menuTotals.set(itemId, (menuTotals.get(itemId) ?? 0) + deltaQty);
+          items.push(deltaQty > 1 ? `${menuItem.name} ×${toPersianDigits(deltaQty)}` : menuItem.name);
         }
       }
 
       const hasPlayer = !player.isSeatPlaceholder && Boolean(player.name.trim());
-      if (!hasPlayer && items.length === 0) return null;
+      if (hasPreviousReport) {
+        if (items.length === 0) return null;
+      } else if (!hasPlayer && items.length === 0) {
+        return null;
+      }
       const seatNum = toPersianDigits(idx + 1);
       const label = hasPlayer ? player.name.trim() : `صندلی ${seatNum}`;
       return { seatNum, label, items };
@@ -356,6 +398,13 @@ export function buildBaristaOrderMessage(
     .filter((entry): entry is NonNullable<typeof entry> => entry !== null);
 
   if (includedEntries.length === 0) return '';
+
+  const hasAnyOrderItem =
+    quickFallbackTotals.some((c) => c > 0) ||
+    Array.from(menuTotals.values()).some((c) => c > 0);
+  if (hasPreviousReport && !hasAnyOrderItem) {
+    return '';
+  }
 
   const timestampLine = `تاریخ: ${dateTimeLabel?.trim() || formatFallbackIranDateTime()}`;
 
@@ -378,11 +427,18 @@ export function buildBaristaOrderMessage(
     return `${seatNum}. ${label}: ${items.join('، ')}`;
   });
 
-  const lines = ['گزارش سفارش ClubMan', timestampLine];
+  const lines = [
+    hasPreviousReport ? 'گزارش سفارش جدید ClubMan' : 'گزارش سفارش ClubMan',
+    timestampLine,
+  ];
   if (orderSummaryLines.length > 0) {
-    lines.push('', 'خلاصه سفارشات:', ...orderSummaryLines);
+    lines.push('', hasPreviousReport ? 'خلاصه سفارشات جدید:' : 'خلاصه سفارشات:', ...orderSummaryLines);
   }
-  lines.push('', 'لیست بازیکنان و سفارش‌ها:', ...playerLines);
+  lines.push(
+    '',
+    hasPreviousReport ? 'سفارش‌های جدید بازیکنان:' : 'لیست بازیکنان و سفارش‌ها:',
+    ...playerLines
+  );
 
   return lines.join('\n');
 }

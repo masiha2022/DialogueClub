@@ -32,8 +32,8 @@ import { copyTextToClipboard } from '../../utils/mobileClipboard';
 import {
   canSendDirectSmsInApp,
   sendBatchPersonalizedSms,
-  sendDirectSms,
 } from '../../utils/mobileSms';
+import { NativeServices } from '../../services/nativeServices';
 import {
   buildDirectMessageHref,
   getReadableRoleColor,
@@ -252,12 +252,13 @@ const buildRoleMessageText = (item: AssignedPlayerRole): string => {
   const buildRoleHref = (phone: string, item: AssignedPlayerRole): string =>
     buildDirectMessageHref(phone, activeMethod, buildRoleMessageText(item));
 
+  // این بخش برای Capacitor آماده شده: ارسال پیامک نقش از مسیر دوگانه (مستقیم اندروید یا Composer)
   const dispatchRoleSmsViaCentralModule = async (
     phone: string,
     item: AssignedPlayerRole
   ): Promise<boolean> => {
-    const res = await sendDirectSms({
-      phone,
+    const res = await NativeServices.sms.dispatch({
+      phones: phone,
       message: buildRoleMessageText(item),
     });
     if (!res.ok) {
@@ -945,7 +946,16 @@ const buildRoleMessageText = (item: AssignedPlayerRole): string => {
                   href={buildRoleHref(normalizedPhones[nextUnsentIndex], deck[nextUnsentIndex])}
                   target="_blank"
                   rel="noopener noreferrer"
-                  onClick={() => markMessageSent(deck[nextUnsentIndex])}
+                  onClick={(e) => {
+                    const targetItem = deck[nextUnsentIndex];
+                    const targetHref = buildRoleHref(normalizedPhones[nextUnsentIndex], targetItem);
+                    markMessageSent(targetItem);
+                    // این بخش برای Capacitor آماده شده
+                    if (NativeServices.runtime.isNative()) {
+                      e.preventDefault();
+                      void NativeServices.browser.openExternal(targetHref);
+                    }
+                  }}
                   className={`w-full min-h-[48px] rounded-xl text-white font-extrabold text-xs sm:text-sm flex items-center justify-center gap-2 shadow-sm transition-colors ${
                     activeMethod === 'bale'
                       ? 'bg-teal-600 hover:bg-teal-500'
@@ -1054,7 +1064,14 @@ const buildRoleMessageText = (item: AssignedPlayerRole): string => {
                           href={buildRoleHref(phone, item)}
                           target="_blank"
                           rel="noopener noreferrer"
-                          onClick={() => markMessageSent(item)}
+                          onClick={(e) => {
+                            markMessageSent(item);
+                            // این بخش برای Capacitor آماده شده
+                            if (NativeServices.runtime.isNative()) {
+                              e.preventDefault();
+                              void NativeServices.browser.openExternal(buildRoleHref(phone, item));
+                            }
+                          }}
                           className={`min-h-[38px] px-3 rounded-xl font-bold text-xs inline-flex items-center gap-1.5 shrink-0 transition-colors ${
                             isSent
                               ? 'border border-emerald-500/40 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'

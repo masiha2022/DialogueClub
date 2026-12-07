@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Gavel,
   Minus,
@@ -9,14 +9,19 @@ import {
   Sparkles,
   Trash2,
 } from 'lucide-react';
-import { LastMoveCard, PlayerTrackerState } from '../../types/game';
+import { AppPreferences, LastMoveCard, PlayerTrackerState } from '../../types/game';
 import { fairShuffle, generateLocalId, toPersianDigits } from '../../utils/persian';
+import {
+  LastMoveCardMiniCover,
+  LastMoveCardRevealModal,
+} from '../modals/LastMoveCardRevealModal';
 
 interface DayCourtTabProps {
   players: PlayerTrackerState[];
   lastMoveCards: LastMoveCard[];
   usedCardIds: string[];
   defenseVoteFormula: 'half' | 'half_plus_one';
+  preferences?: AppPreferences;
   onAdjustVote: (playerNumber: number, delta: number) => void;
   onResetVotes: () => void;
   onEliminateWithCard: (playerNumber: number, card: LastMoveCard | null) => void;
@@ -30,6 +35,7 @@ export const DayCourtTab: React.FC<DayCourtTabProps> = ({
   lastMoveCards,
   usedCardIds,
   defenseVoteFormula,
+  preferences,
   onAdjustVote,
   onResetVotes,
   onEliminateWithCard,
@@ -46,19 +52,50 @@ export const DayCourtTab: React.FC<DayCourtTabProps> = ({
   const exitThreshold = Math.floor(aliveCount / 2) + 1;
 
   const [drawnCard, setDrawnCard] = useState<LastMoveCard | null>(null);
+  const [revealModalState, setRevealModalState] = useState<{
+    card: LastMoveCard;
+    slotIndex: number;
+    initialRevealed: boolean;
+  } | null>(null);
   const [pendingEliminatePlayer, setPendingEliminatePlayer] = useState<PlayerTrackerState | null>(null);
   const [showCardDeckManager, setShowCardDeckManager] = useState(false);
   const [newCardTitle, setNewCardTitle] = useState('');
   const [newCardDesc, setNewCardDesc] = useState('');
 
-  const availableCards = lastMoveCards.filter((c) => c.enabled && !usedCardIds.includes(c.id));
+  const availableCards = useMemo(
+    () => lastMoveCards.filter((c) => c.enabled && !usedCardIds.includes(c.id)),
+    [lastMoveCards, usedCardIds]
+  );
 
-  const drawRandomLastMove = (): LastMoveCard | null => {
-    if (availableCards.length === 0) return null;
+  const [shuffledDeckIds, setShuffledDeckIds] = useState<string[]>(() =>
+    fairShuffle(
+      lastMoveCards.filter((c) => c.enabled && !usedCardIds.includes(c.id))
+    ).map((c) => c.id)
+  );
+
+  useEffect(() => {
+    const availSet = new Set(availableCards.map((c) => c.id));
+    setShuffledDeckIds((prev) => {
+      const kept = prev.filter((id) => availSet.has(id));
+      const keptSet = new Set(kept);
+      const newlyAdded = availableCards
+        .filter((c) => !keptSet.has(c.id))
+        .map((c) => c.id);
+      if (newlyAdded.length === 0 && kept.length === prev.length) {
+        return prev;
+      }
+      if (kept.length === 0) {
+        return fairShuffle(availableCards.map((c) => c.id));
+      }
+      return [...kept, ...fairShuffle(newlyAdded)];
+    });
+  }, [availableCards]);
+
+  const drawRandomLastMove = () => {
+    if (availableCards.length === 0) return;
     const picked = fairShuffle(availableCards)[0];
-    setDrawnCard(picked);
-    onMarkCardUsed(picked.id);
-    return picked;
+    const slotIndex = shuffledDeckIds.indexOf(picked.id);
+    setRevealModalState({ card: picked, slotIndex, initialRevealed: false });
   };
 
   const handleTriggerVoteOut = (player: PlayerTrackerState) => {
@@ -311,29 +348,63 @@ export const DayCourtTab: React.FC<DayCourtTabProps> = ({
             </div>
 
             {drawnCard && (
-              <div className="rounded-2xl border border-amber-500/40 bg-amber-500/10 p-4 space-y-2">
-                <div className="text-xs font-semibold text-amber-700 dark:text-amber-300">کارت انتخاب‌شده:</div>
-                <div className="text-lg font-extrabold text-slate-900 dark:text-slate-100">{drawnCard.title}</div>
-                <p className="text-xs text-slate-700 dark:text-slate-200 leading-relaxed">{drawnCard.description}</p>
-              </div>
+              <button
+                type="button"
+                onClick={() =>
+                  setRevealModalState({
+                    card: drawnCard,
+                    slotIndex: -1,
+                    initialRevealed: true,
+                  })
+                }
+                className="w-full text-right rounded-2xl border border-amber-500/40 bg-amber-500/10 hover:bg-amber-500/15 p-3.5 flex items-center justify-between gap-2 cursor-pointer transition-colors"
+              >
+                <div className="min-w-0">
+                  <div className="text-[0.6875rem] font-semibold text-amber-700 dark:text-amber-300">
+                    آخرین کارت کشیده‌شده (لمس برای نمایش کارت)
+                  </div>
+                  <div className="text-sm font-extrabold text-slate-900 dark:text-slate-100 truncate">
+                    {drawnCard.title}
+                  </div>
+                </div>
+                <Sparkles className="w-4 h-4 text-amber-500 shrink-0" />
+              </button>
             )}
 
-            <div className="pt-2 border-t border-slate-200 dark:border-white/8">
-              <div className="text-xs text-slate-500 dark:text-slate-400 mb-2">یا انتخاب دستی کارت برای بازیکن خروجی:</div>
-              <div className="flex flex-wrap gap-1.5">
-                {availableCards.map((card) => (
+            <div className="pt-2 border-t border-slate-200 dark:border-white/8 space-y-2">
+              <div className="flex items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
+                <span>یا انتخاب کارت مخفی برای بازیکن خروجی:</span>
+                {shuffledDeckIds.length > 1 && (
                   <button
-                    key={card.id}
                     type="button"
-                    onClick={() => {
-                      setDrawnCard(card);
-                      onMarkCardUsed(card.id);
-                    }}
-                    className="px-3 py-2 min-h-[36px] rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#090B10] hover:bg-slate-100 dark:hover:bg-white/10 text-xs font-semibold text-slate-800 dark:text-slate-200 cursor-pointer"
+                    onClick={() => setShuffledDeckIds((prev) => fairShuffle(prev))}
+                    className="text-amber-700 dark:text-amber-300 hover:underline font-bold cursor-pointer"
                   >
-                    {card.title}
+                    بُر زدن
                   </button>
-                ))}
+                )}
+              </div>
+              <div className="grid grid-cols-3 gap-2">
+                {shuffledDeckIds.map((cardId, idx) => {
+                  const card = availableCards.find((c) => c.id === cardId);
+                  if (!card) return null;
+                  return (
+                    <LastMoveCardMiniCover
+                      key={card.id}
+                      slotIndex={idx}
+                      themeId={preferences?.cardVisualTheme}
+                      isDark={preferences?.themeMode !== 'light'}
+                      isHoldMode={preferences?.revealMode === 'hold'}
+                      onSelect={() => {
+                        setRevealModalState({
+                          card,
+                          slotIndex: idx,
+                          initialRevealed: false,
+                        });
+                      }}
+                    />
+                  );
+                })}
               </div>
             </div>
           </div>
@@ -352,10 +423,24 @@ export const DayCourtTab: React.FC<DayCourtTabProps> = ({
             </p>
 
             {drawnCard ? (
-              <div className="rounded-2xl border border-amber-500/40 bg-amber-500/10 p-4 space-y-1.5">
-                <div className="text-sm font-extrabold text-amber-800 dark:text-amber-300">{drawnCard.title}</div>
-                <p className="text-xs text-slate-700 dark:text-slate-200 leading-relaxed">{drawnCard.description}</p>
-              </div>
+              <button
+                type="button"
+                onClick={() =>
+                  setRevealModalState({
+                    card: drawnCard,
+                    slotIndex: -1,
+                    initialRevealed: true,
+                  })
+                }
+                className="w-full text-right rounded-2xl border border-amber-500/40 bg-amber-500/10 p-4 space-y-1.5 cursor-pointer"
+              >
+                <div className="text-sm font-extrabold text-amber-800 dark:text-amber-300">
+                  {drawnCard.title}
+                </div>
+                <p className="text-xs text-slate-700 dark:text-slate-200 leading-relaxed">
+                  {drawnCard.description}
+                </p>
+              </button>
             ) : (
               <button
                 type="button"
@@ -386,6 +471,20 @@ export const DayCourtTab: React.FC<DayCourtTabProps> = ({
             </div>
           </div>
         </div>
+      )}
+
+      {revealModalState && (
+        <LastMoveCardRevealModal
+          card={revealModalState.card}
+          slotIndex={revealModalState.slotIndex}
+          initialRevealed={revealModalState.initialRevealed}
+          preferences={preferences}
+          onReveal={() => {
+            setDrawnCard(revealModalState.card);
+            onMarkCardUsed(revealModalState.card.id);
+          }}
+          onClose={() => setRevealModalState(null)}
+        />
       )}
     </div>
   );

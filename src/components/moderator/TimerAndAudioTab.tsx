@@ -13,7 +13,6 @@ import {
   Upload,
   Volume2,
   VolumeX,
-  X,
 } from 'lucide-react';
 import {
   AppPreferences,
@@ -28,6 +27,10 @@ import {
   playLastWordsAlarm,
   unlockAudioContext,
 } from '../../utils/soundEngine';
+import {
+  LastMoveCardMiniCover,
+  LastMoveCardRevealModal,
+} from '../modals/LastMoveCardRevealModal';
 
 interface TimerAndAudioTabProps {
   durationSeconds: number;
@@ -179,7 +182,11 @@ export const TimerAndAudioTab: React.FC<TimerAndAudioTabProps> = ({
   };
 
   // Last Move Cards (شهروند مافیا)
-  const [drawnCardId, setDrawnCardId] = useState<string | null>(null);
+  const [revealModalState, setRevealModalState] = useState<{
+    cardId: string;
+    slotIndex: number;
+    initialRevealed: boolean;
+  } | null>(null);
   const usedSet = useMemo(() => new Set(usedLastMoveCardIds), [usedLastMoveCardIds]);
   const enabledLastMoveCards = useMemo(
     () => lastMoveCards.filter((c) => c.enabled),
@@ -218,29 +225,39 @@ export const TimerAndAudioTab: React.FC<TimerAndAudioTabProps> = ({
     });
   }, [availableLastMoveCards]);
 
-  const drawnCard = useMemo(
-    () => (drawnCardId ? lastMoveCards.find((c) => c.id === drawnCardId) ?? null : null),
-    [drawnCardId, lastMoveCards]
+  const modalCard = useMemo(
+    () =>
+      revealModalState
+        ? lastMoveCards.find((c) => c.id === revealModalState.cardId) ?? null
+        : null,
+    [revealModalState, lastMoveCards]
   );
 
   const handleDrawRandomCard = () => {
     if (availableLastMoveCards.length === 0) return;
     triggerHaptic('confirm', preferences.hapticFeedbackEnabled);
     const picked = fairShuffle(availableLastMoveCards)[0];
-    setDrawnCardId(picked.id);
-    onDrawLastMoveCard(picked.id);
+    const slotIndex = shuffledDeckIds.indexOf(picked.id);
+    setRevealModalState({
+      cardId: picked.id,
+      slotIndex,
+      initialRevealed: false,
+    });
   };
 
-  const handlePickMysterySlot = (cardId: string) => {
+  const handlePickMysterySlot = (cardId: string, slotIndex: number) => {
     if (!availableLastMoveCards.some((c) => c.id === cardId)) return;
     triggerHaptic('confirm', preferences.hapticFeedbackEnabled);
-    setDrawnCardId(cardId);
-    onDrawLastMoveCard(cardId);
+    setRevealModalState({
+      cardId,
+      slotIndex,
+      initialRevealed: false,
+    });
   };
 
   const handleResetDeck = () => {
     triggerHaptic('tap', preferences.hapticFeedbackEnabled);
-    setDrawnCardId(null);
+    setRevealModalState(null);
     onResetLastMoveDeck();
     setShuffledDeckIds(fairShuffle(enabledLastMoveCards.map((c) => c.id)));
   };
@@ -733,31 +750,33 @@ export const TimerAndAudioTab: React.FC<TimerAndAudioTabProps> = ({
                     <span>انتخاب تصادفی کارت حرکت آخر</span>
                   </button>
 
-                  {shuffledDeckIds.length > 1 && (
-                    <div className="space-y-1.5">
+                  {shuffledDeckIds.length > 0 && (
+                    <div className="space-y-2">
                       <div className="flex items-center justify-between text-[0.6875rem] font-semibold text-slate-500 dark:text-slate-400">
-                        <span>یا انتخاب دستی کارت مخفی توسط بازیکن خروجی:</span>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            triggerHaptic('tap', preferences.hapticFeedbackEnabled);
-                            setShuffledDeckIds((prev) => fairShuffle(prev));
-                          }}
-                          className="text-amber-700 dark:text-amber-300 hover:underline font-bold cursor-pointer"
-                        >
-                          بُر زدن مجدد
-                        </button>
-                      </div>
-                      <div className="grid grid-cols-4 sm:grid-cols-5 gap-1.5">
-                        {shuffledDeckIds.map((cardId, idx) => (
+                        <span>یا انتخاب کارت توسط بازیکن خروجی:</span>
+                        {shuffledDeckIds.length > 1 && (
                           <button
-                            key={cardId}
                             type="button"
-                            onClick={() => handlePickMysterySlot(cardId)}
-                            className="min-h-[42px] rounded-xl border border-amber-500/35 bg-amber-500/10 hover:bg-amber-500/22 active:scale-95 text-xs font-extrabold text-amber-800 dark:text-amber-200 tabular-nums flex items-center justify-center cursor-pointer transition-all"
+                            onClick={() => {
+                              triggerHaptic('tap', preferences.hapticFeedbackEnabled);
+                              setShuffledDeckIds((prev) => fairShuffle(prev));
+                            }}
+                            className="text-amber-700 dark:text-amber-300 hover:underline font-bold cursor-pointer"
                           >
-                            کارت {toPersianDigits(idx + 1)}
+                            بُر زدن مجدد
                           </button>
+                        )}
+                      </div>
+                      <div className="grid grid-cols-3 sm:grid-cols-4 gap-2">
+                        {shuffledDeckIds.map((cardId, idx) => (
+                          <LastMoveCardMiniCover
+                            key={cardId}
+                            slotIndex={idx}
+                            themeId={preferences.cardVisualTheme}
+                            isDark={preferences.themeMode !== 'light'}
+                            isHoldMode={preferences.revealMode === 'hold'}
+                            onSelect={() => handlePickMysterySlot(cardId, idx)}
+                          />
                         ))}
                       </div>
                     </div>
@@ -779,51 +798,10 @@ export const TimerAndAudioTab: React.FC<TimerAndAudioTabProps> = ({
                 </div>
               )}
 
-              {drawnCard && (
-                <div className="rounded-2xl border-2 border-amber-500/60 bg-amber-500/12 p-4 space-y-2">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-[0.6875rem] font-extrabold text-amber-700 dark:text-amber-300">
-                      کارت انتخاب‌شده
-                    </span>
-                    <div className="flex items-center gap-1.5">
-                      {usedSet.has(drawnCard.id) && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            triggerHaptic('tap', preferences.hapticFeedbackEnabled);
-                            onUndoUsedLastMoveCard(drawnCard.id);
-                            setDrawnCardId(null);
-                          }}
-                          className="min-h-[28px] px-2 rounded-lg border border-slate-300 dark:border-white/15 bg-white/80 dark:bg-[#161B28] text-[0.6875rem] font-bold text-slate-700 dark:text-slate-200 cursor-pointer"
-                        >
-                          برگرداندن
-                        </button>
-                      )}
-                      <button
-                        type="button"
-                        onClick={() => setDrawnCardId(null)}
-                        aria-label="بستن کارت"
-                        className="min-h-[28px] min-w-[28px] rounded-lg border border-slate-300 dark:border-white/15 bg-white/80 dark:bg-[#161B28] text-slate-600 dark:text-slate-300 flex items-center justify-center cursor-pointer"
-                      >
-                        <X className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  </div>
-                  <div className="text-lg font-black text-slate-950 dark:text-white">
-                    {drawnCard.title}
-                  </div>
-                  {drawnCard.description && (
-                    <p className="text-xs text-slate-700 dark:text-slate-200 leading-relaxed">
-                      {drawnCard.description}
-                    </p>
-                  )}
-                </div>
-              )}
-
               {usedLastMoveCards.length > 0 && (
                 <div className="pt-2 border-t border-slate-200 dark:border-white/8 space-y-1.5">
                   <div className="text-[0.6875rem] font-bold text-slate-500 dark:text-slate-400">
-                    کارت‌های استفاده‌شده در این بازی:
+                    کارت‌های استفاده‌شده در این بازی (لمس برای نمایش کارت):
                   </div>
                   <div className="flex flex-wrap gap-1.5">
                     {usedLastMoveCards.map((card) => (
@@ -832,10 +810,14 @@ export const TimerAndAudioTab: React.FC<TimerAndAudioTabProps> = ({
                         type="button"
                         onClick={() => {
                           triggerHaptic('tap', preferences.hapticFeedbackEnabled);
-                          setDrawnCardId(card.id);
+                          setRevealModalState({
+                            cardId: card.id,
+                            slotIndex: -1,
+                            initialRevealed: true,
+                          });
                         }}
-                        className="px-2 py-1 rounded-lg border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#090B10] text-[0.6875rem] font-semibold text-slate-600 dark:text-slate-300 hover:border-amber-500/40 cursor-pointer"
-                        title="مشاهده دوباره یا برگرداندن به دسته"
+                        className="px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#090B10] text-[0.6875rem] font-semibold text-slate-700 dark:text-slate-200 hover:border-amber-500/45 cursor-pointer"
+                        title="مشاهده کارت حرکت آخر یا برگرداندن به دسته"
                       >
                         {card.title}
                       </button>
@@ -847,6 +829,19 @@ export const TimerAndAudioTab: React.FC<TimerAndAudioTabProps> = ({
           )}
         </section>
       </div>
+
+      {modalCard && revealModalState && (
+        <LastMoveCardRevealModal
+          card={modalCard}
+          slotIndex={revealModalState.slotIndex}
+          initialRevealed={revealModalState.initialRevealed}
+          preferences={preferences}
+          canUndoToDeck={usedSet.has(modalCard.id)}
+          onReveal={() => onDrawLastMoveCard(modalCard.id)}
+          onUndoToDeck={() => onUndoUsedLastMoveCard(modalCard.id)}
+          onClose={() => setRevealModalState(null)}
+        />
+      )}
     </div>
   );
 };

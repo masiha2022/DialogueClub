@@ -4,7 +4,6 @@
  */
 
 import { useEffect, useState } from 'react';
-import { HomeBackdropArt } from './components/HomeBackdropArt';
 import { CustomizationModal } from './components/modals/CustomizationModal';
 import { ImportScenarioModal } from './components/modals/ImportScenarioModal';
 import { InAppGuideModal } from './components/modals/InAppGuideModal';
@@ -27,8 +26,10 @@ import {
   CafeMember,
   CafeMenuItem,
   CafeOrderColumn,
+  CashierChargeEntry,
   HomeLobbyPlayer,
   LastMoveCard,
+  MemberAccountTransaction,
   MemberGender,
   RevealMode,
   RoleBankItem,
@@ -41,6 +42,7 @@ import { MemberMergePlan, mergeCafeMembers } from './utils/cafeMembersBackup';
 import { FullCafeBackupData } from './utils/fullCafeBackup';
 import {
   buildShuffledDeck,
+  createReportedOrdersSnapshot,
   findQuickOrderMenuItem,
   generateLocalId,
   getMemberPhones,
@@ -49,6 +51,7 @@ import {
   membersShareAnyPhone,
   normalizePhoneForMatch,
   parsePhoneListInput,
+  ReportedOrdersMap,
   syncMemberPhoneFields,
   toPersianDigits,
 } from './utils/persian';
@@ -57,6 +60,7 @@ import {
   sanitizeScenarioVariants,
   variantMatchesScenario,
 } from './utils/roleBank';
+import { NativeServices } from './services/nativeServices';
 import {
   clampUiScale,
   createDefaultLobbySeats,
@@ -71,9 +75,12 @@ import {
   loadCustomRoleBank,
   loadHomeLobbyPlayers,
   loadLastMoveCards,
+  loadReportedOrders,
   loadRosters,
   loadScenarios,
   mergeDefaultLibrary,
+  sanitizeMemberAccountBalance,
+  sanitizeMemberAccountTransactions,
   saveActiveSession,
   saveAppPreferences,
   saveCafeMembers,
@@ -84,6 +91,7 @@ import {
   saveHomeLobbyPlayers,
   saveLastMoveCards,
   saveModeratorMatchState,
+  saveReportedOrders,
   saveRosters,
   saveScenarios,
 } from './utils/storage';
@@ -140,6 +148,9 @@ export default function App() {
     loadLastMoveCards()
   );
   const [usedLastMoveCardIds, setUsedLastMoveCardIds] = useState<string[]>([]);
+  const [reportedOrdersSnapshot, setReportedOrdersSnapshot] = useState<ReportedOrdersMap | null>(
+    () => loadReportedOrders()
+  );
 
   // Modals state
   const [rulesModalTarget, setRulesModalTarget] = useState<{
@@ -189,6 +200,10 @@ export default function App() {
   }, [lastMoveCards]);
 
   useEffect(() => {
+    saveReportedOrders(reportedOrdersSnapshot);
+  }, [reportedOrdersSnapshot]);
+
+  useEffect(() => {
     const isDark = preferences.themeMode !== 'light';
     document.documentElement.classList.toggle('dark', isDark);
     document.documentElement.style.colorScheme = isDark ? 'dark' : 'light';
@@ -220,6 +235,55 @@ export default function App() {
       window.removeEventListener('popstate', handlePopState);
     };
   }, [screen]);
+
+  // این بخش برای Capacitor آماده شده: همگام‌سازی StatusBar، مخفی کردن SplashScreen و مدیریت دکمه Back اندروید
+  useEffect(() => {
+    return NativeServices.lifecycle.initializeAppShell({
+      isDark: preferences.themeMode !== 'light',
+      onHardwareBack: () => {
+        if (showCustomizationModal) {
+          setShowCustomizationModal(false);
+          return true;
+        }
+        if (showGuideModal) {
+          setShowGuideModal(false);
+          return true;
+        }
+        if (rulesModalTarget) {
+          setRulesModalTarget(null);
+          return true;
+        }
+        if (shareModalTarget) {
+          setShareModalTarget(null);
+          return true;
+        }
+        if (showImportModal) {
+          setShowImportModal(false);
+          return true;
+        }
+        if (screen === 'reveal') {
+          return true;
+        }
+        if (screen === 'role-bank' || screen === 'scenario-editor' || screen === 'setup') {
+          setScreen('scenarios');
+          return true;
+        }
+        if (screen !== 'home') {
+          setScreen('home');
+          return true;
+        }
+        return false;
+      },
+    });
+  }, [
+    preferences.themeMode,
+    screen,
+    showCustomizationModal,
+    showGuideModal,
+    rulesModalTarget,
+    shareModalTarget,
+    showImportModal,
+  ]);
 
   const assignMemberToNextFreeSeat = (
     rows: HomeLobbyPlayer[],
@@ -469,7 +533,31 @@ export default function App() {
     });
   };
 
+  const moveCafeMembersToTop = (memberIds: string[]) => {
+    if (memberIds.length === 0) return;
+    const idSet = new Set(memberIds);
+    setCafeMembers((prev) => {
+      const byId = new Map(prev.map((m) => [m.id, m]));
+      const prioritized: CafeMember[] = [];
+      const seen = new Set<string>();
+      for (const id of memberIds) {
+        if (seen.has(id)) continue;
+        const found = byId.get(id);
+        if (found) {
+          seen.add(id);
+          prioritized.push(found);
+        }
+      }
+      if (prioritized.length === 0) return prev;
+      const rest = prev.filter((m) => !idSet.has(m.id));
+      return [...prioritized, ...rest];
+    });
+  };
+
   const handleToggleLobbyMember = (member: CafeMember) => {
+    const existsInLobby = homeLobbyPlayers.some(
+      (p) => !p.isSeatPlaceholder && p.memberId === member.id
+    );
     setHomeLobbyPlayers((prev) => {
       const exists = prev.some((p) => !p.isSeatPlaceholder && p.memberId === member.id);
       if (exists) {
@@ -477,6 +565,9 @@ export default function App() {
       }
       return assignMemberToNextFreeSeat(prev, member);
     });
+    if (!existsInLobby) {
+      moveCafeMembersToTop([member.id]);
+    }
   };
 
   const handleAddAllCafeMembersToLobby = () => {
@@ -499,6 +590,7 @@ export default function App() {
         }
         return next;
       });
+      moveCafeMembersToTop(membersSubset.map((m) => m.id));
     } else {
       setHomeLobbyPlayers((prev) =>
         clearOrRemoveSeatInList(prev, (p) => Boolean(p.memberId && subsetIds.has(p.memberId)))
@@ -587,6 +679,13 @@ export default function App() {
       return normalizeSeatPlaceholders(next);
     });
 
+    const selectedMemberIds = matchedMembers
+      .map((entry) => entry.member?.id)
+      .filter((id): id is string => Boolean(id));
+    if (selectedMemberIds.length > 0) {
+      moveCafeMembersToTop(selectedMemberIds);
+    }
+
     return matchedMembers.length;
   };
 
@@ -624,6 +723,7 @@ export default function App() {
         return p;
       })
     );
+    moveCafeMembersToTop([member.id]);
   };
 
   const handleImportCafeMembers = (
@@ -846,6 +946,174 @@ export default function App() {
         menuOrders: undefined,
       }))
     );
+    setReportedOrdersSnapshot(null);
+  };
+
+  const handleCommitBaristaOrderReport = () => {
+    setReportedOrdersSnapshot(createReportedOrdersSnapshot(homeLobbyPlayers));
+  };
+
+  const handleAddMemberAccountTransaction = (
+    memberId: string,
+    txInput: {
+      type: MemberAccountTransaction['type'];
+      amount: number;
+      note: string;
+    }
+  ) => {
+    const roundedAmount = Math.round(txInput.amount);
+    if (!Number.isFinite(roundedAmount) || roundedAmount === 0) return;
+    const tx: MemberAccountTransaction = {
+      id: generateLocalId('tx'),
+      type: txInput.type,
+      amount: roundedAmount,
+      note: txInput.note.trim() || (roundedAmount > 0 ? 'پرداخت / واریز' : 'ثبت بدهی'),
+      createdAt: Date.now(),
+    };
+    setCafeMembers((prev) =>
+      prev.map((m) => {
+        if (m.id !== memberId) return m;
+        const nextBalance = sanitizeMemberAccountBalance((m.accountBalance ?? 0) + roundedAmount);
+        const nextTxs = sanitizeMemberAccountTransactions([tx, ...(m.accountTransactions ?? [])]);
+        return {
+          ...m,
+          ...(nextBalance !== undefined ? { accountBalance: nextBalance } : { accountBalance: undefined }),
+          ...(nextTxs ? { accountTransactions: nextTxs } : { accountTransactions: undefined }),
+        };
+      })
+    );
+  };
+
+  const handleApplyCashierCharges = (
+    charges: CashierChargeEntry[],
+    clearTableOrders: boolean
+  ) => {
+    if (charges.length === 0) return;
+    const now = Date.now();
+    const existingById = new Map(cafeMembers.map((m) => [m.id, m]));
+    const newMembers: CafeMember[] = [];
+    const seatToNewMemberId = new Map<string, string>();
+    const txUpdatesByMemberId = new Map<
+      string,
+      { delta: number; txs: MemberAccountTransaction[] }
+    >();
+
+    charges.forEach((charge, idx) => {
+      const totalBill = Math.max(
+        0,
+        Math.round(charge.entryFee + charge.cafeOrdersTotal + charge.cafeBankFee)
+      );
+      if (totalBill <= 0) return;
+
+      let targetId =
+        charge.memberId && existingById.has(charge.memberId) ? charge.memberId : undefined;
+      if (!targetId) {
+        const cleanName = charge.playerName.trim() || `بازیکن ${toPersianDigits(idx + 1)}`;
+        const created = createCafeMember(
+          cleanName,
+          charge.phone?.trim() ?? '',
+          undefined,
+          cafeMembers.length + newMembers.length
+        );
+        targetId = created.id;
+        newMembers.push(created);
+        existingById.set(targetId, created);
+        seatToNewMemberId.set(charge.seatId, targetId);
+      }
+
+      const txTimestamp = now + idx * 2;
+      const chargeTx: MemberAccountTransaction = {
+        id: generateLocalId('tx'),
+        type: 'charge',
+        amount: -totalBill,
+        entryFee: Math.max(0, Math.round(charge.entryFee)),
+        cafeOrdersTotal: Math.max(0, Math.round(charge.cafeOrdersTotal)),
+        cafeBankFee: Math.max(0, Math.round(charge.cafeBankFee)),
+        playerCount: Math.max(1, Math.round(charge.playerCount)),
+        note: `فیش صندوق (${toPersianDigits(charge.playerCount)} بازیکن)`,
+        createdAt: txTimestamp,
+      };
+
+      const entryTxs: MemberAccountTransaction[] = [chargeTx];
+      let netDelta = -totalBill;
+
+      if (charge.settleImmediately) {
+        entryTxs.unshift({
+          id: generateLocalId('tx'),
+          type: 'payment',
+          amount: totalBill,
+          note: 'تسویه کامل در صندوق',
+          createdAt: txTimestamp + 1,
+        });
+        netDelta = 0;
+      }
+
+      const prevBucket = txUpdatesByMemberId.get(targetId);
+      if (prevBucket) {
+        prevBucket.delta += netDelta;
+        prevBucket.txs.push(...entryTxs);
+      } else {
+        txUpdatesByMemberId.set(targetId, { delta: netDelta, txs: entryTxs });
+      }
+    });
+
+    if (txUpdatesByMemberId.size > 0) {
+      setCafeMembers((prev) => {
+        const updatedExisting = prev.map((m) => {
+          const update = txUpdatesByMemberId.get(m.id);
+          if (!update) return m;
+          const nextBalance = sanitizeMemberAccountBalance((m.accountBalance ?? 0) + update.delta);
+          const nextTxs = sanitizeMemberAccountTransactions([
+            ...update.txs,
+            ...(m.accountTransactions ?? []),
+          ]);
+          return {
+            ...m,
+            ...(nextBalance !== undefined ? { accountBalance: nextBalance } : { accountBalance: undefined }),
+            ...(nextTxs ? { accountTransactions: nextTxs } : { accountTransactions: undefined }),
+          };
+        });
+
+        const updatedNew = newMembers.map((m) => {
+          const update = txUpdatesByMemberId.get(m.id);
+          if (!update) return m;
+          const nextBalance = sanitizeMemberAccountBalance((m.accountBalance ?? 0) + update.delta);
+          const nextTxs = sanitizeMemberAccountTransactions([
+            ...update.txs,
+            ...(m.accountTransactions ?? []),
+          ]);
+          return {
+            ...m,
+            ...(nextBalance !== undefined ? { accountBalance: nextBalance } : { accountBalance: undefined }),
+            ...(nextTxs ? { accountTransactions: nextTxs } : { accountTransactions: undefined }),
+          };
+        });
+
+        return updatedNew.length > 0 ? [...updatedNew, ...updatedExisting] : updatedExisting;
+      });
+    }
+
+    if (clearTableOrders || seatToNewMemberId.size > 0) {
+      setHomeLobbyPlayers((prev) =>
+        prev.map((p) => {
+          const newMemberId = seatToNewMemberId.get(p.id);
+          if (!newMemberId && !clearTableOrders) return p;
+          return {
+            ...p,
+            ...(newMemberId ? { memberId: newMemberId } : {}),
+            ...(clearTableOrders
+              ? {
+                  checks: [false, false, false, false] as [boolean, boolean, boolean, boolean],
+                  menuOrders: undefined,
+                }
+              : {}),
+          };
+        })
+      );
+    }
+    if (clearTableOrders) {
+      setReportedOrdersSnapshot(null);
+    }
   };
 
   const handleCreateScenario = () => {
@@ -1407,23 +1675,8 @@ export default function App() {
       {screen !== 'reveal' && (
         <div
           aria-hidden="true"
-          className="fixed inset-0 z-0 pointer-events-none overflow-hidden bg-[#F4F5F7] dark:bg-[#090B10] transition-colors"
-        >
-          <HomeBackdropArt
-            backdropId={preferences.homeBackdropId}
-            customDataUrl={preferences.homeBackdropCustomDataUrl}
-            isDark={preferences.themeMode !== 'light'}
-          />
-          <div
-            className={`absolute inset-0 transition-colors ${
-              screen === 'home'
-                ? preferences.homeBackdropId === 'logo'
-                  ? 'bg-transparent'
-                  : 'bg-gradient-to-b from-[#F4F5F7]/55 via-[#F4F5F7]/20 to-[#F4F5F7]/75 dark:from-[#090B10]/65 dark:via-[#090B10]/25 dark:to-[#090B10]/85'
-                : 'bg-[#F4F5F7]/80 dark:bg-[#090B10]/82'
-            }`}
-          />
-        </div>
+          className="fixed inset-0 z-0 pointer-events-none bg-[#F4F5F7] dark:bg-[#090B10] transition-colors"
+        />
       )}
 
       {screen === 'editor' ? (
@@ -1683,6 +1936,11 @@ export default function App() {
           savedRosters={savedRosters}
           hapticEnabled={preferences.hapticFeedbackEnabled}
           memberContactMethod={preferences.memberContactMethod}
+          membersViewMode={preferences.membersViewMode}
+          onMembersViewModeChange={(mode) =>
+            setPreferences((prev) => ({ ...prev, membersViewMode: mode }))
+          }
+          onAddMemberTransaction={handleAddMemberAccountTransaction}
           onAddMember={handleAddCafeMember}
           onImportMembers={handleImportCafeMembers}
           onUpdateMember={handleUpdateCafeMember}
@@ -1707,10 +1965,21 @@ export default function App() {
           cafeMenu={cafeMenu}
           baristaPhone={preferences.baristaPhone}
           baristaMessageMethod={preferences.baristaMessageMethod}
+          gameEntryUnitFee={preferences.gameEntryUnitFee}
+          cafeBankEnabled={preferences.cafeBankEnabled}
+          cafeBankDisabledForWomen={preferences.cafeBankDisabledForWomen}
+          cafeBankAmount={preferences.cafeBankAmount}
+          cashierSettleImmediately={preferences.cashierSettleImmediately}
+          reportedOrdersSnapshot={reportedOrdersSnapshot}
           hapticEnabled={preferences.hapticFeedbackEnabled}
           onUpdateBaristaConfig={(next) =>
             setPreferences((prev) => ({ ...prev, ...next }))
           }
+          onUpdateCashierConfig={(next) =>
+            setPreferences((prev) => ({ ...prev, ...next }))
+          }
+          onApplyCashierCharges={handleApplyCashierCharges}
+          onCommitBaristaOrderReport={handleCommitBaristaOrderReport}
           onUpdatePlayerMenuOrders={handleUpdatePlayerMenuOrders}
           onOpenScenarios={() => setScreen('scenarios')}
           onOpenTools={() => {
@@ -1741,9 +2010,15 @@ export default function App() {
           onAddExtraSeat={handleAddExtraSeat}
           onAssignSeatMember={handleAssignSeatMember}
           onAssignSeatCustom={handleAssignSeatCustom}
-          onClearOrRemoveSeat={(seatId) =>
-            setHomeLobbyPlayers((prev) => clearOrRemoveSeatInList(prev, (p) => p.id === seatId))
-          }
+          onClearOrRemoveSeat={(seatId) => {
+            setHomeLobbyPlayers((prev) => clearOrRemoveSeatInList(prev, (p) => p.id === seatId));
+            setReportedOrdersSnapshot((prev) => {
+              if (!prev || !(seatId in prev)) return prev;
+              const next = { ...prev };
+              delete next[seatId];
+              return next;
+            });
+          }}
           onToggleLobbyPlayerCheck={handleToggleLobbyPlayerCheck}
           onResetAllChecks={handleResetAllLobbyChecks}
           onReorderLobbyPlayers={handleReorderLobbyPlayers}

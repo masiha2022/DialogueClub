@@ -92,13 +92,6 @@ export type AlarmSoundId =
 
 export type RevealSoundId = 'magic' | 'whoosh' | 'chime' | 'silent';
 
-export type HomeBackdropId =
-  | 'logo'
-  | 'crimson-moon'
-  | 'city-noir'
-  | 'spotlight'
-  | 'custom';
-
 export type ScenarioVisualThemeId =
   | 'auto'
   | 'classic-noir'
@@ -112,12 +105,19 @@ export type ScenarioVisualThemeId =
 
 export type MemberContactMethod = 'phone' | 'bale' | 'telegram' | 'whatsapp';
 export type BaristaMessageMethod = 'sms' | 'bale' | 'telegram' | 'whatsapp';
+export type MembersViewMode = 'minimal' | 'detailed';
 
 export interface AppPreferences {
   memberContactMethod: MemberContactMethod;
+  membersViewMode: MembersViewMode;
   baristaPhone?: string;
   baristaMessageMethod?: BaristaMessageMethod;
   cardDistributionMethod?: BaristaMessageMethod;
+  gameEntryUnitFee: number;
+  cafeBankEnabled: boolean;
+  cafeBankDisabledForWomen: boolean;
+  cafeBankAmount: number;
+  cashierSettleImmediately?: boolean;
   membersSyncUrl?: string;
   membersExportSlug?: string;
   membersExportFormat?: 'csv' | 'json';
@@ -145,8 +145,6 @@ export interface AppPreferences {
   largeRevealFont: boolean;
   defenseVoteFormula: 'half' | 'half_plus_one';
   sniperPenaltyOnCitizen: boolean;
-  homeBackdropId: HomeBackdropId;
-  homeBackdropCustomDataUrl: string;
   cardVisualTheme: ScenarioVisualThemeId;
   uiScale: number;
 }
@@ -301,6 +299,31 @@ export interface ModeratorMatchState {
 
 export type MemberGender = 'male' | 'female';
 
+export interface MemberAccountTransaction {
+  id: string;
+  type: 'charge' | 'payment' | 'adjustment';
+  /** Negative = charge/debt added, Positive = payment/credit */
+  amount: number;
+  entryFee?: number;
+  cafeOrdersTotal?: number;
+  cafeBankFee?: number;
+  playerCount?: number;
+  note: string;
+  createdAt: number;
+}
+
+export interface CashierChargeEntry {
+  seatId: string;
+  memberId?: string;
+  playerName: string;
+  phone?: string;
+  entryFee: number;
+  cafeOrdersTotal: number;
+  cafeBankFee: number;
+  playerCount: number;
+  settleImmediately: boolean;
+}
+
 export interface CafeMember {
   id: string;
   name: string;
@@ -310,6 +333,9 @@ export interface CafeMember {
   birthDate?: string;
   avatarUrl?: string;
   notes?: string;
+  /** Running account balance in Toman (< 0 = بدهکار, > 0 = بستانکار, 0 = تسویه) */
+  accountBalance?: number;
+  accountTransactions?: MemberAccountTransaction[];
   createdAt: number;
 }
 

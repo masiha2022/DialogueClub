@@ -11,7 +11,6 @@ import {
   Download,
   FileUp,
   GitMerge,
-  Image as ImageIcon,
   Link2,
   Maximize2,
   MessageCircle,
@@ -40,6 +39,7 @@ import {
   Users,
   UtensilsCrossed,
   Volume2,
+  Wallet,
   X,
 } from 'lucide-react';
 import { CAFE_MENU_CATEGORIES, DEFAULT_CAFE_MENU } from '../../data/defaultCafeMenu';
@@ -52,7 +52,6 @@ import {
   CafeMenuItem,
   CafeOrderColumn,
   CustomNightTrack,
-  HomeBackdropId,
   HomeLobbyPlayer,
   LastMoveCard,
   MemberContactMethod,
@@ -61,7 +60,6 @@ import {
   Scenario,
 } from '../../types/game';
 import { deleteCustomAudioFile, saveCustomAudioFile } from '../../utils/audioStorage';
-import { compressImageFileToDataUrl, HOME_BACKDROP_OPTIONS } from '../../utils/backdrop';
 import {
   downloadCafeMembersBackup,
   parseCafeMembersImport,
@@ -98,15 +96,14 @@ import { copyTextToClipboard } from '../../utils/mobileClipboard';
 import { readTextFileFromInput } from '../../utils/mobileFiles';
 import {
   getAllMobilePermissionItems,
-  getAndroidRuntimeInfo,
+  getBackendApiBaseUrl,
   MOBILE_PERMISSIONS_EVENT,
   MobilePermissionItem,
   MobilePermissionKey,
   requestEssentialMobilePermissions,
-  requestMobilePermission,
+  resolveBackendApiUrl,
 } from '../../utils/mobilePermissions';
-import { getSmsDispatchCapability } from '../../utils/mobileSms';
-import { PWAInstallButton } from '../PWAInstallButton';
+import { NativeServices } from '../../services/nativeServices';
 import {
   formatTomanPrice,
   generateLocalId,
@@ -137,7 +134,8 @@ import {
   CAFE_COLUMN_ICON_OPTIONS,
   CafeColumnIcon,
 } from '../CafeColumnIcon';
-import { HomeBackdropArt } from '../HomeBackdropArt';
+
+type SettingsTab = 'general' | 'cafe' | 'game' | 'data';
 
 interface CustomizationModalProps {
   preferences: AppPreferences;
@@ -179,6 +177,7 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
   onRestoreFullBackup,
   onClose,
 }) => {
+  const [activeTab, setActiveTab] = useState<SettingsTab>('general');
   const [previewingNight, setPreviewingNight] = useState(false);
   const [newPresetSec, setNewPresetSec] = useState('120');
   const [audioStatusMsg, setAudioStatusMsg] = useState<string | null>(null);
@@ -239,11 +238,9 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
   const [exportSlugDraft, setExportSlugDraft] = useState(savedExportSlug);
   const [copiedExportLink, setCopiedExportLink] = useState(false);
 
-  // Mobile permissions & Android 8 optimization state
+  // Mobile permissions state
   const [mobilePermissions, setMobilePermissions] = useState<MobilePermissionItem[]>([]);
   const [isRequestingPermissions, setIsRequestingPermissions] = useState(false);
-  const androidRuntimeInfo = useMemo(() => getAndroidRuntimeInfo(), []);
-  const smsCapability = useMemo(() => getSmsDispatchCapability(), []);
 
   useEffect(() => {
     let active = true;
@@ -286,20 +283,32 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
     }
   };
 
+  // این بخش برای Capacitor آماده شده: درخواست مجوز همراه با توضیح و بررسی وضعیت مسدودی
   const handleRequestSinglePermission = async (key: MobilePermissionKey) => {
     if (isRequestingPermissions) return;
     triggerHaptic('tap', preferences.hapticFeedbackEnabled);
     setIsRequestingPermissions(true);
     try {
-      const res = await requestMobilePermission(key);
+      const res = await NativeServices.permissions.requestWithExplanation(key);
       const updated = await getAllMobilePermissionItems();
       setMobilePermissions(updated);
       triggerHaptic(res.granted ? 'confirm' : 'tap', preferences.hapticFeedbackEnabled);
       if (res.message) {
-        setAudioStatusMsg(res.message);
+        setAudioStatusMsg(
+          res.shouldOpenSettings ? `${res.message} (${res.settingsHint})` : res.message
+        );
       }
     } finally {
       setIsRequestingPermissions(false);
+    }
+  };
+
+  // این بخش برای Capacitor آماده شده: هدایت کاربر به تنظیمات گوشی در صورت مسدود شدن مجوز
+  const handleOpenDeviceSettings = async () => {
+    triggerHaptic('tap', preferences.hapticFeedbackEnabled);
+    const res = await NativeServices.permissions.openAppSettings();
+    if (res.message) {
+      setAudioStatusMsg(res.message);
     }
   };
 
@@ -794,20 +803,35 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
     setPendingGoogleSheetPlan(null);
 
     try {
-      const response = await fetch('/api/members/fetch-url', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ url: trimmed }),
-      });
-      const payload = (await response.json().catch(() => ({}))) as {
-        text?: string;
-        error?: string;
-      };
-      if (!response.ok || typeof payload.text !== 'string') {
-        throw new Error(payload.error || 'خطا در دریافت اطلاعات از لینک.');
+      const endpoint = resolveBackendApiUrl('/api/members/fetch-url');
+      let rawText = '';
+
+      if (!endpoint) {
+        // Direct fetch fallback inside Capacitor native when no backend server URL is configured
+        const directRes = await fetch(trimmed);
+        if (!directRes.ok) {
+          throw new Error(
+            'دریافت مستقیم از این لینک در نسخه موبایل امکان‌پذیر نیست یا با خطا مواجه شد.'
+          );
+        }
+        rawText = await directRes.text();
+      } else {
+        const response = await fetch(endpoint, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ url: trimmed }),
+        });
+        const payload = (await response.json().catch(() => ({}))) as {
+          text?: string;
+          error?: string;
+        };
+        if (!response.ok || typeof payload.text !== 'string') {
+          throw new Error(payload.error || 'خطا در دریافت اطلاعات از لینک.');
+        }
+        rawText = payload.text;
       }
 
-      const parsed = parseCafeMembersImport(payload.text);
+      const parsed = parseCafeMembersImport(rawText);
       setPendingUrlMembers(parsed);
       triggerHaptic('confirm', preferences.hapticFeedbackEnabled);
     } catch (err) {
@@ -854,8 +878,10 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
 
   const savedExportUrl = useMemo(() => {
     if (!savedExportSlug) return '';
+    const origin = getBackendApiBaseUrl();
+    if (!origin) return '';
     const ext = exportLinkFormat === 'json' ? 'json' : 'csv';
-    return `${window.location.origin}/api/members/share/${savedExportSlug}.${ext}`;
+    return `${origin}/api/members/share/${savedExportSlug}.${ext}`;
   }, [savedExportSlug, exportLinkFormat]);
 
   const handleCreateOrUpdateExportLink = async (customSlug?: string) => {
@@ -876,9 +902,15 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
     setIsCreatingExportLink(true);
     setUrlSyncError(null);
     try {
+      const endpoint = resolveBackendApiUrl('/api/members/export-link');
+      if (!endpoint) {
+        throw new Error(
+          'ساخت لینک اشتراک آنلاین فقط در نسخه تحت وب فعال است؛ در اپلیکیشن موبایل از خروجی فایل JSON یا CSV استفاده کنید.'
+        );
+      }
       const jsonText = serializeCafeMembersBackup(cafeMembers);
       const csvText = serializeCafeMembersCsv(cafeMembers);
-      const response = await fetch('/api/members/export-link', {
+      const response = await fetch(endpoint, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -930,9 +962,14 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
     setExportSlugDraft('');
     setIsEditingExportSlug(false);
     try {
-      await fetch(`/api/members/export-link/${encodeURIComponent(token)}`, {
-        method: 'DELETE',
-      });
+      const endpoint = resolveBackendApiUrl(
+        `/api/members/export-link/${encodeURIComponent(token)}`
+      );
+      if (endpoint) {
+        await fetch(endpoint, {
+          method: 'DELETE',
+        });
+      }
     } catch {
       // ignore network error on cleanup
     }
@@ -969,11 +1006,17 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
     update({ membersSyncUrl: trimmed });
 
     try {
+      const endpoint = resolveBackendApiUrl('/api/members/push-url');
+      if (!endpoint) {
+        throw new Error(
+          'ارسال مستقیم به لینک از طریق سرور فقط در نسخه تحت وب فعال است؛ از فایل خروجی یا Google Sheets استفاده کنید.'
+        );
+      }
       const payloadText =
         format === 'csv'
           ? serializeCafeMembersCsv(cafeMembers)
           : serializeCafeMembersBackup(cafeMembers);
-      const response = await fetch('/api/members/push-url', {
+      const response = await fetch(endpoint, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ url: trimmed, format, payloadText }),
@@ -1002,10 +1045,10 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
     <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/70 dark:bg-black/80 backdrop-blur-sm sm:p-4">
       <div className="w-full max-w-2xl max-h-[92dvh] flex flex-col rounded-t-3xl sm:rounded-3xl border border-slate-200 dark:border-white/12 bg-white dark:bg-[#121620] text-slate-900 dark:text-slate-100 shadow-2xl overflow-hidden">
         {/* Header */}
-        <div className="px-5 py-4 border-b border-slate-200 dark:border-white/8 flex items-center justify-between gap-3 shrink-0">
-          <div className="flex items-center gap-2.5">
-            <SlidersHorizontal className="w-5 h-5 text-amber-600 dark:text-amber-400" />
-            <h2 className="text-base sm:text-lg font-extrabold text-slate-900 dark:text-slate-100">
+        <div className="px-4 py-3 border-b border-slate-200 dark:border-white/8 flex items-center justify-between gap-2 shrink-0">
+          <div className="flex items-center gap-2">
+            <SlidersHorizontal className="w-4 h-4 text-amber-600 dark:text-amber-400" />
+            <h2 className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-slate-100">
               تنظیمات
             </h2>
           </div>
@@ -1013,17 +1056,50 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
           <button
             type="button"
             onClick={handleCloseModal}
-            className="min-h-[40px] min-w-[40px] rounded-xl text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-white/5 flex items-center justify-center cursor-pointer"
+            className="min-h-9 min-w-9 rounded-xl text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-white/5 flex items-center justify-center cursor-pointer"
             aria-label="بستن"
           >
-            <X className="w-5 h-5" />
+            <X className="w-4.5 h-4.5" />
           </button>
         </div>
 
+        {/* Compact Category Tabs */}
+        <div className="px-3.5 py-2 border-b border-slate-200 dark:border-white/8 bg-slate-50/90 dark:bg-[#0D1119] shrink-0">
+          <div className="grid grid-cols-4 gap-1 p-1 rounded-xl bg-slate-200/60 dark:bg-[#151A26]">
+            {(
+              [
+                { id: 'general' as SettingsTab, label: 'عمومی' },
+                { id: 'cafe' as SettingsTab, label: 'کافه و منو' },
+                { id: 'game' as SettingsTab, label: 'بازی و صدا' },
+                { id: 'data' as SettingsTab, label: 'اعضا و بکاپ' },
+              ] as const
+            ).map((tab) => {
+              const selected = activeTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => {
+                    triggerHaptic('tap', preferences.hapticFeedbackEnabled);
+                    setActiveTab(tab.id);
+                  }}
+                  className={`min-h-8 px-1.5 rounded-lg text-[0.6875rem] sm:text-xs font-extrabold whitespace-nowrap transition-all cursor-pointer ${
+                    selected
+                      ? 'bg-amber-500 text-slate-950 shadow-xs'
+                      : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
         {/* Body */}
-        <div className="flex-1 overflow-y-auto p-5 space-y-6">
+        <div className="flex-1 overflow-y-auto p-3.5 sm:p-4 space-y-3.5">
           {audioStatusMsg && (
-            <div className="rounded-xl border border-emerald-500/35 bg-emerald-500/10 px-3.5 py-2.5 text-xs text-emerald-800 dark:text-emerald-200 flex items-center justify-between gap-2">
+            <div className="rounded-xl border border-emerald-500/35 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-800 dark:text-emerald-200 flex items-center justify-between gap-2">
               <span>{audioStatusMsg}</span>
               <button
                 type="button"
@@ -1035,81 +1111,175 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
             </div>
           )}
 
-              {/* Theme Mode (Day / Night) */}
-              <section className="space-y-2.5 pb-4 border-b border-slate-200 dark:border-white/8">
-                <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
-                  {preferences.themeMode === 'light' ? (
-                    <Sun className="w-4 h-4 text-amber-500" />
-                  ) : (
-                    <Moon className="w-4 h-4 text-amber-400" />
-                  )}
-                  <span>تم نمایش</span>
-                </h3>
+          {activeTab === 'general' && (
+            <>
+              {/* Theme Mode & UI Scale (2-col on sm+) */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pb-3 border-b border-slate-200 dark:border-white/8">
+                {/* Theme Mode */}
+                <section className="space-y-1.5">
+                  <h3 className="text-xs font-bold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
+                    {preferences.themeMode === 'light' ? (
+                      <Sun className="w-3.5 h-3.5 text-amber-500" />
+                    ) : (
+                      <Moon className="w-3.5 h-3.5 text-amber-400" />
+                    )}
+                    <span>تم نمایش</span>
+                  </h3>
 
-                <div className="grid grid-cols-2 gap-2 p-1.5 rounded-2xl border border-slate-200 dark:border-white/8 bg-slate-50 dark:bg-[#090B10]">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      triggerHaptic('tap', preferences.hapticFeedbackEnabled);
-                      update({ themeMode: 'light' });
-                    }}
-                    className={`min-h-[42px] rounded-xl text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-2 transition-all cursor-pointer ${
-                      preferences.themeMode === 'light'
-                        ? 'bg-amber-500 text-slate-950 shadow-sm font-extrabold'
-                        : 'text-slate-700 dark:text-slate-300 hover:bg-white dark:hover:bg-white/5'
-                    }`}
-                  >
-                    <Sun className="w-4 h-4" />
-                    <span>روز</span>
-                  </button>
+                  <div className="grid grid-cols-2 gap-1 p-1 rounded-xl border border-slate-200 dark:border-white/8 bg-slate-50 dark:bg-[#090B10]">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        triggerHaptic('tap', preferences.hapticFeedbackEnabled);
+                        update({ themeMode: 'light' });
+                      }}
+                      className={`min-h-9 rounded-lg text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                        preferences.themeMode === 'light'
+                          ? 'bg-amber-500 text-slate-950 shadow-xs font-extrabold'
+                          : 'text-slate-700 dark:text-slate-300 hover:bg-white dark:hover:bg-white/5'
+                      }`}
+                    >
+                      <Sun className="w-3.5 h-3.5" />
+                      <span>روز</span>
+                    </button>
 
-                  <button
-                    type="button"
-                    onClick={() => {
-                      triggerHaptic('tap', preferences.hapticFeedbackEnabled);
-                      update({ themeMode: 'dark' });
-                    }}
-                    className={`min-h-[42px] rounded-xl text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-2 transition-all cursor-pointer ${
-                      preferences.themeMode !== 'light'
-                        ? 'bg-amber-500 text-slate-950 shadow-sm font-extrabold'
-                        : 'text-slate-700 dark:text-slate-300 hover:bg-white dark:hover:bg-white/5'
-                    }`}
-                  >
-                    <Moon className="w-4 h-4" />
-                    <span>شب</span>
-                  </button>
-                </div>
-              </section>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        triggerHaptic('tap', preferences.hapticFeedbackEnabled);
+                        update({ themeMode: 'dark' });
+                      }}
+                      className={`min-h-9 rounded-lg text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                        preferences.themeMode !== 'light'
+                          ? 'bg-amber-500 text-slate-950 shadow-xs font-extrabold'
+                          : 'text-slate-700 dark:text-slate-300 hover:bg-white dark:hover:bg-white/5'
+                      }`}
+                    >
+                      <Moon className="w-3.5 h-3.5" />
+                      <span>شب</span>
+                    </button>
+                  </div>
+                </section>
+
+                {/* Global UI Scale */}
+                <section className="space-y-1.5">
+                  {(() => {
+                    const uiScale = clampUiScale(preferences.uiScale);
+                    return (
+                      <>
+                        <div className="flex items-center justify-between gap-2">
+                          <h3 className="text-xs font-bold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
+                            <Maximize2 className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
+                            <span>مقیاس نمایش</span>
+                          </h3>
+                          <div className="flex items-center gap-1.5">
+                            <span className="text-[0.6875rem] font-extrabold text-amber-600 dark:text-amber-400 tabular-nums">
+                              {toPersianDigits(uiScale)}٪
+                            </span>
+                            {uiScale !== 100 && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  triggerHaptic('tap', preferences.hapticFeedbackEnabled);
+                                  update({ uiScale: 100 });
+                                }}
+                                className="min-h-6 px-1.5 rounded-md border border-slate-300 dark:border-white/12 bg-slate-100 dark:bg-[#161B28] text-[0.625rem] font-bold text-slate-700 dark:text-slate-200 cursor-pointer shrink-0"
+                              >
+                                ۱۰۰٪
+                              </button>
+                            )}
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-1 p-1 rounded-xl border border-slate-200 dark:border-white/8 bg-slate-50 dark:bg-[#090B10]">
+                          <button
+                            type="button"
+                            disabled={uiScale <= MIN_UI_SCALE}
+                            onClick={() => {
+                              triggerHaptic('tap', preferences.hapticFeedbackEnabled);
+                              update({
+                                uiScale: Math.max(MIN_UI_SCALE, uiScale - UI_SCALE_STEP),
+                              });
+                            }}
+                            className="w-9 h-9 rounded-lg bg-white dark:bg-[#121620] border border-slate-200 dark:border-white/10 hover:border-amber-500/60 disabled:opacity-35 text-slate-800 dark:text-slate-200 flex items-center justify-center cursor-pointer disabled:cursor-not-allowed shrink-0"
+                            aria-label="کوچک‌نمایی"
+                          >
+                            <Minus className="w-3.5 h-3.5" />
+                          </button>
+
+                          <div className="flex-1 grid grid-cols-3 gap-1">
+                            {([85, 100, 115] as const).map((preset) => {
+                              const isActive = uiScale === preset;
+                              return (
+                                <button
+                                  key={preset}
+                                  type="button"
+                                  onClick={() => {
+                                    triggerHaptic('tap', preferences.hapticFeedbackEnabled);
+                                    update({ uiScale: preset });
+                                  }}
+                                  className={`min-h-9 rounded-lg text-[0.6875rem] font-extrabold tabular-nums transition-colors cursor-pointer ${
+                                    isActive
+                                      ? 'bg-amber-500 text-slate-950 shadow-xs'
+                                      : 'bg-white dark:bg-[#121620] border border-slate-200 dark:border-white/10 text-slate-700 dark:text-slate-300 hover:border-amber-500/45'
+                                  }`}
+                                >
+                                  {toPersianDigits(preset)}٪
+                                </button>
+                              );
+                            })}
+                          </div>
+
+                          <button
+                            type="button"
+                            disabled={uiScale >= MAX_UI_SCALE}
+                            onClick={() => {
+                              triggerHaptic('tap', preferences.hapticFeedbackEnabled);
+                              update({
+                                uiScale: Math.min(MAX_UI_SCALE, uiScale + UI_SCALE_STEP),
+                              });
+                            }}
+                            className="w-9 h-9 rounded-lg bg-white dark:bg-[#121620] border border-slate-200 dark:border-white/10 hover:border-amber-500/60 disabled:opacity-35 text-slate-800 dark:text-slate-200 flex items-center justify-center cursor-pointer disabled:cursor-not-allowed shrink-0"
+                            aria-label="بزرگنمایی"
+                          >
+                            <Plus className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </>
+                    );
+                  })()}
+                </section>
+              </div>
 
               {/* Member List Contact Method */}
-              <section className="space-y-2.5 pb-4 border-b border-slate-200 dark:border-white/8">
-                <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
-                  <Phone className="w-4 h-4 text-amber-600 dark:text-amber-400" />
+              <section className="space-y-1.5 pb-3 border-b border-slate-200 dark:border-white/8">
+                <h3 className="text-xs font-bold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
+                  <Phone className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
                   <span>نحوه تماس اعضا</span>
                 </h3>
 
-                <div className="grid grid-cols-4 gap-1.5 p-1.5 rounded-2xl border border-slate-200 dark:border-white/8 bg-slate-50 dark:bg-[#090B10]">
+                <div className="grid grid-cols-4 gap-1 p-1 rounded-xl border border-slate-200 dark:border-white/8 bg-slate-50 dark:bg-[#090B10]">
                   {(
                     [
                       {
                         id: 'phone' as MemberContactMethod,
                         label: 'تلفن',
-                        icon: <Phone className="w-4 h-4" />,
+                        icon: <Phone className="w-3.5 h-3.5" />,
                       },
                       {
                         id: 'bale' as MemberContactMethod,
                         label: 'بله',
-                        icon: <MessageCircleMore className="w-4 h-4" />,
+                        icon: <MessageCircleMore className="w-3.5 h-3.5" />,
                       },
                       {
                         id: 'telegram' as MemberContactMethod,
                         label: 'تلگرام',
-                        icon: <Send className="w-4 h-4" />,
+                        icon: <Send className="w-3.5 h-3.5" />,
                       },
                       {
                         id: 'whatsapp' as MemberContactMethod,
                         label: 'واتساپ',
-                        icon: <MessageCircle className="w-4 h-4" />,
+                        icon: <MessageCircle className="w-3.5 h-3.5" />,
                       },
                     ] as const
                   ).map((opt) => {
@@ -1123,9 +1293,9 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
                           triggerHaptic('tap', preferences.hapticFeedbackEnabled);
                           update({ memberContactMethod: opt.id });
                         }}
-                        className={`min-h-[42px] rounded-xl text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                        className={`min-h-9 rounded-lg text-xs font-bold inline-flex items-center justify-center gap-1 transition-all cursor-pointer ${
                           selected
-                            ? 'bg-amber-500 text-slate-950 shadow-sm font-extrabold'
+                            ? 'bg-amber-500 text-slate-950 shadow-xs font-extrabold'
                             : 'text-slate-700 dark:text-slate-300 hover:bg-white dark:hover:bg-white/5'
                         }`}
                       >
@@ -1137,100 +1307,205 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
                 </div>
               </section>
 
-              {/* Global App Zoom / UI Scale */}
-              <section className="space-y-2.5 pb-4 border-b border-slate-200 dark:border-white/8">
-                {(() => {
-                  const uiScale = clampUiScale(preferences.uiScale);
-                  return (
-                    <>
-                      <div className="flex items-center justify-between gap-2">
-                        <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
-                          <Maximize2 className="w-4 h-4 text-amber-600 dark:text-amber-400" />
-                          <span>مقیاس نمایش</span>
-                        </h3>
+              {/* Card Visual Theme */}
+              <section className="space-y-2 pb-3 border-b border-slate-200 dark:border-white/8">
+                <h3 className="text-xs font-bold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
+                  <Palette className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
+                  <span>تم کارت‌های نقش</span>
+                </h3>
 
-                        <div className="flex items-center gap-2">
-                          <span className="text-xs font-extrabold text-amber-600 dark:text-amber-400 tabular-nums">
-                            {toPersianDigits(uiScale)}٪
-                          </span>
-                          {uiScale !== 100 && (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                triggerHaptic('tap', preferences.hapticFeedbackEnabled);
-                                update({ uiScale: 100 });
-                              }}
-                              className="min-h-7 px-2 rounded-lg border border-slate-300 dark:border-white/12 bg-slate-100 dark:bg-[#161B28] text-[0.6875rem] font-bold text-slate-700 dark:text-slate-200 cursor-pointer shrink-0"
+                <div className="grid grid-cols-3 sm:grid-cols-5 gap-1.5">
+                  {SCENARIO_THEME_OPTIONS.map((opt) => {
+                    const isDark = preferences.themeMode !== 'light';
+                    const isSelected = (preferences.cardVisualTheme ?? 'auto') === opt.id;
+                    const previewTheme =
+                      opt.id === 'auto'
+                        ? SCENARIO_VISUAL_THEMES.godfather
+                        : SCENARIO_VISUAL_THEMES[opt.id];
+                    const previewAccent = isDark
+                      ? previewTheme.accentHex
+                      : previewTheme.lightAccentHex;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => {
+                          triggerHaptic('tap', preferences.hapticFeedbackEnabled);
+                          update({ cardVisualTheme: opt.id });
+                        }}
+                        className={`rounded-xl border p-1.5 flex flex-col gap-1 transition-all cursor-pointer ${
+                          isSelected
+                            ? 'bg-white dark:bg-[#151A26] text-slate-950 dark:text-white font-extrabold shadow-xs'
+                            : 'border-slate-200 dark:border-white/10 bg-slate-50/70 dark:bg-[#090B10] hover:bg-white dark:hover:bg-white/5 text-slate-700 dark:text-slate-300 font-semibold'
+                        }`}
+                        style={
+                          isSelected
+                            ? {
+                                borderColor: previewAccent,
+                                boxShadow: `0 0 0 1px ${hexToRgba(previewAccent, 0.35)}`,
+                              }
+                            : undefined
+                        }
+                      >
+                        <div
+                          className="w-full h-6 rounded-md relative overflow-hidden border"
+                          style={{
+                            background: isDark
+                              ? previewTheme.darkCardBg
+                              : previewTheme.lightCardBg,
+                            borderColor: hexToRgba(previewAccent, 0.45),
+                          }}
+                        >
+                          <div
+                            className="absolute inset-0"
+                            style={{
+                              backgroundImage: getThemePatternBackground(previewTheme, isDark),
+                              backgroundSize: getThemePatternSize(previewTheme.pattern),
+                            }}
+                          />
+                          {isSelected && (
+                            <span
+                              className="absolute top-0.5 left-0.5 w-3.5 h-3.5 rounded-full flex items-center justify-center text-slate-950 shadow"
+                              style={{ backgroundColor: previewAccent }}
                             >
-                              ۱۰۰٪
-                            </button>
+                              <Check className="w-2.5 h-2.5" strokeWidth={3} />
+                            </span>
                           )}
                         </div>
-                      </div>
-
-                      <div className="flex items-center justify-between gap-2 p-1.5 rounded-2xl border border-slate-200 dark:border-white/8 bg-slate-50 dark:bg-[#090B10]">
-                        <button
-                          type="button"
-                          disabled={uiScale <= MIN_UI_SCALE}
-                          onClick={() => {
-                            triggerHaptic('tap', preferences.hapticFeedbackEnabled);
-                            update({
-                              uiScale: Math.max(MIN_UI_SCALE, uiScale - UI_SCALE_STEP),
-                            });
-                          }}
-                          className="w-10 h-10 rounded-xl bg-white dark:bg-[#121620] border border-slate-300 dark:border-white/10 hover:border-amber-500/60 disabled:opacity-35 text-slate-800 dark:text-slate-200 flex items-center justify-center cursor-pointer disabled:cursor-not-allowed shrink-0"
-                          aria-label="کوچک‌نمایی"
-                        >
-                          <Minus className="w-4 h-4" />
-                        </button>
-
-                        <div className="flex-1 grid grid-cols-3 gap-1.5 px-1">
-                          {([85, 100, 115] as const).map((preset) => {
-                            const isActive = uiScale === preset;
-                            return (
-                              <button
-                                key={preset}
-                                type="button"
-                                onClick={() => {
-                                  triggerHaptic('tap', preferences.hapticFeedbackEnabled);
-                                  update({ uiScale: preset });
-                                }}
-                                className={`min-h-10 rounded-xl text-xs font-extrabold tabular-nums transition-colors cursor-pointer ${
-                                  isActive
-                                    ? 'bg-amber-500 text-slate-950 shadow-xs'
-                                    : 'bg-white dark:bg-[#121620] border border-slate-200 dark:border-white/10 text-slate-700 dark:text-slate-300 hover:border-amber-500/45'
-                                }`}
-                              >
-                                {toPersianDigits(preset)}٪
-                              </button>
-                            );
-                          })}
-                        </div>
-
-                        <button
-                          type="button"
-                          disabled={uiScale >= MAX_UI_SCALE}
-                          onClick={() => {
-                            triggerHaptic('tap', preferences.hapticFeedbackEnabled);
-                            update({
-                              uiScale: Math.min(MAX_UI_SCALE, uiScale + UI_SCALE_STEP),
-                            });
-                          }}
-                          className="w-10 h-10 rounded-xl bg-white dark:bg-[#121620] border border-slate-300 dark:border-white/10 hover:border-amber-500/60 disabled:opacity-35 text-slate-800 dark:text-slate-200 flex items-center justify-center cursor-pointer disabled:cursor-not-allowed shrink-0"
-                          aria-label="بزرگنمایی"
-                        >
-                          <Plus className="w-4 h-4" />
-                        </button>
-                      </div>
-                    </>
-                  );
-                })()}
+                        <span className="text-[0.625rem] leading-tight text-center truncate w-full">
+                          {opt.id === 'auto' ? 'خودکار' : opt.label}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
               </section>
 
+              {/* Cashier, Entry Fee & Cafe Bank Settings */}
+              <section className="space-y-2">
+                <h3 className="text-xs font-bold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
+                  <Wallet className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
+                  <span>تنظیمات صندوق</span>
+                </h3>
+
+                <div className="rounded-xl border border-slate-200/90 dark:border-white/8 bg-slate-50/70 dark:bg-[#090B10] p-3 space-y-2.5">
+                  <div className="grid grid-cols-2 gap-2">
+                    <label className="space-y-1">
+                      <span className="block text-[0.6875rem] font-bold text-slate-700 dark:text-slate-300">
+                        ورودی هر بازیکن (تومان)
+                      </span>
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        dir="ltr"
+                        value={String(preferences.gameEntryUnitFee ?? 5000)}
+                        onChange={(e) => {
+                          const digits = toEnglishDigits(e.target.value).replace(/\D/g, '');
+                          const val = digits ? Number.parseInt(digits, 10) : 0;
+                          update({ gameEntryUnitFee: Math.max(0, Math.min(5_000_000, val)) });
+                        }}
+                        className="w-full min-h-9 rounded-lg border border-slate-300 dark:border-white/12 bg-white dark:bg-[#121620] px-2.5 text-xs font-extrabold text-left tabular-nums text-slate-900 dark:text-slate-100 focus:outline-none focus:border-amber-500"
+                      />
+                    </label>
+
+                    <label className="space-y-1">
+                      <span className="block text-[0.6875rem] font-bold text-slate-700 dark:text-slate-300">
+                        حداقل بانک کافه (تومان)
+                      </span>
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        dir="ltr"
+                        value={String(preferences.cafeBankAmount ?? 50000)}
+                        onChange={(e) => {
+                          const digits = toEnglishDigits(e.target.value).replace(/\D/g, '');
+                          const val = digits ? Number.parseInt(digits, 10) : 0;
+                          update({ cafeBankAmount: Math.max(0, Math.min(10_000_000, val)) });
+                        }}
+                        className="w-full min-h-9 rounded-lg border border-slate-300 dark:border-white/12 bg-white dark:bg-[#121620] px-2.5 text-xs font-extrabold text-left tabular-nums text-slate-900 dark:text-slate-100 focus:outline-none focus:border-amber-500"
+                      />
+                    </label>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        triggerHaptic('tap', preferences.hapticFeedbackEnabled);
+                        update({ cafeBankEnabled: !(preferences.cafeBankEnabled ?? true) });
+                      }}
+                      className={`min-h-9 px-2.5 rounded-lg border text-[0.6875rem] font-extrabold flex items-center justify-between gap-1 cursor-pointer transition-colors ${
+                        preferences.cafeBankEnabled !== false
+                          ? 'border-emerald-500/45 bg-emerald-500/12 text-emerald-800 dark:text-emerald-200'
+                          : 'border-slate-300 dark:border-white/12 bg-white dark:bg-[#121620] text-slate-600 dark:text-slate-400'
+                      }`}
+                    >
+                      <span>بانک کافه</span>
+                      <span>{preferences.cafeBankEnabled !== false ? 'فعال' : 'غیرفعال'}</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        triggerHaptic('tap', preferences.hapticFeedbackEnabled);
+                        update({
+                          cafeBankDisabledForWomen: !(preferences.cafeBankDisabledForWomen ?? false),
+                        });
+                      }}
+                      className={`min-h-9 px-2.5 rounded-lg border text-[0.6875rem] font-extrabold flex items-center justify-between gap-1 cursor-pointer transition-colors ${
+                        preferences.cafeBankDisabledForWomen
+                          ? 'border-rose-500/45 bg-rose-500/12 text-rose-700 dark:text-rose-200'
+                          : 'border-slate-300 dark:border-white/12 bg-white dark:bg-[#121620] text-slate-600 dark:text-slate-400'
+                      }`}
+                    >
+                      <span>بانوان</span>
+                      <span>{preferences.cafeBankDisabledForWomen ? 'معاف' : 'مشمول'}</span>
+                    </button>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-1 p-1 rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#121620]">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        triggerHaptic('tap', preferences.hapticFeedbackEnabled);
+                        update({ cashierSettleImmediately: false });
+                      }}
+                      className={`min-h-8 px-2 rounded-lg text-[0.6875rem] font-extrabold transition-colors cursor-pointer whitespace-nowrap ${
+                        !preferences.cashierSettleImmediately
+                          ? 'bg-amber-500 text-slate-950 shadow-xs'
+                          : 'text-slate-600 dark:text-slate-300'
+                      }`}
+                    >
+                      ثبت در حساب بازیکن
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        triggerHaptic('tap', preferences.hapticFeedbackEnabled);
+                        update({ cashierSettleImmediately: true });
+                      }}
+                      className={`min-h-8 px-2 rounded-lg text-[0.6875rem] font-extrabold transition-colors cursor-pointer whitespace-nowrap ${
+                        preferences.cashierSettleImmediately
+                          ? 'bg-emerald-500 text-slate-950 shadow-xs'
+                          : 'text-slate-600 dark:text-slate-300'
+                      }`}
+                    >
+                      تسویه فوری در صندوق
+                    </button>
+                  </div>
+                </div>
+              </section>
+            </>
+          )}
+
+          {activeTab === 'cafe' && (
+            <>
+
               {/* Cafe Menu Quick Columns & Full Cafe Menu */}
-              <section className="space-y-2.5 pb-4 border-b border-slate-200 dark:border-white/8">
-                <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
-                  <Coffee className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+              <section className="space-y-2 pb-3 border-b border-slate-200 dark:border-white/8">
+                <h3 className="text-xs font-bold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
+                  <Coffee className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
                   <span>ستون‌های منوی کافه</span>
                 </h3>
 
@@ -1245,15 +1520,15 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
                           triggerHaptic('tap', preferences.hapticFeedbackEnabled);
                           setEditingIconColIndex(isPickingIcon ? null : idx);
                         }}
-                        className={`min-h-[44px] px-3 rounded-xl border flex items-center justify-center gap-2 text-xs font-bold transition-colors cursor-pointer ${
+                        className={`min-h-10 px-3 rounded-xl border flex items-center justify-center gap-1.5 text-xs font-bold transition-colors cursor-pointer ${
                           isPickingIcon
-                            ? 'border-amber-500 bg-amber-500 text-slate-950 shadow-sm'
+                            ? 'border-amber-500 bg-amber-500 text-slate-950 shadow-xs'
                             : 'border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#090B10] text-amber-600 dark:text-amber-400 hover:border-amber-500/50'
                         }`}
                         aria-label={`ستون ${toPersianDigits(idx + 1)}: تغییر آیکون`}
                         title={`تغییر آیکون ستون ${toPersianDigits(idx + 1)}`}
                       >
-                        <CafeColumnIcon icon={col.icon} className="w-4 h-4 shrink-0" />
+                        <CafeColumnIcon icon={col.icon} className="w-3.5 h-3.5 shrink-0" />
                         <span>{col.label}</span>
                       </button>
                     );
@@ -1261,7 +1536,7 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
                 </div>
 
                 {editingIconColIndex !== null && orderColumns[editingIconColIndex] && (
-                  <div className="rounded-xl border border-amber-500/35 bg-amber-500/8 p-3 space-y-2">
+                  <div className="rounded-xl border border-amber-500/35 bg-amber-500/8 p-2.5 space-y-2">
                     <div className="flex items-center justify-between gap-2 text-xs font-bold text-slate-800 dark:text-slate-200">
                       <span>
                         انتخاب آیکون ستون {toPersianDigits(editingIconColIndex + 1)}
@@ -1275,7 +1550,7 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
                         <X className="w-4 h-4" />
                       </button>
                     </div>
-                    <div className="grid grid-cols-8 gap-1.5">
+                    <div className="grid grid-cols-8 gap-1">
                       {CAFE_COLUMN_ICON_OPTIONS.map((opt) => {
                         const selected = orderColumns[editingIconColIndex].icon === opt.id;
                         return (
@@ -1295,7 +1570,7 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
                             }}
                             title={opt.label}
                             aria-label={opt.label}
-                            className={`min-h-[38px] rounded-lg border flex items-center justify-center transition-colors cursor-pointer ${
+                            className={`min-h-8.5 rounded-lg border flex items-center justify-center transition-colors cursor-pointer ${
                               selected
                                 ? 'border-amber-500 bg-amber-500 text-slate-950'
                                 : 'border-slate-200 dark:border-white/10 bg-white dark:bg-[#121620] text-slate-700 dark:text-slate-300 hover:border-amber-500/45'
@@ -1311,17 +1586,17 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
               </section>
 
               {/* Full Cafe Menu CRUD */}
-              <section className="space-y-2.5 pb-4 border-b border-slate-200 dark:border-white/8">
+              <section className="space-y-2 pb-3 border-b border-slate-200 dark:border-white/8">
                 <div className="flex items-center justify-between gap-2 flex-wrap">
-                  <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
-                    <UtensilsCrossed className="w-4 h-4 text-amber-600 dark:text-amber-400" />
+                  <h3 className="text-xs font-bold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
+                    <UtensilsCrossed className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
                     <span>منوی کامل کافه</span>
                     <span className="text-[0.6875rem] font-extrabold text-amber-700 dark:text-amber-300 tabular-nums">
                       ({toPersianDigits(cafeMenu.length)})
                     </span>
                   </h3>
 
-                  <div className="flex items-center gap-1.5">
+                  <div className="flex items-center gap-1">
                     <button
                       type="button"
                       onClick={() => {
@@ -1337,9 +1612,9 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
                       }}
                       title="خروجی فایل منو"
                       aria-label="خروجی منو"
-                      className="min-h-[34px] px-2.5 rounded-xl border border-slate-300 dark:border-white/12 bg-slate-100 dark:bg-[#161B28] hover:bg-slate-200 dark:hover:bg-white/10 text-[0.6875rem] font-bold text-slate-700 dark:text-slate-200 inline-flex items-center gap-1 cursor-pointer"
+                      className="min-h-8 px-2.5 rounded-lg border border-slate-300 dark:border-white/12 bg-slate-100 dark:bg-[#161B28] hover:bg-slate-200 dark:hover:bg-white/10 text-[0.6875rem] font-bold text-slate-700 dark:text-slate-200 inline-flex items-center gap-1 cursor-pointer"
                     >
-                      <Download className="w-3.5 h-3.5" />
+                      <Download className="w-3 h-3" />
                       <span>خروجی</span>
                     </button>
 
@@ -1352,9 +1627,9 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
                       }}
                       title="ایمپورت فایل منو"
                       aria-label="ورودی منو"
-                      className="min-h-[34px] px-2.5 rounded-xl border border-slate-300 dark:border-white/12 bg-slate-100 dark:bg-[#161B28] hover:bg-slate-200 dark:hover:bg-white/10 text-[0.6875rem] font-bold text-slate-700 dark:text-slate-200 inline-flex items-center gap-1 cursor-pointer"
+                      className="min-h-8 px-2.5 rounded-lg border border-slate-300 dark:border-white/12 bg-slate-100 dark:bg-[#161B28] hover:bg-slate-200 dark:hover:bg-white/10 text-[0.6875rem] font-bold text-slate-700 dark:text-slate-200 inline-flex items-center gap-1 cursor-pointer"
                     >
-                      <FileUp className="w-3.5 h-3.5" />
+                      <FileUp className="w-3 h-3" />
                       <span>ورودی</span>
                     </button>
 
@@ -1395,13 +1670,13 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
                         triggerHaptic('tap', preferences.hapticFeedbackEnabled);
                         setShowCafeMenuEditor((prev) => !prev);
                       }}
-                      className="min-h-[34px] px-2.5 rounded-xl border border-slate-300 dark:border-white/12 bg-slate-100 dark:bg-[#161B28] hover:bg-slate-200 dark:hover:bg-white/10 text-[0.6875rem] font-bold text-slate-800 dark:text-slate-200 inline-flex items-center gap-1 cursor-pointer"
+                      className="min-h-8 px-2.5 rounded-lg border border-slate-300 dark:border-white/12 bg-slate-100 dark:bg-[#161B28] hover:bg-slate-200 dark:hover:bg-white/10 text-[0.6875rem] font-bold text-slate-800 dark:text-slate-200 inline-flex items-center gap-1 cursor-pointer"
                     >
                       <span>{showCafeMenuEditor ? 'بستن' : 'ویرایش'}</span>
                       {showCafeMenuEditor ? (
-                        <ChevronUp className="w-3.5 h-3.5" />
+                        <ChevronUp className="w-3 h-3" />
                       ) : (
-                        <ChevronDown className="w-3.5 h-3.5" />
+                        <ChevronDown className="w-3 h-3" />
                       )}
                     </button>
                   </div>
@@ -1414,16 +1689,16 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
                 )}
 
                 {showCafeMenuEditor && (
-                  <div className="rounded-2xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#090B10] p-3 space-y-3">
+                  <div className="rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#090B10] p-2.5 space-y-2.5">
                     {/* Add new item */}
                     <div className="rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#121620] p-2.5 space-y-2">
-                      <div className="grid grid-cols-1 sm:grid-cols-[minmax(0,1fr)_8.5rem_7.5rem] gap-2">
+                      <div className="grid grid-cols-1 sm:grid-cols-[minmax(0,1fr)_8rem_7rem] gap-1.5">
                         <input
                           type="text"
                           value={newMenuItemName}
                           onChange={(e) => setNewMenuItemName(e.target.value)}
                           placeholder="نام آیتم جدید..."
-                          className="min-h-[38px] rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#090B10] px-3 text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-amber-500"
+                          className="min-h-9 rounded-lg border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#090B10] px-2.5 text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-amber-500"
                         />
                         <select
                           value={newMenuItemCategory}
@@ -1431,7 +1706,7 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
                             setNewMenuItemCategory(e.target.value as CafeMenuCategory)
                           }
                           aria-label="دسته‌بندی آیتم جدید"
-                          className="min-h-[38px] rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#090B10] px-2.5 text-xs font-semibold text-slate-800 dark:text-slate-100 focus:outline-none focus:border-amber-500 cursor-pointer"
+                          className="min-h-9 rounded-lg border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#090B10] px-2 text-xs font-semibold text-slate-800 dark:text-slate-100 focus:outline-none focus:border-amber-500 cursor-pointer"
                         >
                           {CAFE_MENU_CATEGORIES.map((cat) => (
                             <option key={cat.id} value={cat.id}>
@@ -1446,7 +1721,7 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
                           value={newMenuItemPrice}
                           onChange={(e) => setNewMenuItemPrice(e.target.value)}
                           placeholder="قیمت (تومان)"
-                          className="min-h-[38px] rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#090B10] px-3 text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 text-left tabular-nums focus:outline-none focus:border-amber-500"
+                          className="min-h-9 rounded-lg border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#090B10] px-2.5 text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 text-left tabular-nums focus:outline-none focus:border-amber-500"
                         />
                       </div>
 
@@ -1458,7 +1733,7 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
                             onUpdateCafeMenu(DEFAULT_CAFE_MENU);
                             setEditingMenuItemId(null);
                           }}
-                          className="min-h-[34px] px-2.5 rounded-lg text-[0.6875rem] font-semibold text-slate-500 dark:text-slate-400 hover:text-amber-600 dark:hover:text-amber-300 inline-flex items-center gap-1 cursor-pointer"
+                          className="min-h-8 px-2 rounded-lg text-[0.6875rem] font-semibold text-slate-500 dark:text-slate-400 hover:text-amber-600 dark:hover:text-amber-300 inline-flex items-center gap-1 cursor-pointer"
                         >
                           <RotateCcw className="w-3 h-3" />
                           <span>پیش‌فرض</span>
@@ -1486,7 +1761,7 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
                             setNewMenuItemName('');
                             setNewMenuItemPrice('');
                           }}
-                          className="min-h-[36px] px-3.5 rounded-xl bg-amber-500 hover:bg-amber-400 disabled:opacity-40 text-slate-950 font-extrabold text-xs inline-flex items-center gap-1 cursor-pointer disabled:cursor-not-allowed"
+                          className="min-h-8 px-3 rounded-lg bg-amber-500 hover:bg-amber-400 disabled:opacity-40 text-slate-950 font-extrabold text-xs inline-flex items-center gap-1 cursor-pointer disabled:cursor-not-allowed"
                         >
                           <Plus className="w-3.5 h-3.5" />
                           <span>افزودن</span>
@@ -1495,11 +1770,11 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
                     </div>
 
                     {/* Category Filter */}
-                    <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+                    <div className="flex items-center gap-1 overflow-x-auto pb-0.5">
                       <button
                         type="button"
                         onClick={() => setMenuEditorCategory('all')}
-                        className={`min-h-[30px] px-2.5 rounded-lg text-[0.6875rem] font-bold whitespace-nowrap cursor-pointer ${
+                        className={`min-h-7 px-2.5 rounded-lg text-[0.6875rem] font-bold whitespace-nowrap cursor-pointer ${
                           menuEditorCategory === 'all'
                             ? 'bg-amber-500 text-slate-950 font-extrabold'
                             : 'bg-white dark:bg-[#121620] border border-slate-200 dark:border-white/10 text-slate-700 dark:text-slate-300'
@@ -1512,7 +1787,7 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
                           key={cat.id}
                           type="button"
                           onClick={() => setMenuEditorCategory(cat.id)}
-                          className={`min-h-[30px] px-2.5 rounded-lg text-[0.6875rem] font-bold whitespace-nowrap cursor-pointer ${
+                          className={`min-h-7 px-2.5 rounded-lg text-[0.6875rem] font-bold whitespace-nowrap cursor-pointer ${
                             menuEditorCategory === cat.id
                               ? 'bg-amber-500 text-slate-950 font-extrabold'
                               : 'bg-white dark:bg-[#121620] border border-slate-200 dark:border-white/10 text-slate-700 dark:text-slate-300'
@@ -1524,7 +1799,7 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
                     </div>
 
                     {/* Items List */}
-                    <div className="divide-y divide-slate-200/80 dark:divide-white/8 rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#121620] max-h-72 overflow-y-auto">
+                    <div className="divide-y divide-slate-200/80 dark:divide-white/8 rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#121620] max-h-64 overflow-y-auto">
                       {cafeMenu
                         .filter(
                           (item) =>
@@ -1614,7 +1889,7 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
                           return (
                             <div
                               key={item.id}
-                              className="px-3 py-2 flex items-center justify-between gap-2"
+                              className="px-3 py-1.5 flex items-center justify-between gap-2"
                             >
                               <div className="min-w-0">
                                 <div className="text-xs font-bold text-slate-900 dark:text-slate-100 truncate">
@@ -1636,7 +1911,7 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
                                     setEditMenuPrice(String(item.price));
                                   }}
                                   aria-label={`ویرایش ${item.name}`}
-                                  className="w-8 h-8 rounded-lg border border-slate-200 dark:border-white/10 hover:border-amber-500/50 text-slate-600 dark:text-slate-300 flex items-center justify-center cursor-pointer"
+                                  className="w-7.5 h-7.5 rounded-lg border border-slate-200 dark:border-white/10 hover:border-amber-500/50 text-slate-600 dark:text-slate-300 flex items-center justify-center cursor-pointer"
                                 >
                                   <Pencil className="w-3.5 h-3.5" />
                                 </button>
@@ -1647,7 +1922,7 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
                                     onUpdateCafeMenu(cafeMenu.filter((m) => m.id !== item.id));
                                   }}
                                   aria-label={`حذف ${item.name}`}
-                                  className="w-8 h-8 rounded-lg border border-red-500/25 bg-red-500/8 hover:bg-red-500/18 text-red-600 dark:text-red-400 flex items-center justify-center cursor-pointer"
+                                  className="w-7.5 h-7.5 rounded-lg border border-red-500/25 bg-red-500/8 hover:bg-red-500/18 text-red-600 dark:text-red-400 flex items-center justify-center cursor-pointer"
                                 >
                                   <Trash2 className="w-3.5 h-3.5" />
                                 </button>
@@ -1661,81 +1936,87 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
               </section>
 
               {/* Barista Order Messaging */}
-              <section className="space-y-2.5 pb-4 border-b border-slate-200 dark:border-white/8">
-                <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
-                  <MessageSquare className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+              <section className="space-y-2">
+                <h3 className="text-xs font-bold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
+                  <MessageSquare className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
                   <span>سفارش باریستا</span>
                 </h3>
 
-                <input
-                  type="tel"
-                  inputMode="tel"
-                  dir="ltr"
-                  value={preferences.baristaPhone ?? ''}
-                  onChange={(e) => update({ baristaPhone: e.target.value })}
-                  placeholder="09123456789"
-                  aria-label="شماره باریستا"
-                  className="w-full min-h-[42px] rounded-xl border border-slate-300 dark:border-white/12 bg-slate-50 dark:bg-[#090B10] px-3 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 text-left tabular-nums focus:outline-none focus:border-amber-500"
-                />
+                <div className="grid grid-cols-1 sm:grid-cols-[10rem_minmax(0,1fr)] gap-2 items-center">
+                  <input
+                    type="tel"
+                    inputMode="tel"
+                    dir="ltr"
+                    value={preferences.baristaPhone ?? ''}
+                    onChange={(e) => update({ baristaPhone: e.target.value })}
+                    placeholder="09123456789"
+                    aria-label="شماره باریستا"
+                    className="w-full min-h-10 rounded-xl border border-slate-300 dark:border-white/12 bg-slate-50 dark:bg-[#090B10] px-3 text-xs font-bold text-slate-900 dark:text-slate-100 placeholder:text-slate-400 text-left tabular-nums focus:outline-none focus:border-amber-500"
+                  />
 
-                <div className="grid grid-cols-4 gap-1.5 p-1.5 rounded-2xl border border-slate-200 dark:border-white/8 bg-slate-50 dark:bg-[#090B10]">
-                  {(
-                    [
-                      {
-                        id: 'sms' as BaristaMessageMethod,
-                        label: 'پیامک',
-                        icon: <MessageSquare className="w-4 h-4" />,
-                      },
-                      {
-                        id: 'bale' as BaristaMessageMethod,
-                        label: 'بله',
-                        icon: <MessageCircleMore className="w-4 h-4" />,
-                      },
-                      {
-                        id: 'telegram' as BaristaMessageMethod,
-                        label: 'تلگرام',
-                        icon: <Send className="w-4 h-4" />,
-                      },
-                      {
-                        id: 'whatsapp' as BaristaMessageMethod,
-                        label: 'واتساپ',
-                        icon: <MessageCircle className="w-4 h-4" />,
-                      },
-                    ] as const
-                  ).map((opt) => {
-                    const selected =
-                      (preferences.baristaMessageMethod ?? 'sms') === opt.id;
-                    return (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        onClick={() => {
-                          triggerHaptic('tap', preferences.hapticFeedbackEnabled);
-                          update({ baristaMessageMethod: opt.id });
-                        }}
-                        className={`min-h-[42px] rounded-xl text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
-                          selected
-                            ? 'bg-amber-500 text-slate-950 shadow-sm font-extrabold'
-                            : 'text-slate-700 dark:text-slate-300 hover:bg-white dark:hover:bg-white/5'
-                        }`}
-                      >
-                        {opt.icon}
-                        <span>{opt.label}</span>
-                      </button>
-                    );
-                  })}
+                  <div className="grid grid-cols-4 gap-1 p-1 rounded-xl border border-slate-200 dark:border-white/8 bg-slate-50 dark:bg-[#090B10]">
+                    {(
+                      [
+                        {
+                          id: 'sms' as BaristaMessageMethod,
+                          label: 'پیامک',
+                          icon: <MessageSquare className="w-3.5 h-3.5" />,
+                        },
+                        {
+                          id: 'bale' as BaristaMessageMethod,
+                          label: 'بله',
+                          icon: <MessageCircleMore className="w-3.5 h-3.5" />,
+                        },
+                        {
+                          id: 'telegram' as BaristaMessageMethod,
+                          label: 'تلگرام',
+                          icon: <Send className="w-3.5 h-3.5" />,
+                        },
+                        {
+                          id: 'whatsapp' as BaristaMessageMethod,
+                          label: 'واتساپ',
+                          icon: <MessageCircle className="w-3.5 h-3.5" />,
+                        },
+                      ] as const
+                    ).map((opt) => {
+                      const selected =
+                        (preferences.baristaMessageMethod ?? 'sms') === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => {
+                            triggerHaptic('tap', preferences.hapticFeedbackEnabled);
+                            update({ baristaMessageMethod: opt.id });
+                          }}
+                          className={`min-h-8.5 rounded-lg text-[0.6875rem] font-bold inline-flex items-center justify-center gap-1 transition-all cursor-pointer ${
+                            selected
+                              ? 'bg-amber-500 text-slate-950 shadow-xs font-extrabold'
+                              : 'text-slate-700 dark:text-slate-300 hover:bg-white dark:hover:bg-white/5'
+                          }`}
+                        >
+                          {opt.icon}
+                          <span>{opt.label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
               </section>
+            </>
+          )}
 
+          {activeTab === 'game' && (
+            <>
               {/* Night Cover Music Track Selection */}
-              <section className="space-y-3">
+              <section className="space-y-2 pb-3 border-b border-slate-200 dark:border-white/8">
                 <div className="flex items-center justify-between gap-2">
-                  <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
-                    <Music className="w-4 h-4 text-blue-600 dark:text-blue-400" />
+                  <h3 className="text-xs font-bold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
+                    <Music className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
                     <span>آهنگ شب</span>
                   </h3>
-                  <label className="min-h-[38px] px-3 rounded-xl border border-amber-500/40 bg-amber-500/15 hover:bg-amber-500/25 text-xs font-bold text-amber-800 dark:text-amber-200 flex items-center gap-1.5 cursor-pointer">
-                    <Upload className="w-3.5 h-3.5" />
+                  <label className="min-h-8 px-2.5 rounded-lg border border-amber-500/40 bg-amber-500/12 hover:bg-amber-500/20 text-[0.6875rem] font-bold text-amber-800 dark:text-amber-200 flex items-center gap-1 cursor-pointer">
+                    <Upload className="w-3 h-3" />
                     <span>افزودن آهنگ</span>
                     <input
                       type="file"
@@ -1747,50 +2028,103 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
                   </label>
                 </div>
 
-                <div className="rounded-2xl border border-slate-200 dark:border-white/8 bg-slate-50 dark:bg-[#090B10] p-3.5 space-y-2.5">
-                  {!preferences.nightCustomTrackName &&
-                  (preferences.customNightTracks ?? []).length === 0 ? (
-                    <p className="text-xs text-slate-500 dark:text-slate-400 text-center py-1">
-                      آهنگی اضافه نشده است
-                    </p>
-                  ) : (
-                    <div className="space-y-2">
-                      {preferences.nightCustomTrackName && (
+                {(preferences.nightCustomTrackName ||
+                  (preferences.customNightTracks ?? []).length > 0) && (
+                  <div className="space-y-1.5">
+                    {preferences.nightCustomTrackName && (
+                      <div
+                        className={`rounded-xl border px-2.5 py-2 flex items-center justify-between gap-2 ${
+                          preferences.nightTrackId === 'custom'
+                            ? 'border-blue-500/50 bg-blue-500/10'
+                            : 'border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#090B10]'
+                        }`}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => update({ nightTrackId: 'custom' })}
+                          className="flex-1 flex items-center gap-2 text-right min-w-0 cursor-pointer"
+                        >
+                          <div
+                            className={`w-4 h-4 rounded-full border flex items-center justify-center shrink-0 ${
+                              preferences.nightTrackId === 'custom'
+                                ? 'border-blue-500 bg-blue-500 text-white dark:text-slate-950'
+                                : 'border-slate-400 dark:border-slate-600'
+                            }`}
+                          >
+                            {preferences.nightTrackId === 'custom' && (
+                              <Check className="w-3 h-3" strokeWidth={3} />
+                            )}
+                          </div>
+                          <span className="text-xs font-bold text-slate-900 dark:text-slate-100 truncate">
+                            {preferences.nightCustomTrackName}
+                          </span>
+                        </button>
+                        <div className="flex items-center gap-1 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => void handlePreviewNightTrack('custom')}
+                            className="min-h-8 min-w-8 rounded-lg border border-slate-200 dark:border-white/10 bg-white dark:bg-[#121620] flex items-center justify-center text-blue-600 dark:text-blue-300 cursor-pointer"
+                            title="پخش پیش‌نمایش"
+                          >
+                            {previewingNight && nightAmbient.getTrackId() === 'custom' ? (
+                              <Pause className="w-3.5 h-3.5" />
+                            ) : (
+                              <Play className="w-3.5 h-3.5" />
+                            )}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => void handleClearLegacyCustomNight()}
+                            className="min-h-8 min-w-8 rounded-lg border border-slate-200 dark:border-white/10 text-slate-500 hover:text-red-500 flex items-center justify-center cursor-pointer"
+                            title="حذف آهنگ"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </div>
+                    )}
+
+                    {(preferences.customNightTracks ?? []).map((trk) => {
+                      const fullId: NightTrackId = `custom:${trk.id}`;
+                      const selected = preferences.nightTrackId === fullId;
+                      const isPlayingThis =
+                        previewingNight && nightAmbient.getTrackId() === fullId;
+
+                      return (
                         <div
-                          className={`rounded-xl border p-2.5 flex items-center justify-between gap-2 ${
-                            preferences.nightTrackId === 'custom'
+                          key={trk.id}
+                          className={`rounded-xl border px-2.5 py-2 flex items-center justify-between gap-2 ${
+                            selected
                               ? 'border-blue-500/50 bg-blue-500/10'
-                              : 'border-slate-200 dark:border-white/10 bg-white dark:bg-[#121620]'
+                              : 'border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#090B10]'
                           }`}
                         >
                           <button
                             type="button"
-                            onClick={() => update({ nightTrackId: 'custom' })}
-                            className="flex-1 flex items-center gap-2.5 text-right min-w-0 cursor-pointer"
+                            onClick={() => update({ nightTrackId: fullId })}
+                            className="flex-1 flex items-center gap-2 text-right min-w-0 cursor-pointer"
                           >
                             <div
                               className={`w-4 h-4 rounded-full border flex items-center justify-center shrink-0 ${
-                                preferences.nightTrackId === 'custom'
+                                selected
                                   ? 'border-blue-500 bg-blue-500 text-white dark:text-slate-950'
                                   : 'border-slate-400 dark:border-slate-600'
                               }`}
                             >
-                              {preferences.nightTrackId === 'custom' && (
-                                <Check className="w-3 h-3" strokeWidth={3} />
-                              )}
+                              {selected && <Check className="w-3 h-3" strokeWidth={3} />}
                             </div>
                             <span className="text-xs font-bold text-slate-900 dark:text-slate-100 truncate">
-                              {preferences.nightCustomTrackName}
+                              {trk.name}
                             </span>
                           </button>
                           <div className="flex items-center gap-1 shrink-0">
                             <button
                               type="button"
-                              onClick={() => void handlePreviewNightTrack('custom')}
-                              className="min-h-[34px] min-w-[34px] rounded-lg border border-slate-200 dark:border-white/10 bg-white dark:bg-[#121620] flex items-center justify-center text-blue-600 dark:text-blue-300 cursor-pointer"
-                              title="پخش پیش‌نمایش"
+                              onClick={() => void handlePreviewNightTrack(fullId)}
+                              className="min-h-8 min-w-8 rounded-lg border border-slate-200 dark:border-white/10 bg-white dark:bg-[#121620] flex items-center justify-center text-blue-600 dark:text-blue-300 cursor-pointer"
+                              title={isPlayingThis ? 'توقف پیش‌نمایش' : 'پخش پیش‌نمایش'}
                             >
-                              {previewingNight && nightAmbient.getTrackId() === 'custom' ? (
+                              {isPlayingThis ? (
                                 <Pause className="w-3.5 h-3.5" />
                               ) : (
                                 <Play className="w-3.5 h-3.5" />
@@ -1798,83 +2132,23 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
                             </button>
                             <button
                               type="button"
-                              onClick={() => void handleClearLegacyCustomNight()}
-                              className="min-h-[34px] min-w-[34px] rounded-lg border border-slate-200 dark:border-white/10 text-slate-500 hover:text-red-500 flex items-center justify-center cursor-pointer"
+                              onClick={() => void handleDeleteCustomNightTrack(trk.id)}
+                              className="min-h-8 min-w-8 rounded-lg border border-slate-200 dark:border-white/10 text-slate-500 hover:text-red-500 flex items-center justify-center cursor-pointer"
                               title="حذف آهنگ"
                             >
                               <Trash2 className="w-3.5 h-3.5" />
                             </button>
                           </div>
                         </div>
-                      )}
-
-                      {(preferences.customNightTracks ?? []).map((trk) => {
-                        const fullId: NightTrackId = `custom:${trk.id}`;
-                        const selected = preferences.nightTrackId === fullId;
-                        const isPlayingThis =
-                          previewingNight && nightAmbient.getTrackId() === fullId;
-
-                        return (
-                          <div
-                            key={trk.id}
-                            className={`rounded-xl border p-2.5 flex items-center justify-between gap-2 ${
-                              selected
-                                ? 'border-blue-500/50 bg-blue-500/10'
-                                : 'border-slate-200 dark:border-white/10 bg-white dark:bg-[#121620]'
-                            }`}
-                          >
-                            <button
-                              type="button"
-                              onClick={() => update({ nightTrackId: fullId })}
-                              className="flex-1 flex items-center gap-2.5 text-right min-w-0 cursor-pointer"
-                            >
-                              <div
-                                className={`w-4 h-4 rounded-full border flex items-center justify-center shrink-0 ${
-                                  selected
-                                    ? 'border-blue-500 bg-blue-500 text-white dark:text-slate-950'
-                                    : 'border-slate-400 dark:border-slate-600'
-                                }`}
-                              >
-                                {selected && <Check className="w-3 h-3" strokeWidth={3} />}
-                              </div>
-                              <span className="text-xs font-bold text-slate-900 dark:text-slate-100 truncate">
-                                {trk.name}
-                              </span>
-                            </button>
-                            <div className="flex items-center gap-1 shrink-0">
-                              <button
-                                type="button"
-                                onClick={() => void handlePreviewNightTrack(fullId)}
-                                className="min-h-[34px] min-w-[34px] rounded-lg border border-slate-200 dark:border-white/10 bg-white dark:bg-[#121620] flex items-center justify-center text-blue-600 dark:text-blue-300 cursor-pointer"
-                                title={isPlayingThis ? 'توقف پیش‌نمایش' : 'پخش پیش‌نمایش'}
-                              >
-                                {isPlayingThis ? (
-                                  <Pause className="w-3.5 h-3.5" />
-                                ) : (
-                                  <Play className="w-3.5 h-3.5" />
-                                )}
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => void handleDeleteCustomNightTrack(trk.id)}
-                                className="min-h-[34px] min-w-[34px] rounded-lg border border-slate-200 dark:border-white/10 text-slate-500 hover:text-red-500 flex items-center justify-center cursor-pointer"
-                                title="حذف آهنگ"
-                              >
-                                <Trash2 className="w-3.5 h-3.5" />
-                              </button>
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  )}
-                </div>
-
-                <div className="rounded-2xl border border-slate-200 dark:border-white/8 bg-slate-50 dark:bg-[#090B10] p-3.5 space-y-1.5">
-                  <div className="flex items-center justify-between text-xs text-slate-700 dark:text-slate-300 tabular-nums">
-                    <span>بلندی صدا</span>
-                    <span>{toPersianDigits(Math.round(preferences.nightVolume * 100))}٪</span>
+                      );
+                    })}
                   </div>
+                )}
+
+                <div className="rounded-xl border border-slate-200/90 dark:border-white/8 bg-slate-50/70 dark:bg-[#090B10] px-3 py-2 flex items-center gap-2.5">
+                  <span className="text-[0.6875rem] font-bold text-slate-700 dark:text-slate-300 shrink-0">
+                    بلندی صدا
+                  </span>
                   <input
                     type="range"
                     min={0.1}
@@ -1886,314 +2160,311 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
                       update({ nightVolume: val });
                       nightAmbient.setVolume(val);
                     }}
-                    className="w-full accent-blue-500 cursor-pointer"
+                    className="flex-1 accent-blue-500 cursor-pointer"
                   />
-                </div>
-              </section>
-
-              {/* Timer End Alarm Sound */}
-              <section className="space-y-3 pt-2 border-t border-slate-200 dark:border-white/8">
-                <div className="flex items-center justify-between gap-2">
-                  <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
-                    <Bell className="w-4 h-4 text-amber-600 dark:text-amber-400" />
-                    <span>زنگ تایمر</span>
-                  </h3>
-                  <label className="min-h-[38px] px-3 rounded-xl border border-amber-500/40 bg-amber-500/15 hover:bg-amber-500/25 text-xs font-bold text-amber-800 dark:text-amber-200 flex items-center gap-1.5 cursor-pointer">
-                    <Upload className="w-3.5 h-3.5" />
-                    <span>افزودن صدا</span>
-                    <input
-                      type="file"
-                      accept="audio/*"
-                      onChange={handleUploadAlarmAudio}
-                      className="hidden"
-                    />
-                  </label>
-                </div>
-
-                <div className="rounded-2xl border border-slate-200 dark:border-white/8 bg-slate-50 dark:bg-[#090B10] p-3.5">
-                  {!preferences.alarmCustomName ? (
-                    <p className="text-xs text-slate-500 dark:text-slate-400 text-center py-1">
-                      صدای دلخواه اضافه نشده است
-                    </p>
-                  ) : (
-                    <div
-                      className={`rounded-xl border p-2.5 flex items-center justify-between gap-2 ${
-                        preferences.alarmSoundId === 'custom'
-                          ? 'border-amber-500/50 bg-amber-500/12'
-                          : 'border-slate-200 dark:border-white/10 bg-white dark:bg-[#121620]'
-                      }`}
-                    >
-                      <button
-                        type="button"
-                        onClick={() =>
-                          update({
-                            alarmSoundId: preferences.alarmSoundId === 'custom' ? 'bell' : 'custom',
-                          })
-                        }
-                        className="flex-1 flex items-center gap-2.5 text-right min-w-0 cursor-pointer"
-                      >
-                        <div
-                          className={`w-4 h-4 rounded-full border flex items-center justify-center shrink-0 ${
-                            preferences.alarmSoundId === 'custom'
-                              ? 'border-amber-500 bg-amber-500 text-slate-950'
-                              : 'border-slate-400 dark:border-slate-600'
-                          }`}
-                        >
-                          {preferences.alarmSoundId === 'custom' && (
-                            <Check className="w-3 h-3" strokeWidth={3} />
-                          )}
-                        </div>
-                        <span className="text-xs font-bold text-slate-900 dark:text-slate-100 truncate">
-                          {preferences.alarmCustomName}
-                        </span>
-                      </button>
-
-                      <div className="flex items-center gap-1 shrink-0">
-                        <button
-                          type="button"
-                          onClick={() => void playTimerEndAlarm('custom')}
-                          className="min-h-[34px] min-w-[34px] rounded-lg border border-slate-200 dark:border-white/10 bg-white dark:bg-[#121620] hover:bg-slate-100 dark:hover:bg-white/10 flex items-center justify-center text-amber-600 dark:text-amber-300 cursor-pointer"
-                          title="تست صدا"
-                        >
-                          <Volume2 className="w-3.5 h-3.5" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={handleClearCustomAlarm}
-                          className="min-h-[34px] min-w-[34px] rounded-lg border border-slate-200 dark:border-white/10 text-slate-500 dark:text-slate-400 hover:text-red-500 flex items-center justify-center cursor-pointer"
-                          title="حذف صدا"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-                    </div>
-                  )}
-                </div>
-              </section>
-
-              {/* Last Words Countdown & Bell Sound */}
-              <section className="space-y-3 pt-2 border-t border-slate-200 dark:border-white/8">
-                <div className="flex items-center justify-between gap-2">
-                  <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
-                    <BellRing className="w-4 h-4 text-amber-600 dark:text-amber-400" />
-                    <span>زنگ کلام آخر</span>
-                  </h3>
-                  <label className="min-h-[38px] px-3 rounded-xl border border-amber-500/40 bg-amber-500/15 hover:bg-amber-500/25 text-xs font-bold text-amber-800 dark:text-amber-200 flex items-center gap-1.5 cursor-pointer">
-                    <Upload className="w-3.5 h-3.5" />
-                    <span>افزودن صدا</span>
-                    <input
-                      type="file"
-                      accept="audio/*"
-                      onChange={handleUploadLastWordsAudio}
-                      className="hidden"
-                    />
-                  </label>
-                </div>
-
-                <div className="rounded-2xl border border-slate-200 dark:border-white/8 bg-slate-50 dark:bg-[#090B10] p-3.5 space-y-3">
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-                    <span className="text-xs font-semibold text-slate-800 dark:text-slate-200">
-                      مدت کلام آخر
-                    </span>
-                    <div className="grid grid-cols-4 sm:flex items-center gap-1.5">
-                      {([0, 3, 5, 10] as const).map((sec) => (
-                        <button
-                          key={sec}
-                          type="button"
-                          onClick={() => update({ warningCountdownSeconds: sec })}
-                          className={`min-h-[36px] px-2.5 rounded-lg text-xs font-bold cursor-pointer tabular-nums ${
-                            preferences.warningCountdownSeconds === sec
-                              ? 'bg-amber-500 text-slate-950'
-                              : 'bg-white dark:bg-[#121620] text-slate-700 dark:text-slate-300 border border-slate-300 dark:border-white/10'
-                          }`}
-                        >
-                          {sec === 0 ? 'خاموش' : `${toPersianDigits(sec)} ث`}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                </div>
-
-                <div className="rounded-2xl border border-slate-200 dark:border-white/8 bg-slate-50 dark:bg-[#090B10] p-3.5">
-                  {!preferences.lastWordsCustomName ? (
-                    <p className="text-xs text-slate-500 dark:text-slate-400 text-center py-1">
-                      صدای دلخواه اضافه نشده است
-                    </p>
-                  ) : (
-                    <div
-                      className={`rounded-xl border p-2.5 flex items-center justify-between gap-2 ${
-                        preferences.lastWordsSoundId === 'custom'
-                          ? 'border-amber-500/50 bg-amber-500/12'
-                          : 'border-slate-200 dark:border-white/10 bg-white dark:bg-[#121620]'
-                      }`}
-                    >
-                      <button
-                        type="button"
-                        onClick={() =>
-                          update({
-                            lastWordsSoundId:
-                              preferences.lastWordsSoundId === 'custom' ? 'bell' : 'custom',
-                          })
-                        }
-                        className="flex-1 flex items-center gap-2.5 text-right min-w-0 cursor-pointer"
-                      >
-                        <div
-                          className={`w-4 h-4 rounded-full border flex items-center justify-center shrink-0 ${
-                            preferences.lastWordsSoundId === 'custom'
-                              ? 'border-amber-500 bg-amber-500 text-slate-950'
-                              : 'border-slate-400 dark:border-slate-600'
-                          }`}
-                        >
-                          {preferences.lastWordsSoundId === 'custom' && (
-                            <Check className="w-3 h-3" strokeWidth={3} />
-                          )}
-                        </div>
-                        <span className="text-xs font-bold text-slate-900 dark:text-slate-100 truncate">
-                          {preferences.lastWordsCustomName}
-                        </span>
-                      </button>
-
-                      <div className="flex items-center gap-1 shrink-0">
-                        <button
-                          type="button"
-                          onClick={() => void playLastWordsAlarm('custom')}
-                          className="min-h-[34px] min-w-[34px] rounded-lg border border-slate-200 dark:border-white/10 bg-white dark:bg-[#121620] hover:bg-slate-100 dark:hover:bg-white/10 flex items-center justify-center text-amber-600 dark:text-amber-300 cursor-pointer"
-                          title="تست صدا"
-                        >
-                          <Volume2 className="w-3.5 h-3.5" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={handleClearCustomLastWords}
-                          className="min-h-[34px] min-w-[34px] rounded-lg border border-slate-200 dark:border-white/10 text-slate-500 dark:text-slate-400 hover:text-red-500 flex items-center justify-center cursor-pointer"
-                          title="حذف صدا"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-                    </div>
-                  )}
-                </div>
-              </section>
-
-              {/* Timers */}
-              <section className="space-y-3 pt-4 border-t border-slate-200 dark:border-white/8">
-                <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
-                  <Timer className="w-4 h-4 text-amber-600 dark:text-amber-400" />
-                  <span>تایمر</span>
-                </h3>
-                <div className="rounded-2xl border border-slate-200 dark:border-white/8 bg-slate-50 dark:bg-[#090B10] p-4 space-y-4">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-semibold text-slate-800 dark:text-slate-200">
-                    زمان پیش‌فرض
+                  <span className="text-[0.6875rem] font-extrabold text-slate-700 dark:text-slate-300 tabular-nums shrink-0 w-9 text-left">
+                    {toPersianDigits(Math.round(preferences.nightVolume * 100))}٪
                   </span>
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() =>
-                        update({
-                          defaultSpeechSeconds: Math.max(10, preferences.defaultSpeechSeconds - 5),
-                        })
-                      }
-                      className="w-9 h-9 rounded-lg bg-white dark:bg-[#121620] border border-slate-300 dark:border-white/10 text-slate-800 dark:text-slate-200 font-bold cursor-pointer"
-                    >
-                      -
-                    </button>
-                    <span className="w-16 text-center text-sm font-extrabold text-amber-600 dark:text-amber-400 tabular-nums">
-                      {toPersianDigits(preferences.defaultSpeechSeconds)} ثانیه
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        update({
-                          defaultSpeechSeconds: Math.min(300, preferences.defaultSpeechSeconds + 5),
-                        })
-                      }
-                      className="w-9 h-9 rounded-lg bg-white dark:bg-[#121620] border border-slate-300 dark:border-white/10 text-slate-800 dark:text-slate-200 font-bold cursor-pointer"
-                    >
-                      +
-                    </button>
-                  </div>
                 </div>
+              </section>
 
-                <div className="pt-3 border-t border-slate-200 dark:border-white/6 space-y-2.5">
-                  <div className="text-xs font-semibold text-slate-700 dark:text-slate-300">
-                    زمان‌های آماده
-                  </div>
-                  <div className="flex flex-wrap gap-2">
-                    {preferences.customTimerPresets.map((sec) => (
+              {/* Alarm Sounds (Timer & Last Words) */}
+              <section className="space-y-2 pb-3 border-b border-slate-200 dark:border-white/8">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  {/* Timer End Alarm */}
+                  <div className="rounded-xl border border-slate-200/90 dark:border-white/8 bg-slate-50/70 dark:bg-[#090B10] p-2.5 space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <h3 className="text-xs font-bold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
+                        <Bell className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
+                        <span>زنگ تایمر</span>
+                      </h3>
+                      <label className="min-h-7.5 px-2 rounded-lg border border-amber-500/40 bg-amber-500/12 hover:bg-amber-500/20 text-[0.6875rem] font-bold text-amber-800 dark:text-amber-200 flex items-center gap-1 cursor-pointer">
+                        <Upload className="w-3 h-3" />
+                        <span>صدا</span>
+                        <input
+                          type="file"
+                          accept="audio/*"
+                          onChange={handleUploadAlarmAudio}
+                          className="hidden"
+                        />
+                      </label>
+                    </div>
+                    {preferences.alarmCustomName ? (
                       <div
-                        key={sec}
-                        className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 dark:border-white/12 bg-white dark:bg-[#121620] px-3 py-1.5 text-xs font-bold text-slate-800 dark:text-slate-200 tabular-nums"
+                        className={`rounded-lg border px-2 py-1.5 flex items-center justify-between gap-1.5 ${
+                          preferences.alarmSoundId === 'custom'
+                            ? 'border-amber-500/50 bg-amber-500/12'
+                            : 'border-slate-200 dark:border-white/10 bg-white dark:bg-[#121620]'
+                        }`}
                       >
-                        <span>{toPersianDigits(sec)} ثانیه</span>
-                        {preferences.customTimerPresets.length > 1 && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            update({
+                              alarmSoundId: preferences.alarmSoundId === 'custom' ? 'bell' : 'custom',
+                            })
+                          }
+                          className="flex-1 flex items-center gap-1.5 text-right min-w-0 cursor-pointer"
+                        >
+                          <div
+                            className={`w-3.5 h-3.5 rounded-full border flex items-center justify-center shrink-0 ${
+                              preferences.alarmSoundId === 'custom'
+                                ? 'border-amber-500 bg-amber-500 text-slate-950'
+                                : 'border-slate-400 dark:border-slate-600'
+                            }`}
+                          >
+                            {preferences.alarmSoundId === 'custom' && (
+                              <Check className="w-2.5 h-2.5" strokeWidth={3} />
+                            )}
+                          </div>
+                          <span className="text-[0.6875rem] font-bold text-slate-900 dark:text-slate-100 truncate">
+                            {preferences.alarmCustomName}
+                          </span>
+                        </button>
+                        <div className="flex items-center gap-1 shrink-0">
                           <button
                             type="button"
-                            onClick={() => handleRemoveTimerPreset(sec)}
-                            className="text-slate-400 hover:text-red-500 cursor-pointer"
-                            aria-label="حذف"
+                            onClick={() => void playTimerEndAlarm('custom')}
+                            className="w-7 h-7 rounded-md border border-slate-200 dark:border-white/10 bg-white dark:bg-[#121620] flex items-center justify-center text-amber-600 dark:text-amber-300 cursor-pointer"
+                            title="تست صدا"
                           >
-                            <X className="w-3.5 h-3.5" />
+                            <Volume2 className="w-3 h-3" />
                           </button>
-                        )}
+                          <button
+                            type="button"
+                            onClick={handleClearCustomAlarm}
+                            className="w-7 h-7 rounded-md border border-slate-200 dark:border-white/10 text-slate-500 hover:text-red-500 flex items-center justify-center cursor-pointer"
+                            title="حذف صدا"
+                          >
+                            <Trash2 className="w-3 h-3" />
+                          </button>
+                        </div>
                       </div>
-                    ))}
+                    ) : (
+                      <div className="text-[0.6875rem] text-slate-500 dark:text-slate-400">
+                        زنگ استاندارد
+                      </div>
+                    )}
                   </div>
 
-                  <div className="flex items-center gap-2 pt-1">
-                    <input
-                      type="number"
-                      min={5}
-                      max={600}
-                      value={newPresetSec}
-                      onChange={(e) => setNewPresetSec(e.target.value)}
-                      placeholder="ثانیه"
-                      className="w-28 min-h-[40px] rounded-xl border border-slate-300 dark:border-white/10 bg-white dark:bg-[#121620] px-3 text-xs text-slate-900 dark:text-slate-100 tabular-nums focus:outline-none focus:border-amber-500/60"
-                    />
-                    <button
-                      type="button"
-                      onClick={handleAddTimerPreset}
-                      className="min-h-[40px] px-3.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs inline-flex items-center gap-1 cursor-pointer"
-                    >
-                      <Plus className="w-3.5 h-3.5" />
-                      <span>افزودن</span>
-                    </button>
+                  {/* Last Words Alarm */}
+                  <div className="rounded-xl border border-slate-200/90 dark:border-white/8 bg-slate-50/70 dark:bg-[#090B10] p-2.5 space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <h3 className="text-xs font-bold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
+                        <BellRing className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
+                        <span>زنگ کلام آخر</span>
+                      </h3>
+                      <label className="min-h-7.5 px-2 rounded-lg border border-amber-500/40 bg-amber-500/12 hover:bg-amber-500/20 text-[0.6875rem] font-bold text-amber-800 dark:text-amber-200 flex items-center gap-1 cursor-pointer">
+                        <Upload className="w-3 h-3" />
+                        <span>صدا</span>
+                        <input
+                          type="file"
+                          accept="audio/*"
+                          onChange={handleUploadLastWordsAudio}
+                          className="hidden"
+                        />
+                      </label>
+                    </div>
+                    {preferences.lastWordsCustomName ? (
+                      <div
+                        className={`rounded-lg border px-2 py-1.5 flex items-center justify-between gap-1.5 ${
+                          preferences.lastWordsSoundId === 'custom'
+                            ? 'border-amber-500/50 bg-amber-500/12'
+                            : 'border-slate-200 dark:border-white/10 bg-white dark:bg-[#121620]'
+                        }`}
+                      >
+                        <button
+                          type="button"
+                          onClick={() =>
+                            update({
+                              lastWordsSoundId:
+                                preferences.lastWordsSoundId === 'custom' ? 'bell' : 'custom',
+                            })
+                          }
+                          className="flex-1 flex items-center gap-1.5 text-right min-w-0 cursor-pointer"
+                        >
+                          <div
+                            className={`w-3.5 h-3.5 rounded-full border flex items-center justify-center shrink-0 ${
+                              preferences.lastWordsSoundId === 'custom'
+                                ? 'border-amber-500 bg-amber-500 text-slate-950'
+                                : 'border-slate-400 dark:border-slate-600'
+                            }`}
+                          >
+                            {preferences.lastWordsSoundId === 'custom' && (
+                              <Check className="w-2.5 h-2.5" strokeWidth={3} />
+                            )}
+                          </div>
+                          <span className="text-[0.6875rem] font-bold text-slate-900 dark:text-slate-100 truncate">
+                            {preferences.lastWordsCustomName}
+                          </span>
+                        </button>
+                        <div className="flex items-center gap-1 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => void playLastWordsAlarm('custom')}
+                            className="w-7 h-7 rounded-md border border-slate-200 dark:border-white/10 bg-white dark:bg-[#121620] flex items-center justify-center text-amber-600 dark:text-amber-300 cursor-pointer"
+                            title="تست صدا"
+                          >
+                            <Volume2 className="w-3 h-3" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={handleClearCustomLastWords}
+                            className="w-7 h-7 rounded-md border border-slate-200 dark:border-white/10 text-slate-500 hover:text-red-500 flex items-center justify-center cursor-pointer"
+                            title="حذف صدا"
+                          >
+                            <Trash2 className="w-3 h-3" />
+                          </button>
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="text-[0.6875rem] text-slate-500 dark:text-slate-400">
+                        زنگ استاندارد
+                      </div>
+                    )}
                   </div>
                 </div>
-              </div>
-            </section>
+              </section>
 
-            {/* Last Move Cards Editor (کارت‌های حرکت آخر شهروند مافیا) */}
-            <section className="space-y-3 pt-4 border-t border-slate-200 dark:border-white/8">
-              <div className="flex items-center justify-between gap-2">
-                <div className="min-w-0">
-                  <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
-                    <Sparkles className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
-                    <span>کارت‌های حرکت آخر (شهروند مافیا)</span>
-                  </h3>
-                  <p className="text-[0.6875rem] text-slate-500 dark:text-slate-400 mt-0.5 tabular-nums">
-                    {toPersianDigits(lastMoveCards.filter((c) => c.enabled).length)} کارت فعال از{' '}
-                    {toPersianDigits(lastMoveCards.length)} کارت
-                  </p>
+              {/* Timers & Last Words Duration */}
+              <section className="space-y-2 pb-3 border-b border-slate-200 dark:border-white/8">
+                <h3 className="text-xs font-bold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
+                  <Timer className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
+                  <span>تایمر</span>
+                </h3>
+                <div className="rounded-xl border border-slate-200/90 dark:border-white/8 bg-slate-50/70 dark:bg-[#090B10] p-3 space-y-2.5">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[0.6875rem] font-bold text-slate-700 dark:text-slate-300">
+                        زمان پیش‌فرض
+                      </span>
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            update({
+                              defaultSpeechSeconds: Math.max(10, preferences.defaultSpeechSeconds - 5),
+                            })
+                          }
+                          className="w-8 h-8 rounded-lg bg-white dark:bg-[#121620] border border-slate-300 dark:border-white/10 text-slate-800 dark:text-slate-200 font-bold cursor-pointer"
+                        >
+                          -
+                        </button>
+                        <span className="w-14 text-center text-xs font-extrabold text-amber-600 dark:text-amber-400 tabular-nums">
+                          {toPersianDigits(preferences.defaultSpeechSeconds)} ث
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            update({
+                              defaultSpeechSeconds: Math.min(300, preferences.defaultSpeechSeconds + 5),
+                            })
+                          }
+                          className="w-8 h-8 rounded-lg bg-white dark:bg-[#121620] border border-slate-300 dark:border-white/10 text-slate-800 dark:text-slate-200 font-bold cursor-pointer"
+                        >
+                          +
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[0.6875rem] font-bold text-slate-700 dark:text-slate-300">
+                        کلام آخر
+                      </span>
+                      <div className="grid grid-cols-4 gap-1">
+                        {([0, 3, 5, 10] as const).map((sec) => (
+                          <button
+                            key={sec}
+                            type="button"
+                            onClick={() => update({ warningCountdownSeconds: sec })}
+                            className={`min-h-8 px-2 rounded-lg text-[0.6875rem] font-bold cursor-pointer tabular-nums ${
+                              preferences.warningCountdownSeconds === sec
+                                ? 'bg-amber-500 text-slate-950 font-extrabold'
+                                : 'bg-white dark:bg-[#121620] text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-white/10'
+                            }`}
+                          >
+                            {sec === 0 ? 'خاموش' : `${toPersianDigits(sec)} ث`}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="pt-2 border-t border-slate-200 dark:border-white/6 space-y-2">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {preferences.customTimerPresets.map((sec) => (
+                        <div
+                          key={sec}
+                          className="inline-flex items-center gap-1 rounded-lg border border-slate-300 dark:border-white/12 bg-white dark:bg-[#121620] px-2.5 py-1 text-[0.6875rem] font-bold text-slate-800 dark:text-slate-200 tabular-nums"
+                        >
+                          <span>{toPersianDigits(sec)} ث</span>
+                          {preferences.customTimerPresets.length > 1 && (
+                            <button
+                              type="button"
+                              onClick={() => handleRemoveTimerPreset(sec)}
+                              className="text-slate-400 hover:text-red-500 cursor-pointer"
+                              aria-label="حذف"
+                            >
+                              <X className="w-3 h-3" />
+                            </button>
+                          )}
+                        </div>
+                      ))}
+
+                      <div className="inline-flex items-center gap-1">
+                        <input
+                          type="number"
+                          min={5}
+                          max={600}
+                          value={newPresetSec}
+                          onChange={(e) => setNewPresetSec(e.target.value)}
+                          placeholder="ثانیه"
+                          className="w-20 min-h-8 rounded-lg border border-slate-300 dark:border-white/10 bg-white dark:bg-[#121620] px-2 text-xs text-slate-900 dark:text-slate-100 tabular-nums focus:outline-none focus:border-amber-500/60"
+                        />
+                        <button
+                          type="button"
+                          onClick={handleAddTimerPreset}
+                          className="min-h-8 px-2.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-[0.6875rem] inline-flex items-center gap-1 cursor-pointer"
+                        >
+                          <Plus className="w-3 h-3" />
+                          <span>افزودن</span>
+                        </button>
+                      </div>
+                    </div>
+                  </div>
                 </div>
+              </section>
 
-                <button
-                  type="button"
-                  onClick={() => {
-                    triggerHaptic('tap', preferences.hapticFeedbackEnabled);
-                    setShowLastMoveEditor((prev) => !prev);
-                  }}
-                  className="min-h-[34px] px-2.5 rounded-xl border border-slate-300 dark:border-white/12 bg-slate-100 dark:bg-[#161B28] hover:bg-slate-200 dark:hover:bg-white/10 text-[0.6875rem] font-bold text-slate-800 dark:text-slate-200 inline-flex items-center gap-1 cursor-pointer shrink-0"
-                >
-                  <span>{showLastMoveEditor ? 'بستن' : 'ویرایش'}</span>
-                  {showLastMoveEditor ? (
-                    <ChevronUp className="w-3.5 h-3.5" />
-                  ) : (
-                    <ChevronDown className="w-3.5 h-3.5" />
-                  )}
-                </button>
-              </div>
+              {/* Last Move Cards Editor (کارت‌های حرکت آخر شهروند مافیا) */}
+              <section className="space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <h3 className="text-xs font-bold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
+                      <Sparkles className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
+                      <span>کارت‌های حرکت آخر (شهروند مافیا)</span>
+                    </h3>
+                    <p className="text-[0.6875rem] text-slate-500 dark:text-slate-400 mt-0.5 tabular-nums">
+                      {toPersianDigits(lastMoveCards.filter((c) => c.enabled).length)} فعال از{' '}
+                      {toPersianDigits(lastMoveCards.length)} کارت
+                    </p>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      triggerHaptic('tap', preferences.hapticFeedbackEnabled);
+                      setShowLastMoveEditor((prev) => !prev);
+                    }}
+                    className="min-h-8 px-2.5 rounded-lg border border-slate-300 dark:border-white/12 bg-slate-100 dark:bg-[#161B28] hover:bg-slate-200 dark:hover:bg-white/10 text-[0.6875rem] font-bold text-slate-800 dark:text-slate-200 inline-flex items-center gap-1 cursor-pointer shrink-0"
+                  >
+                    <span>{showLastMoveEditor ? 'بستن' : 'ویرایش'}</span>
+                    {showLastMoveEditor ? (
+                      <ChevronUp className="w-3 h-3" />
+                    ) : (
+                      <ChevronDown className="w-3 h-3" />
+                    )}
+                  </button>
+                </div>
 
               {showLastMoveEditor && (
                 <div className="rounded-2xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#090B10] p-3 space-y-3">
@@ -2387,220 +2658,18 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
                 </div>
               )}
             </section>
+            </>
+          )}
 
-            {/* Card Visual Theme */}
-            <section className="space-y-3 pt-4 border-t border-slate-200 dark:border-white/8">
-              <div className="rounded-2xl border border-slate-200 dark:border-white/8 bg-slate-50 dark:bg-[#090B10] p-4 space-y-3.5">
-                <div className="flex items-center justify-between gap-2">
-                  <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100 flex items-center gap-1.5">
-                    <Palette className="w-4 h-4 text-amber-600 dark:text-amber-400" />
-                    <span>تم کارت‌های نقش</span>
-                  </h3>
-                </div>
-
-                <div className="grid grid-cols-3 gap-2.5">
-                  {SCENARIO_THEME_OPTIONS.map((opt) => {
-                    const isDark = preferences.themeMode !== 'light';
-                    const isSelected = (preferences.cardVisualTheme ?? 'auto') === opt.id;
-                    const previewTheme =
-                      opt.id === 'auto'
-                        ? SCENARIO_VISUAL_THEMES.godfather
-                        : SCENARIO_VISUAL_THEMES[opt.id];
-                    const previewAccent = isDark
-                      ? previewTheme.accentHex
-                      : previewTheme.lightAccentHex;
-                    return (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        onClick={() => {
-                          triggerHaptic('tap', preferences.hapticFeedbackEnabled);
-                          update({ cardVisualTheme: opt.id });
-                        }}
-                        className={`rounded-xl border p-2 text-right flex flex-col gap-1.5 transition-all cursor-pointer ${
-                          isSelected
-                            ? 'ring-2 bg-white dark:bg-[#151A26] text-slate-950 dark:text-white font-extrabold shadow-sm'
-                            : 'border-slate-200 dark:border-white/10 bg-white/75 dark:bg-[#121620] hover:bg-white dark:hover:bg-white/5 text-slate-700 dark:text-slate-300 font-semibold'
-                        }`}
-                        style={
-                          isSelected
-                            ? {
-                                borderColor: previewAccent,
-                                boxShadow: `0 0 0 2px ${hexToRgba(previewAccent, 0.25)}`,
-                              }
-                            : undefined
-                        }
-                      >
-                        <div
-                          className="w-full h-9 rounded-lg relative overflow-hidden border"
-                          style={{
-                            background: isDark
-                              ? previewTheme.darkCardBg
-                              : previewTheme.lightCardBg,
-                            borderColor: hexToRgba(previewAccent, 0.45),
-                          }}
-                        >
-                          <div
-                            className="absolute inset-0"
-                            style={{
-                              backgroundImage: getThemePatternBackground(previewTheme, isDark),
-                              backgroundSize: getThemePatternSize(previewTheme.pattern),
-                            }}
-                          />
-                          {isSelected && (
-                            <span
-                              className="absolute top-1.5 left-1.5 w-4 h-4 rounded-full flex items-center justify-center text-slate-950 shadow"
-                              style={{ backgroundColor: previewAccent }}
-                            >
-                              <Check className="w-2.5 h-2.5" strokeWidth={3} />
-                            </span>
-                          )}
-                          {opt.id === 'auto' && (
-                            <span className="absolute bottom-1 right-1.5 text-[0.5625rem] font-extrabold text-amber-700 dark:text-amber-300">
-                              تصادفی
-                            </span>
-                          )}
-                        </div>
-                        <span className="text-[0.6875rem] leading-snug text-center w-full">
-                          {opt.id === 'auto' ? 'خودکار' : opt.label}
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            </section>
-
-            {/* Backdrop */}
-            <section className="space-y-4 pt-4 border-t border-slate-200 dark:border-white/8">
-              <div className="rounded-2xl border border-slate-200 dark:border-white/8 bg-slate-50 dark:bg-[#090B10] p-4 space-y-4">
+          {activeTab === 'data' && (
+            <>
+              {/* Cafe Members Export & Import / Merge */}
+              <section className="space-y-2">
+              <div className="rounded-xl border border-slate-200/90 dark:border-white/8 bg-slate-50/70 dark:bg-[#090B10] p-3 space-y-2.5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100 flex items-center gap-1.5">
-                    <ImageIcon className="w-4 h-4 text-[#C4161C] dark:text-amber-400" />
-                    <span>پس‌زمینه</span>
-                  </h3>
-
-                  <label className="min-h-[38px] px-3 rounded-xl bg-[#C4161C] hover:bg-[#AD1217] dark:bg-amber-500 dark:hover:bg-amber-400 text-white dark:text-slate-950 text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer shadow-xs">
-                    <Upload className="w-3.5 h-3.5" />
-                    <span>گالری</span>
-                    <input
-                      type="file"
-                      accept="image/*"
-                      onChange={async (e) => {
-                        const file = e.target.files?.[0];
-                        e.target.value = '';
-                        if (!file) return;
-                        try {
-                          const dataUrl = await compressImageFileToDataUrl(file);
-                          triggerHaptic('confirm', preferences.hapticFeedbackEnabled);
-                          update({
-                            homeBackdropId: 'custom',
-                            homeBackdropCustomDataUrl: dataUrl,
-                          });
-                          setAudioStatusMsg('تصویر پس‌زمینه ذخیره شد.');
-                        } catch {
-                          setAudioStatusMsg('خطا در پردازش تصویر.');
-                        }
-                      }}
-                      className="hidden"
-                    />
-                  </label>
-                </div>
-
-                <div className="grid grid-cols-2 gap-3">
-                  {HOME_BACKDROP_OPTIONS.filter((o) => o.id !== 'custom').map((opt) => {
-                    const active = preferences.homeBackdropId === opt.id;
-                    return (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        onClick={() => {
-                          triggerHaptic('tap', preferences.hapticFeedbackEnabled);
-                          update({ homeBackdropId: opt.id as HomeBackdropId });
-                        }}
-                        className={`rounded-2xl border overflow-hidden text-right cursor-pointer transition-all ${
-                          active
-                            ? 'border-[#C4161C] dark:border-amber-500 ring-2 ring-[#C4161C]/25 dark:ring-amber-500/25'
-                            : 'border-slate-200 dark:border-white/10 hover:border-slate-300 dark:hover:border-white/25'
-                        }`}
-                      >
-                        <div className="h-24 w-full bg-white dark:bg-[#121620] relative overflow-hidden">
-                          <HomeBackdropArt
-                            backdropId={opt.id}
-                            isDark={preferences.themeMode !== 'light'}
-                            compact
-                          />
-                          {active && (
-                            <span className="absolute top-2 left-2 w-6 h-6 rounded-full bg-[#C4161C] dark:bg-amber-500 text-white dark:text-slate-950 flex items-center justify-center shadow">
-                              <Check className="w-3.5 h-3.5" strokeWidth={3} />
-                            </span>
-                          )}
-                        </div>
-                        <div className="px-3 py-2 bg-white dark:bg-[#121620]">
-                          <div className="text-xs font-extrabold text-slate-900 dark:text-white leading-snug text-center">
-                            {opt.label}
-                          </div>
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
-
-                {preferences.homeBackdropCustomDataUrl && (
-                  <div className="rounded-2xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#121620] p-3 space-y-2.5">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-bold text-slate-800 dark:text-slate-200">
-                        تصویر دلخواه ذخیره‌شده
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          triggerHaptic('tap', preferences.hapticFeedbackEnabled);
-                          update({ homeBackdropId: 'logo', homeBackdropCustomDataUrl: '' });
-                        }}
-                        className="min-h-[34px] px-2.5 rounded-lg border border-slate-200 dark:border-white/10 text-slate-500 hover:text-red-500 text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
-                        title="حذف تصویر دلخواه"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                        <span>حذف</span>
-                      </button>
-                    </div>
-
-                    <button
-                      type="button"
-                      onClick={() => {
-                        triggerHaptic('tap', preferences.hapticFeedbackEnabled);
-                        update({ homeBackdropId: 'custom' });
-                      }}
-                      className={`w-full h-28 rounded-xl overflow-hidden border relative cursor-pointer block transition-all ${
-                        preferences.homeBackdropId === 'custom'
-                          ? 'border-[#C4161C] dark:border-amber-500 ring-2 ring-[#C4161C]/25 dark:ring-amber-500/25'
-                          : 'border-slate-200 dark:border-white/10'
-                      }`}
-                    >
-                      <img
-                        src={preferences.homeBackdropCustomDataUrl}
-                        alt="تصویر پس‌زمینه دلخواه"
-                        className="w-full h-full object-cover"
-                      />
-                      {preferences.homeBackdropId === 'custom' && (
-                        <span className="absolute top-2 left-2 px-2.5 py-0.5 rounded-lg bg-[#C4161C] dark:bg-amber-500 text-white dark:text-slate-950 text-[0.625rem] font-extrabold shadow">
-                          فعال
-                        </span>
-                      )}
-                    </button>
-                  </div>
-                )}
-              </div>
-            </section>
-
-            {/* Cafe Members Export & Import / Merge */}
-            <section className="space-y-3 pt-4 border-t border-slate-200 dark:border-white/8">
-              <div className="rounded-2xl border border-slate-200 dark:border-white/8 bg-slate-50 dark:bg-[#090B10] p-4 space-y-3.5">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100 flex items-center gap-1.5">
-                      <Users className="w-4 h-4 text-blue-600 dark:text-blue-400" />
+                  <div className="flex items-center gap-1.5">
+                    <h3 className="text-xs font-bold text-slate-900 dark:text-slate-100 flex items-center gap-1.5">
+                      <Users className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
                       <span>بانک اعضا</span>
                     </h3>
                     <span className="text-[0.6875rem] font-bold text-slate-500 dark:text-slate-400 tabular-nums">
@@ -2612,23 +2681,23 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
                     type="button"
                     disabled={cafeMembers.length === 0}
                     onClick={() => void handleCopyMembersBackup()}
-                    className="min-h-[36px] px-2.5 rounded-xl border border-slate-300 dark:border-white/12 bg-white dark:bg-[#121620] hover:bg-slate-100 dark:hover:bg-white/5 disabled:opacity-45 text-[0.6875rem] font-bold text-slate-700 dark:text-slate-200 inline-flex items-center gap-1.5 cursor-pointer"
+                    className="min-h-8 px-2.5 rounded-lg border border-slate-300 dark:border-white/12 bg-white dark:bg-[#121620] hover:bg-slate-100 dark:hover:bg-white/5 disabled:opacity-45 text-[0.6875rem] font-bold text-slate-700 dark:text-slate-200 inline-flex items-center gap-1 cursor-pointer"
                   >
                     {copiedMembersJson ? (
                       <>
-                        <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                        <Check className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />
                         <span>کپی شد</span>
                       </>
                     ) : (
                       <>
-                        <Copy className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
+                        <Copy className="w-3 h-3 text-blue-600 dark:text-blue-400" />
                         <span>کپی JSON</span>
                       </>
                     )}
                   </button>
                 </div>
 
-                <div className="grid grid-cols-3 gap-2">
+                <div className="grid grid-cols-3 gap-1.5">
                   <button
                     type="button"
                     disabled={cafeMembers.length === 0}
@@ -2642,7 +2711,7 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
                         }
                       });
                     }}
-                    className="min-h-11 px-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 disabled:opacity-45 text-white font-extrabold text-xs inline-flex items-center justify-center gap-1 cursor-pointer shadow-xs whitespace-nowrap"
+                    className="min-h-9.5 px-2 rounded-lg bg-blue-600 hover:bg-blue-500 disabled:opacity-45 text-white font-extrabold text-[0.6875rem] sm:text-xs inline-flex items-center justify-center gap-1 cursor-pointer shadow-xs whitespace-nowrap"
                   >
                     <Download className="w-3.5 h-3.5 shrink-0" />
                     <span>اکسپورت</span>
@@ -2652,7 +2721,7 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
                     type="button"
                     disabled={cafeMembers.length === 0 || isCreatingExportLink}
                     onClick={() => void handleCreateOrUpdateExportLink()}
-                    className={`min-h-11 px-2.5 rounded-xl border font-extrabold text-xs inline-flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap transition-colors disabled:opacity-45 ${
+                    className={`min-h-9.5 px-2 rounded-lg border font-extrabold text-[0.6875rem] sm:text-xs inline-flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap transition-colors disabled:opacity-45 ${
                       savedExportSlug
                         ? 'border-amber-500 bg-amber-500 text-slate-950 shadow-xs'
                         : 'border-amber-500/40 bg-amber-500/12 hover:bg-amber-500/20 text-amber-800 dark:text-amber-200'
@@ -2669,7 +2738,7 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
                       setMembersImportError(null);
                       setShowMembersImportPanel((prev) => !prev);
                     }}
-                    className={`min-h-11 px-2.5 rounded-xl border font-extrabold text-xs inline-flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap transition-colors ${
+                    className={`min-h-9.5 px-2 rounded-lg border font-extrabold text-[0.6875rem] sm:text-xs inline-flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap transition-colors ${
                       showMembersImportPanel
                         ? 'border-emerald-500 bg-emerald-600 text-white shadow-xs'
                         : 'border-emerald-500/40 bg-emerald-500/12 hover:bg-emerald-500/20 text-emerald-800 dark:text-emerald-200'
@@ -3225,41 +3294,29 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
               </div>
             </section>
 
-            {/* Mobile Permissions & Android 8+ Offline/Capacitor Compatibility */}
-            <section className="space-y-3 pt-4 border-t border-slate-200 dark:border-white/8">
-              <div className="rounded-2xl border border-slate-200 dark:border-white/8 bg-slate-50 dark:bg-[#090B10] p-4 space-y-3.5">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <Smartphone className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-                    <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">
-                      مجوزها، اجرای آفلاین و نسخه اندروید ۸+
+            {/* Mobile Permissions (Minimal) */}
+            <section className="space-y-2 pt-3 border-t border-slate-200 dark:border-white/8">
+              <div className="rounded-xl border border-slate-200/90 dark:border-white/8 bg-slate-50/70 dark:bg-[#090B10] p-3 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5">
+                    <Smartphone className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                    <h3 className="text-xs font-bold text-slate-900 dark:text-slate-100">
+                      مجوزهای دستگاه
                     </h3>
                   </div>
 
-                  <div className="flex items-center gap-1.5 flex-wrap">
-                    <span className="px-2 py-0.5 rounded-lg border border-emerald-500/35 bg-emerald-500/10 text-[0.6875rem] font-extrabold text-emerald-700 dark:text-emerald-300">
-                      زوم قفل شده
-                    </span>
-                    <PWAInstallButton />
-                  </div>
+                  <button
+                    type="button"
+                    disabled={isRequestingPermissions}
+                    onClick={() => void handleRequestAllMobilePermissions()}
+                    className="min-h-8 px-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-55 text-white font-extrabold text-[0.6875rem] inline-flex items-center gap-1 cursor-pointer transition-colors shrink-0"
+                  >
+                    <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
+                    <span>{isRequestingPermissions ? 'در حال بررسی...' : 'بررسی همه'}</span>
+                  </button>
                 </div>
 
-                <div className="rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#121620] px-3 py-2.5 flex flex-wrap items-center justify-between gap-2 text-[0.6875rem] text-slate-600 dark:text-slate-300">
-                  <span className="font-bold">
-                    {androidRuntimeInfo.isCapacitorNative
-                      ? 'محیط اجرا: اپ بومی اندروید (Capacitor)'
-                      : androidRuntimeInfo.isAndroid
-                      ? `محیط اجرا: اندروید ${androidRuntimeInfo.androidMajorVersion ? toPersianDigits(androidRuntimeInfo.androidMajorVersion) : ''} ${androidRuntimeInfo.hasNativeBridge ? '(پوسته بومی)' : '(مرورگر / وب)'}`
-                      : 'سازگار با اندروید ۸+، آفلاین کامل و Capacitor'}
-                  </span>
-                  <span className="font-extrabold text-amber-700 dark:text-amber-300">
-                    {smsCapability.supportsSilentDirectSend
-                      ? `ارسال مستقیم پیامک (${smsCapability.mode === 'capacitor' ? 'Capacitor' : 'پوسته بومی'})`
-                      : 'ارسال پیامک با اپلیکیشن پیش‌فرض دستگاه'}
-                  </span>
-                </div>
-
-                <div className="space-y-2">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
                   {mobilePermissions.map((item) => {
                     const isGranted = item.status === 'granted';
                     const isPermDenied = item.status === 'denied-permanently';
@@ -3268,83 +3325,81 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
                     const statusLabel = isGranted
                       ? 'مجاز'
                       : isPermDenied
-                      ? 'مسدود دائمی'
+                      ? 'مسدود'
                       : isDenied
                       ? 'رد شده'
                       : isPrompt
-                      ? 'نیاز به تایید'
-                      : 'جایگزین وب';
+                      ? 'در انتظار'
+                      : 'وب';
                     const statusBadgeClass = isGranted
                       ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
                       : isPermDenied || isDenied
                       ? 'bg-rose-500/15 text-rose-700 dark:text-rose-300'
                       : isPrompt
                       ? 'bg-amber-500/15 text-amber-800 dark:text-amber-300'
-                      : 'bg-slate-200/80 dark:bg-white/10 text-slate-700 dark:text-slate-300';
+                      : 'bg-slate-200/80 dark:bg-white/10 text-slate-600 dark:text-slate-300';
 
                     return (
                       <div
                         key={item.key}
-                        className="rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#121620] px-3 py-2.5 flex items-center justify-between gap-2.5"
+                        className="rounded-lg border border-slate-200/90 dark:border-white/10 bg-white dark:bg-[#121620] px-2.5 py-2 flex items-center justify-between gap-2"
                       >
-                        <div className="min-w-0 flex-1 space-y-0.5">
-                          <div className="flex items-center gap-1.5 flex-wrap">
-                            <span className="text-xs font-extrabold text-slate-900 dark:text-slate-100">
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-1.5">
+                            <span className="text-xs font-extrabold text-slate-900 dark:text-slate-100 truncate">
                               {item.title}
                             </span>
                             <span
-                              className={`px-1.5 py-0.5 rounded text-[0.625rem] font-extrabold ${statusBadgeClass}`}
+                              className={`px-1.5 py-0.5 rounded text-[0.625rem] font-extrabold shrink-0 ${statusBadgeClass}`}
                             >
                               {statusLabel}
                             </span>
                           </div>
-                          <p className="text-[0.6875rem] text-slate-500 dark:text-slate-400 leading-relaxed">
+                          <p className="text-[0.625rem] text-slate-500 dark:text-slate-400 truncate mt-0.5">
                             {item.description}
                           </p>
                         </div>
 
-                        <button
-                          type="button"
-                          disabled={isRequestingPermissions}
-                          onClick={() => void handleRequestSinglePermission(item.key)}
-                          className={`min-h-9 px-3 rounded-xl text-xs font-extrabold shrink-0 cursor-pointer transition-colors disabled:opacity-50 ${
-                            isGranted
-                              ? 'border border-emerald-500/35 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/20'
-                              : isPermDenied
-                              ? 'border border-rose-500/35 bg-rose-500/10 text-rose-700 dark:text-rose-300 hover:bg-rose-500/20'
-                              : 'bg-amber-500 hover:bg-amber-400 text-slate-950'
-                          }`}
-                        >
-                          {isGranted ? 'بررسی مجدد' : isPermDenied ? 'بررسی وضعیت' : 'درخواست اجازه'}
-                        </button>
+                        <div className="flex items-center gap-1 shrink-0">
+                          {(isPermDenied || isDenied) && (
+                            <button
+                              type="button"
+                              onClick={() => void handleOpenDeviceSettings()}
+                              className="min-h-8 px-2 rounded-lg border border-slate-300 dark:border-white/15 bg-slate-100 dark:bg-[#161B28] hover:bg-slate-200 dark:hover:bg-white/10 text-[0.6875rem] font-bold text-slate-800 dark:text-slate-200 cursor-pointer"
+                              title="باز کردن تنظیمات مجوزهای دستگاه"
+                            >
+                              تنظیمات
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            disabled={isRequestingPermissions}
+                            onClick={() => void handleRequestSinglePermission(item.key)}
+                            className={`min-h-8 px-2.5 rounded-lg text-[0.6875rem] font-extrabold shrink-0 cursor-pointer transition-colors disabled:opacity-50 ${
+                              isGranted
+                                ? 'border border-emerald-500/35 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/20'
+                                : isPermDenied
+                                ? 'border border-rose-500/35 bg-rose-500/10 text-rose-700 dark:text-rose-300 hover:bg-rose-500/20'
+                                : 'bg-amber-500 hover:bg-amber-400 text-slate-950'
+                            }`}
+                          >
+                            {isGranted || isPermDenied ? 'بررسی' : 'تایید'}
+                          </button>
+                        </div>
                       </div>
                     );
                   })}
                 </div>
-
-                <button
-                  type="button"
-                  disabled={isRequestingPermissions}
-                  onClick={() => void handleRequestAllMobilePermissions()}
-                  className="w-full min-h-11 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-55 text-white font-extrabold text-xs sm:text-sm inline-flex items-center justify-center gap-2 cursor-pointer shadow-xs transition-colors"
-                >
-                  <ShieldCheck className="w-4 h-4 shrink-0" />
-                  <span>
-                    {isRequestingPermissions
-                      ? 'در حال بررسی مجوزها...'
-                      : 'بررسی و درخواست مجوزهای موبایل (مخاطبین، تماس، پیامک، اعلان)'}
-                  </span>
-                </button>
               </div>
             </section>
 
             {/* Full Cafe Backup & Restore */}
-            <section className="space-y-3 pt-4 border-t border-slate-200 dark:border-white/8">
-              <div className="rounded-2xl border border-slate-200 dark:border-white/8 bg-slate-50 dark:bg-[#090B10] p-4 space-y-3.5">
+            <section className="space-y-2 pt-3 border-t border-slate-200 dark:border-white/8">
+              <div className="rounded-xl border border-slate-200/90 dark:border-white/8 bg-slate-50/70 dark:bg-[#090B10] p-3 space-y-2.5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100 flex items-center gap-1.5">
-                      <Download className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                  <div className="flex items-center gap-1.5">
+                    <h3 className="text-xs font-bold text-slate-900 dark:text-slate-100 flex items-center gap-1.5">
+                      <Download className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
                       <span>بکاپ کامل</span>
                     </h3>
                     <span className="text-[0.6875rem] font-bold text-slate-500 dark:text-slate-400 tabular-nums">
@@ -3355,34 +3410,34 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
                   <button
                     type="button"
                     onClick={() => void handleCopyFullBackup()}
-                    className="min-h-[36px] px-2.5 rounded-xl border border-slate-300 dark:border-white/12 bg-white dark:bg-[#121620] hover:bg-slate-100 dark:hover:bg-white/5 text-[0.6875rem] font-bold text-slate-700 dark:text-slate-200 inline-flex items-center gap-1.5 cursor-pointer"
+                    className="min-h-8 px-2.5 rounded-lg border border-slate-300 dark:border-white/12 bg-white dark:bg-[#121620] hover:bg-slate-100 dark:hover:bg-white/5 text-[0.6875rem] font-bold text-slate-700 dark:text-slate-200 inline-flex items-center gap-1 cursor-pointer"
                   >
                     {copiedFullBackup ? (
                       <>
-                        <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                        <Check className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />
                         <span>کپی شد</span>
                       </>
                     ) : (
                       <>
-                        <Copy className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
+                        <Copy className="w-3 h-3 text-blue-600 dark:text-blue-400" />
                         <span>کپی JSON</span>
                       </>
                     )}
                   </button>
                 </div>
 
-                <div className="grid grid-cols-2 gap-2">
+                <div className="grid grid-cols-2 gap-1.5">
                   <button
                     type="button"
                     onClick={handleDownloadFullBackup}
-                    className="min-h-11 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-xs sm:text-sm inline-flex items-center justify-center gap-1.5 cursor-pointer shadow-xs whitespace-nowrap"
+                    className="min-h-9.5 px-3 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-xs inline-flex items-center justify-center gap-1.5 cursor-pointer shadow-xs whitespace-nowrap"
                   >
-                    <Download className="w-4 h-4 shrink-0" />
+                    <Download className="w-3.5 h-3.5 shrink-0" />
                     <span>دانلود بکاپ</span>
                   </button>
 
-                  <label className="min-h-11 px-3 rounded-xl border border-blue-500/40 bg-blue-500/12 hover:bg-blue-500/20 text-blue-800 dark:text-blue-200 font-extrabold text-xs sm:text-sm inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap">
-                    <FileUp className="w-4 h-4 shrink-0" />
+                  <label className="min-h-9.5 px-3 rounded-lg border border-blue-500/40 bg-blue-500/12 hover:bg-blue-500/20 text-blue-800 dark:text-blue-200 font-extrabold text-xs inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap">
+                    <FileUp className="w-3.5 h-3.5 shrink-0" />
                     <span>بازیابی فایل</span>
                     <input
                       type="file"
@@ -3394,13 +3449,13 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
                 </div>
 
                 {backupRestoreError && (
-                  <div className="rounded-xl border border-red-500/35 bg-red-500/10 px-3 py-2 text-xs font-bold text-red-700 dark:text-red-200">
+                  <div className="rounded-lg border border-red-500/35 bg-red-500/10 px-3 py-2 text-xs font-bold text-red-700 dark:text-red-200">
                     {backupRestoreError}
                   </div>
                 )}
 
                 {pendingBackupRestore && (
-                  <div className="rounded-xl border border-amber-500/45 bg-amber-500/12 p-3 space-y-2.5">
+                  <div className="rounded-lg border border-amber-500/45 bg-amber-500/12 p-2.5 space-y-2">
                     <p className="text-xs font-bold text-amber-900 dark:text-amber-200 leading-relaxed tabular-nums">
                       فایل بکاپ شناسایی شد ({toPersianDigits(pendingBackupRestore.data.scenarios.length)}{' '}
                       سناریو و {toPersianDigits(pendingBackupRestore.data.cafeMembers.length)} عضو).
@@ -3410,14 +3465,14 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
                       <button
                         type="button"
                         onClick={() => setPendingBackupRestore(null)}
-                        className="min-h-[36px] px-3 rounded-lg border border-slate-300 dark:border-white/15 bg-white dark:bg-[#121620] text-xs font-bold text-slate-700 dark:text-slate-200 cursor-pointer"
+                        className="min-h-8 px-2.5 rounded-lg border border-slate-300 dark:border-white/15 bg-white dark:bg-[#121620] text-xs font-bold text-slate-700 dark:text-slate-200 cursor-pointer"
                       >
                         انصراف
                       </button>
                       <button
                         type="button"
                         onClick={handleConfirmRestoreFullBackup}
-                        className="min-h-[36px] px-4 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-xs cursor-pointer"
+                        className="min-h-8 px-3.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-xs cursor-pointer"
                       >
                         تایید و بازیابی کامل
                       </button>
@@ -3426,10 +3481,12 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
                 )}
               </div>
             </section>
+            </>
+          )}
         </div>
 
         {/* Footer */}
-        <div className="px-5 py-4 border-t border-slate-200 dark:border-white/8 bg-slate-50 dark:bg-[#0E121B] flex items-center justify-between gap-3 shrink-0">
+        <div className="px-4 py-3 border-t border-slate-200 dark:border-white/8 bg-slate-50 dark:bg-[#0E121B] flex items-center justify-between gap-3 shrink-0">
           <button
             type="button"
             onClick={() => {
@@ -3439,7 +3496,7 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
               onUpdateOrderColumns(DEFAULT_CAFE_ORDER_COLUMNS);
               setAudioStatusMsg('تمام تنظیمات به حالت استاندارد کارخانه بازگشت.');
             }}
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 dark:text-slate-400 hover:text-amber-600 dark:hover:text-amber-300 cursor-pointer min-h-[40px]"
+            className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 dark:text-slate-400 hover:text-amber-600 dark:hover:text-amber-300 cursor-pointer min-h-9"
           >
             <RotateCcw className="w-3.5 h-3.5" />
             <span>بازگشت به پیش‌فرض</span>
@@ -3448,7 +3505,7 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
           <button
             type="button"
             onClick={handleCloseModal}
-            className="min-h-[46px] px-6 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-sm cursor-pointer"
+            className="min-h-10 px-5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-xs sm:text-sm cursor-pointer"
           >
             تایید و بستن
           </button>

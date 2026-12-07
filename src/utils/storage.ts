@@ -12,6 +12,7 @@ import {
   CafeOrderColumn,
   HomeLobbyPlayer,
   LastMoveCard,
+  MemberAccountTransaction,
   ModeratorMatchState,
   RevealMode,
   RoleBankItem,
@@ -61,14 +62,18 @@ export const DEFAULT_APP_PREFERENCES: AppPreferences = {
   largeRevealFont: false,
   defenseVoteFormula: 'half',
   sniperPenaltyOnCitizen: true,
-  homeBackdropId: 'logo',
-  homeBackdropCustomDataUrl: '',
   cardVisualTheme: 'auto',
   uiScale: 100,
   memberContactMethod: 'phone',
+  membersViewMode: 'detailed',
   baristaPhone: '',
   baristaMessageMethod: 'sms',
   cardDistributionMethod: 'sms',
+  gameEntryUnitFee: 5000,
+  cafeBankEnabled: true,
+  cafeBankDisabledForWomen: false,
+  cafeBankAmount: 50000,
+  cashierSettleImmediately: false,
   membersSyncUrl: '',
   membersExportSlug: '',
   membersExportFormat: 'csv',
@@ -125,9 +130,22 @@ export function loadAppPreferences(): AppPreferences {
         ? 'custom'
         : 'bell';
 
+    const sanitizedRaw = { ...(parsed as Record<string, unknown>) };
+    delete sanitizedRaw.homeBackdropId;
+    delete sanitizedRaw.homeBackdropCustomDataUrl;
+
+    const unitFee =
+      typeof parsed.gameEntryUnitFee === 'number' && Number.isFinite(parsed.gameEntryUnitFee)
+        ? Math.max(0, Math.round(parsed.gameEntryUnitFee))
+        : DEFAULT_APP_PREFERENCES.gameEntryUnitFee;
+    const bankAmount =
+      typeof parsed.cafeBankAmount === 'number' && Number.isFinite(parsed.cafeBankAmount)
+        ? Math.max(0, Math.round(parsed.cafeBankAmount))
+        : DEFAULT_APP_PREFERENCES.cafeBankAmount;
+
     return {
       ...DEFAULT_APP_PREFERENCES,
-      ...parsed,
+      ...(sanitizedRaw as Partial<AppPreferences>),
       nightTrackId: resolvedNightTrackId,
       customNightTracks: customTracks,
       alarmSoundId: resolvedAlarmSoundId,
@@ -154,6 +172,8 @@ export function loadAppPreferences(): AppPreferences {
         parsed.memberContactMethod === 'phone'
           ? parsed.memberContactMethod
           : DEFAULT_APP_PREFERENCES.memberContactMethod,
+      membersViewMode:
+        parsed.membersViewMode === 'minimal' ? 'minimal' : 'detailed',
       baristaPhone:
         typeof parsed.baristaPhone === 'string' ? parsed.baristaPhone.trim() : '',
       baristaMessageMethod:
@@ -170,6 +190,20 @@ export function loadAppPreferences(): AppPreferences {
         parsed.cardDistributionMethod === 'sms'
           ? parsed.cardDistributionMethod
           : DEFAULT_APP_PREFERENCES.cardDistributionMethod,
+      gameEntryUnitFee: unitFee,
+      cafeBankEnabled:
+        typeof parsed.cafeBankEnabled === 'boolean'
+          ? parsed.cafeBankEnabled
+          : DEFAULT_APP_PREFERENCES.cafeBankEnabled,
+      cafeBankDisabledForWomen:
+        typeof parsed.cafeBankDisabledForWomen === 'boolean'
+          ? parsed.cafeBankDisabledForWomen
+          : DEFAULT_APP_PREFERENCES.cafeBankDisabledForWomen,
+      cafeBankAmount: bankAmount,
+      cashierSettleImmediately:
+        typeof parsed.cashierSettleImmediately === 'boolean'
+          ? parsed.cashierSettleImmediately
+          : false,
       membersSyncUrl:
         typeof parsed.membersSyncUrl === 'string' &&
         /^https?:\/\//i.test(parsed.membersSyncUrl.trim())
@@ -192,6 +226,43 @@ export function saveAppPreferences(prefs: AppPreferences): void {
   try {
     window.localStorage.setItem(PREFS_KEY, JSON.stringify(prefs));
     window.localStorage.setItem(REVEAL_MODE_KEY, prefs.revealMode);
+  } catch {
+    // ignore
+  }
+}
+
+const REPORTED_ORDERS_KEY = 'clubman_reported_orders_v1';
+
+export function loadReportedOrders(): Record<
+  string,
+  { checks: [boolean, boolean]; menuOrders?: Record<string, number> }
+> | null {
+  try {
+    const raw = window.localStorage.getItem(REPORTED_ORDERS_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
+    return parsed as Record<
+      string,
+      { checks: [boolean, boolean]; menuOrders?: Record<string, number> }
+    >;
+  } catch {
+    return null;
+  }
+}
+
+export function saveReportedOrders(
+  snapshot: Record<
+    string,
+    { checks: [boolean, boolean]; menuOrders?: Record<string, number> }
+  > | null
+): void {
+  try {
+    if (!snapshot) {
+      window.localStorage.removeItem(REPORTED_ORDERS_KEY);
+    } else {
+      window.localStorage.setItem(REPORTED_ORDERS_KEY, JSON.stringify(snapshot));
+    }
   } catch {
     // ignore
   }
@@ -521,6 +592,66 @@ const DEFAULT_MEMBER_BIRTHDATE_BY_ID = new Map(
   DEFAULT_CAFE_MEMBERS.map((m) => [m.id, m.birthDate])
 );
 
+export function sanitizeMemberAccountTransactions(
+  raw: unknown
+): MemberAccountTransaction[] | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  const seen = new Set<string>();
+  const cleaned: MemberAccountTransaction[] = [];
+  for (const entry of raw) {
+    if (!entry || typeof entry !== 'object') continue;
+    const obj = entry as Record<string, unknown>;
+    const amount =
+      typeof obj.amount === 'number' && Number.isFinite(obj.amount)
+        ? Math.round(obj.amount)
+        : 0;
+    if (amount === 0) continue;
+    const type: MemberAccountTransaction['type'] =
+      obj.type === 'payment' || obj.type === 'adjustment' || obj.type === 'charge'
+        ? obj.type
+        : amount > 0
+        ? 'payment'
+        : 'charge';
+    let id =
+      typeof obj.id === 'string' && obj.id.trim()
+        ? obj.id.trim()
+        : generateLocalId('tx');
+    if (seen.has(id)) continue;
+    seen.add(id);
+    cleaned.push({
+      id,
+      type,
+      amount,
+      ...(typeof obj.entryFee === 'number' && Number.isFinite(obj.entryFee)
+        ? { entryFee: Math.max(0, Math.round(obj.entryFee)) }
+        : {}),
+      ...(typeof obj.cafeOrdersTotal === 'number' && Number.isFinite(obj.cafeOrdersTotal)
+        ? { cafeOrdersTotal: Math.max(0, Math.round(obj.cafeOrdersTotal)) }
+        : {}),
+      ...(typeof obj.cafeBankFee === 'number' && Number.isFinite(obj.cafeBankFee)
+        ? { cafeBankFee: Math.max(0, Math.round(obj.cafeBankFee)) }
+        : {}),
+      ...(typeof obj.playerCount === 'number' && Number.isFinite(obj.playerCount)
+        ? { playerCount: Math.max(1, Math.round(obj.playerCount)) }
+        : {}),
+      note: typeof obj.note === 'string' ? obj.note.trim() : '',
+      createdAt:
+        typeof obj.createdAt === 'number' && Number.isFinite(obj.createdAt)
+          ? obj.createdAt
+          : Date.now(),
+    });
+  }
+  if (cleaned.length === 0) return undefined;
+  cleaned.sort((a, b) => b.createdAt - a.createdAt);
+  return cleaned.slice(0, 100);
+}
+
+export function sanitizeMemberAccountBalance(raw: unknown): number | undefined {
+  if (typeof raw !== 'number' || !Number.isFinite(raw)) return undefined;
+  const rounded = Math.round(raw);
+  return rounded === 0 ? undefined : rounded;
+}
+
 function normalizeLoadedCafeMembers(list: CafeMember[]): CafeMember[] {
   return list.map((m) => {
     const validGender =
@@ -530,12 +661,16 @@ function normalizeLoadedCafeMembers(list: CafeMember[]): CafeMember[] {
     const validBirthDate =
       normalizeBirthDate(m.birthDate) ?? DEFAULT_MEMBER_BIRTHDATE_BY_ID.get(m.id);
     const syncedPhones = syncMemberPhoneFields(getMemberPhones(m));
+    const accountTransactions = sanitizeMemberAccountTransactions(m.accountTransactions);
+    const accountBalance = sanitizeMemberAccountBalance(m.accountBalance);
     return {
       ...m,
       phone: syncedPhones.phone,
       phones: syncedPhones.phones,
       ...(validGender ? { gender: validGender } : {}),
       ...(validBirthDate ? { birthDate: validBirthDate } : { birthDate: undefined }),
+      ...(accountBalance !== undefined ? { accountBalance } : { accountBalance: undefined }),
+      ...(accountTransactions ? { accountTransactions } : { accountTransactions: undefined }),
     };
   });
 }
