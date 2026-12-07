@@ -3,8 +3,8 @@
  * Centralized Device Contacts Bridge (src/utils/mobileContacts.ts)
  * ============================================================================
  * Priority order:
- *   1. Capacitor.Plugins.Contacts (pickContact / getContacts)
- *   2. Native Android WebView bridge (ClubManNative.getContactsJson / getContacts / pickContact)
+ *   1. Capacitor.Plugins.Contacts (@capacitor-community/contacts v6)
+ *   2. Native Android WebView bridge (getContactsJson / getContacts / pickContact)
  *   3. Web Contact Picker API (navigator.contacts.select)
  *   4. Cordova Contacts plugin
  */
@@ -34,6 +34,12 @@ export interface ContactPickResult {
   errorCode?: DeviceActionErrorCode | 'empty';
   message?: string;
 }
+
+type ExtendedNativeContactsBridge = {
+  getContactsJson?: () => unknown;
+  getContacts?: () => unknown;
+  pickContact?: () => unknown;
+};
 
 function toAsciiDigits(value: string): string {
   return String(value)
@@ -79,7 +85,11 @@ function parseRawContactsPayload(raw: unknown): ImportedDeviceContact[] {
       const firstStr = record.name.find((v) => typeof v === 'string' && v.trim());
       if (typeof firstStr === 'string') cleanName = firstStr.trim();
     } else if (record.name && typeof record.name === 'object') {
-      const nameObj = record.name as { display?: unknown; given?: unknown; family?: unknown };
+      const nameObj = record.name as {
+        display?: unknown;
+        given?: unknown;
+        family?: unknown;
+      };
       cleanName = String(
         nameObj.display ??
           [nameObj.given, nameObj.family].filter(Boolean).join(' ') ??
@@ -136,8 +146,8 @@ export async function requestDeviceContactsPermission() {
 }
 
 /**
- * Picks contacts from the mobile device's phonebook.
- * Checks Capacitor.Plugins.Contacts FIRST, then native Android bridge (ClubManNative),
+ * Picks/reads contacts from the mobile device's phonebook.
+ * Checks Capacitor.Plugins.Contacts FIRST, then native Android bridge,
  * Web Contact Picker API, and Cordova Contacts.
  */
 export async function pickContactsFromDevice(): Promise<ContactPickResult> {
@@ -168,25 +178,39 @@ export async function pickContactsFromDevice(): Promise<ContactPickResult> {
       }
 
       if (plugins.Contacts.pickContact) {
-        const picked = await plugins.Contacts.pickContact({
-          projection: { name: true, phones: true },
-        });
-        const contacts = parseRawContactsPayload(picked?.contact ? [picked.contact] : []);
-        if (contacts.length === 0) {
-          return {
-            ok: false,
-            source: 'capacitor',
-            contacts: [],
-            errorCode: 'empty',
-            message: 'مخاطب شماره‌داری انتخاب نشد.',
-          };
+        try {
+          const picked = await plugins.Contacts.pickContact({
+            projection: { name: true, phones: true },
+          });
+          const contacts = parseRawContactsPayload(picked?.contact ? [picked.contact] : []);
+          if (contacts.length > 0) {
+            emitPermissionsChanged('contacts', 'granted');
+            return { ok: true, source: 'capacitor', contacts };
+          }
+        } catch (pickErr) {
+          const classifiedPick = classifyDeviceError(pickErr, 'دفتر تلفن و مخاطبین');
+          if (classifiedPick.code === 'cancelled') {
+            return {
+              ok: false,
+              source: 'capacitor',
+              contacts: [],
+              errorCode: 'cancelled',
+              message: 'انتخاب مخاطب لغو شد.',
+            };
+          }
+          // Fall through to getContacts if pickContact is unsupported or fails
         }
-        emitPermissionsChanged('contacts', 'granted');
-        return { ok: true, source: 'capacitor', contacts };
       }
 
       if (plugins.Contacts.getContacts) {
-        const res = await plugins.Contacts.getContacts({
+        const capContacts = plugins.Contacts as unknown as {
+          getContacts: (opts?: {
+            projection?: Record<string, boolean>;
+            fields?: Array<'name' | 'phones' | 'emails'>;
+          }) => Promise<{ contacts?: unknown[] }>;
+        };
+        const res = await capContacts.getContacts({
+          fields: ['name', 'phones'],
           projection: { name: true, phones: true },
         });
         const contacts = parseRawContactsPayload(res?.contacts ?? []);
@@ -232,11 +256,11 @@ export async function pickContactsFromDevice(): Promise<ContactPickResult> {
     }
   }
 
-  // 2. Native Android WebView bridge (ClubManNative.getContactsJson / getContacts / pickContact)
-  const bridge = getNativeAndroidBridge();
+  // 2. Native Android WebView bridge
+  const bridge = getNativeAndroidBridge() as ExtendedNativeContactsBridge | null;
   const nativeContactGetter =
     bridge?.pickContact ?? bridge?.getContactsJson ?? bridge?.getContacts;
-  if (nativeContactGetter) {
+  if (bridge && typeof nativeContactGetter === 'function') {
     try {
       const currentPerm = await checkMobilePermission('contacts');
       if (currentPerm !== 'granted') {
