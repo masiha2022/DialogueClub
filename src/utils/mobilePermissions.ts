@@ -13,7 +13,6 @@
  * Never fakes 'granted' when a browser/WebView does not support runtime grants.
  */
 
-// این بخش برای Capacitor آماده شده
 export type MobilePermissionKey =
   | 'contacts'
   | 'phone'
@@ -171,7 +170,6 @@ export interface CapacitorSharePlugin {
   }) => Promise<unknown>;
 }
 
-// این بخش برای Capacitor آماده شده
 export interface CapacitorPluginsMap {
   Permissions?: {
     query?: (opts: { name: string }) => Promise<{ state?: string }>;
@@ -336,13 +334,12 @@ const ANDROID_MANIFEST_MAP: Record<MobilePermissionKey, string> = {
 const PERMISSION_PERSIAN_LABELS: Record<MobilePermissionKey, string> = {
   contacts: 'دفتر تلفن و مخاطبین',
   phone: 'تماس تلفنی',
-  sms: 'ارسال پیامک مستقیم',
+  sms: 'ارسال پیامک (Composer)',
   notifications: 'اعلان و هشدارها',
   storage: 'حافظه و فایل‌ها',
   camera: 'دوربین و گالری',
 };
 
-// این بخش برای Capacitor آماده شده
 const PERMISSION_RATIONALE_MAP: Record<
   MobilePermissionKey,
   { title: string; reason: string; settingsHint: string }
@@ -358,8 +355,8 @@ const PERMISSION_RATIONALE_MAP: Record<
     settingsHint: 'تنظیمات گوشی ← برنامه‌ها ← ClubMan ← مجوزها ← تلفن (Phone)',
   },
   sms: {
-    title: 'دسترسی به ارسال پیامک',
-    reason: 'برای ارسال پیامک نقش‌ها و پیام گروهی بدون خروج از برنامه (در غیر این صورت صفحه پیامک گوشی باز می‌شود).',
+    title: 'ارسال پیامک',
+    reason: 'برای باز کردن برنامه پیامک پیش‌فرض گوشی با متن آماده بدون نیاز به مجوز مستقیم پیامک.',
     settingsHint: 'تنظیمات گوشی ← برنامه‌ها ← ClubMan ← مجوزها ← پیامک (SMS)',
   },
   notifications: {
@@ -394,7 +391,6 @@ export function getCapacitorPlugins(): CapacitorPluginsMap | null {
   return window.Capacitor?.Plugins ?? null;
 }
 
-// این بخش برای Capacitor آماده شده
 export function getCapacitorPlatform(): 'android' | 'ios' | 'web' {
   if (typeof window === 'undefined') return 'web';
   try {
@@ -585,7 +581,7 @@ export function buildPermissionMessage(
     case 'unsupported':
     default:
       if (key === 'sms') {
-        return 'دسترسی مستقیم پیامک (Capacitor) در مرورگر وب فعال نیست؛ هنگام ارسال، برنامه پیام‌رسان دستگاه باز می‌شود.';
+        return 'ارسال پیامک از طریق برنامه پیام‌رسان پیش‌فرض دستگاه انجام می‌شود.';
       }
       if (key === 'phone') {
         return 'تماس مستقیم درون‌برنامه‌ای در مرورگر وب فعال نیست؛ هنگام لمس، شماره‌گیر گوشی باز می‌شود.';
@@ -668,7 +664,6 @@ export async function checkMobilePermission(
   const bridge = getNativeAndroidBridge();
   const manifestPerm = ANDROID_MANIFEST_MAP[key];
 
-  // 1. Check Capacitor.Plugins FIRST
   if (plugins) {
     try {
       if (key === 'contacts' && plugins.Contacts?.checkPermissions) {
@@ -694,7 +689,6 @@ export async function checkMobilePermission(
         const parsed = normalizePermissionResult(res?.publicStorage);
         if (parsed) return parsed;
       }
-      // این بخش برای Capacitor آماده شده
       if (key === 'camera' && plugins.Camera?.checkPermissions) {
         const res = await plugins.Camera.checkPermissions();
         const parsed = normalizePermissionResult(res?.camera ?? res?.photos);
@@ -710,7 +704,6 @@ export async function checkMobilePermission(
     }
   }
 
-  // 2. Check custom Android WebView @JavascriptInterface bridge
   if (bridge) {
     try {
       if (key === 'sms' && typeof bridge.hasSmsPermission === 'function') {
@@ -739,7 +732,6 @@ export async function checkMobilePermission(
     }
   }
 
-  // 3. Cordova plugins if present
   const cordovaPerms = typeof window !== 'undefined' ? window.cordova?.plugins?.permissions : undefined;
   if (cordovaPerms?.checkPermission) {
     const status = await new Promise<MobilePermissionStatus | null>((resolve) => {
@@ -770,7 +762,6 @@ export async function checkMobilePermission(
     if (status) return status;
   }
 
-  // 4. Web APIs (strict — never fake 'granted')
   if (key === 'notifications') {
     if (typeof Notification === 'undefined') return 'unsupported';
     if (Notification.permission === 'granted') return 'granted';
@@ -790,7 +781,6 @@ export async function checkMobilePermission(
     return typeof Blob !== 'undefined' ? 'granted' : 'unsupported';
   }
 
-  // Plain web browsers do not expose runtime grants for SEND_SMS / CALL_PHONE
   return 'unsupported';
 }
 
@@ -840,9 +830,7 @@ export async function getAllMobilePermissionItems(): Promise<MobilePermissionIte
     {
       key: 'sms',
       title: 'ارسال پیامک',
-      description: runtime.hasDirectSmsBridge
-        ? 'ارسال مستقیم پیامک'
-        : 'ارسال با برنامه پیامک گوشی',
+      description: 'بازکردن صفحه پیامک گوشی با متن آماده',
       androidManifestPermission: ANDROID_MANIFEST_MAP.sms,
       status: sms,
       nativeSupported: Boolean(
@@ -887,7 +875,6 @@ export async function requestMobilePermission(
   const bridge = getNativeAndroidBridge();
   const manifestPerm = ANDROID_MANIFEST_MAP[key];
 
-  // 1. Capacitor.Plugins FIRST
   if (plugins) {
     try {
       if (key === 'contacts' && plugins.Contacts?.requestPermissions) {
@@ -965,7 +952,6 @@ export async function requestMobilePermission(
         };
       }
 
-      // این بخش برای Capacitor آماده شده
       if (key === 'camera' && plugins.Camera?.requestPermissions) {
         const res = await plugins.Camera.requestPermissions({ permissions: ['camera', 'photos'] });
         const status = normalizePermissionResult(res?.camera ?? res?.photos) ?? 'denied';
@@ -1018,11 +1004,9 @@ export async function requestMobilePermission(
           message: classified.message,
         };
       }
-      // If plugin missing/unavailable in hybrid web context, continue to fallback
     }
   }
 
-  // 2. Native Android WebView bridge
   if (bridge) {
     try {
       if (typeof bridge.requestPermission === 'function') {
@@ -1074,7 +1058,6 @@ export async function requestMobilePermission(
     }
   }
 
-  // 3. Cordova plugins
   if (key === 'sms' && typeof window !== 'undefined' && window.sms?.requestPermission) {
     const granted = await new Promise<boolean>((resolve) => {
       try {
@@ -1120,7 +1103,6 @@ export async function requestMobilePermission(
     };
   }
 
-  // 4. Web fallback (honest — never report 'granted' when unsupported)
   if (key === 'notifications') {
     if (typeof Notification === 'undefined') {
       return {
@@ -1183,7 +1165,9 @@ export async function requestMobilePermission(
   };
 }
 
-export async function requestEssentialMobilePermissions(): Promise<{
+export async function requestEssentialMobilePermissions(
+  includeSms = false
+): Promise<{
   items: MobilePermissionItem[];
   results: PermissionRequestResult[];
   grantedCount: number;
@@ -1191,13 +1175,9 @@ export async function requestEssentialMobilePermissions(): Promise<{
   unsupportedCount: number;
 }> {
   const bridge = getNativeAndroidBridge();
-  const essentialKeys: MobilePermissionKey[] = [
-    'contacts',
-    'phone',
-    'sms',
-    'notifications',
-    'storage',
-  ];
+  const essentialKeys: MobilePermissionKey[] = includeSms
+    ? ['contacts', 'phone', 'sms', 'notifications', 'storage']
+    : ['contacts', 'phone', 'notifications', 'storage'];
 
   if (bridge && typeof bridge.requestPermissions === 'function') {
     try {
@@ -1241,9 +1221,6 @@ export async function requestEssentialMobilePermissions(): Promise<{
   return { items, results, grantedCount, deniedCount, unsupportedCount };
 }
 
-/**
- * Initiates a phone call using native Android bridge if present, else standard `tel:` link.
- */
 export async function initiatePhoneCall(phone: string): Promise<{
   ok: boolean;
   errorCode?: DeviceActionErrorCode;
@@ -1293,7 +1270,6 @@ export async function initiatePhoneCall(phone: string): Promise<{
   };
 }
 
-// این بخش برای Capacitor آماده شده
 export function getPermissionRationale(key: MobilePermissionKey): {
   title: string;
   reason: string;
@@ -1302,7 +1278,6 @@ export function getPermissionRationale(key: MobilePermissionKey): {
   return PERMISSION_RATIONALE_MAP[key];
 }
 
-// این بخش برای Capacitor آماده شده
 export async function requestPermissionWithExplanation(
   key: MobilePermissionKey
 ): Promise<
@@ -1348,7 +1323,6 @@ export async function requestPermissionWithExplanation(
   };
 }
 
-// این بخش برای Capacitor آماده شده
 export async function openAppSettings(): Promise<{
   ok: boolean;
   message: string;
@@ -1357,7 +1331,6 @@ export async function openAppSettings(): Promise<{
   const bridge = getNativeAndroidBridge();
   const platform = getCapacitorPlatform();
 
-  // 1. Capacitor NativeSettings plugin (Android & iOS)
   if (plugins?.NativeSettings) {
     try {
       if (platform === 'android' && plugins.NativeSettings.openAndroid) {
@@ -1380,7 +1353,6 @@ export async function openAppSettings(): Promise<{
     }
   }
 
-  // 2. Capacitor App.openUrl('app-settings:') — supported natively on iOS
   if (platform === 'ios' && plugins?.App?.openUrl) {
     try {
       await plugins.App.openUrl({ url: 'app-settings:' });
@@ -1390,7 +1362,6 @@ export async function openAppSettings(): Promise<{
     }
   }
 
-  // 3. Custom Android native WebView bridge
   if (bridge && typeof bridge.openAppSettings === 'function') {
     try {
       await resolveMaybePromise(bridge.openAppSettings());
@@ -1408,7 +1379,6 @@ export async function openAppSettings(): Promise<{
   };
 }
 
-// این بخش برای Capacitor آماده شده
 export async function openExternalUrlNative(url: string): Promise<boolean> {
   const cleanUrl = url.trim();
   if (!cleanUrl || cleanUrl === '#') return false;
