@@ -1,10 +1,9 @@
+import type { CapacitorConfig } from '@capacitor/cli';
+
 /**
  * Capacitor configuration for ClubMan (React 19 + Vite SPA).
- * After installing `@capacitor/cli`, you can optionally add:
- *   import type { CapacitorConfig } from '@capacitor/cli';
- * and annotate `const config: CapacitorConfig = { ... }`.
  */
-const config = {
+const config: CapacitorConfig = {
   appId: 'ir.dialogueclub.clubman',
   appName: 'ClubMan',
   webDir: 'dist',
@@ -28,8 +27,8 @@ const config = {
   },
   plugins: {
     SplashScreen: {
-      launchShowDuration: 600,
-      launchAutoHide: true,
+      launchShowDuration: 2000,
+      launchAutoHide: false,
       backgroundColor: '#090B10',
       androidSplashResourceName: 'splash',
       androidScaleType: 'CENTER_CROP',
