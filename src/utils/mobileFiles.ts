@@ -3,9 +3,8 @@
  * Centralized Mobile File Save & Read Bridge (src/utils/mobileFiles.ts)
  * ============================================================================
  * Priority order for saving/exporting files:
- *   1. Capacitor.Plugins.Filesystem (+ Share dialog so user can save/send on Android)
- *   2. Web Share API with File (where supported) or Web Blob `<a download>`
- *      (with delayed URL.revokeObjectURL for Android 8 WebView compatibility)
+ *   1. Capacitor.Plugins.Filesystem (DOCUMENTS/ClubMan with CACHE fallback + Share dialog)
+ *   2. Web Blob `<a download>` (with delayed URL.revokeObjectURL for Android 8+ compatibility)
  */
 
 import {
@@ -56,7 +55,6 @@ function triggerWebBlobDownload(blob: Blob, filename: string): boolean {
   document.body.appendChild(a);
   a.click();
   document.body.removeChild(a);
-  // Delay revoking object URL so Android 8 Chrome/WebView download manager completes handoff cleanly
   window.setTimeout(() => {
     try {
       URL.revokeObjectURL(url);
@@ -81,43 +79,70 @@ export async function saveTextFile(req: SaveFileRequest): Promise<SaveFileResult
   // 1. Capacitor.Plugins.Filesystem FIRST
   const plugins = getCapacitorPlugins();
   if (plugins?.Filesystem?.writeFile) {
+    let fileUri: string | undefined;
+
+    // Try DOCUMENTS/ClubMan first (works on Android 10+ scoped storage & older with permission)
     try {
       if (plugins.Filesystem.requestPermissions) {
         const perm = await plugins.Filesystem.requestPermissions();
         const status = normalizePermissionResult(perm?.publicStorage);
         if (status === 'denied' || status === 'denied-permanently') {
           emitPermissionsChanged('storage', status);
-          return {
-            ok: false,
-            mode: 'capacitor-filesystem',
-            errorCode:
-              status === 'denied-permanently'
-                ? 'permission-permanently-denied'
-                : 'permission-denied',
-            errorMessage:
-              status === 'denied-permanently'
-                ? 'مجوز دسترسی به حافظه در تنظیمات اندروید مسدود است.'
-                : 'مجوز ذخیره فایل در حافظه دستگاه تایید نشد.',
-          };
         }
       }
 
+      const docsPath = `ClubMan/${filename}`;
       const writeRes = await plugins.Filesystem.writeFile({
-        path: filename,
+        path: docsPath,
         data: body,
         directory: 'DOCUMENTS',
         encoding: 'utf8',
         recursive: true,
       });
 
-      const fileUri =
+      fileUri =
         writeRes?.uri ||
         (plugins.Filesystem.getUri
-          ? (await plugins.Filesystem.getUri({ path: filename, directory: 'DOCUMENTS' }))?.uri
+          ? (await plugins.Filesystem.getUri({ path: docsPath, directory: 'DOCUMENTS' }))?.uri
           : undefined);
+    } catch {
+      // Fallback to CACHE directory (requires zero storage permissions on all Android versions)
+      try {
+        const cacheRes = await plugins.Filesystem.writeFile({
+          path: filename,
+          data: body,
+          directory: 'CACHE',
+          encoding: 'utf8',
+          recursive: true,
+        });
 
-      // Offer native Android share sheet if available so user can save to Downloads/WhatsApp/Drive
-      if (fileUri && plugins.Share?.share) {
+        fileUri =
+          cacheRes?.uri ||
+          (plugins.Filesystem.getUri
+            ? (await plugins.Filesystem.getUri({ path: filename, directory: 'CACHE' }))?.uri
+            : undefined);
+      } catch (cacheErr) {
+        const classified = classifyDeviceError(cacheErr, 'ذخیره فایل');
+        if (
+          classified.code === 'permission-denied' ||
+          classified.code === 'permission-permanently-denied'
+        ) {
+          emitPermissionsChanged(
+            'storage',
+            classified.code === 'permission-permanently-denied' ? 'denied-permanently' : 'denied'
+          );
+          return {
+            ok: false,
+            mode: 'capacitor-filesystem',
+            errorCode: classified.code,
+            errorMessage: classified.message,
+          };
+        }
+      }
+    }
+
+    if (fileUri) {
+      if (plugins.Share?.share) {
         try {
           await plugins.Share.share({
             title: req.shareTitle || filename,
@@ -136,24 +161,6 @@ export async function saveTextFile(req: SaveFileRequest): Promise<SaveFileResult
         mode: 'capacitor-filesystem',
         uri: fileUri,
       };
-    } catch (err) {
-      const classified = classifyDeviceError(err, 'ذخیره فایل');
-      if (
-        classified.code === 'permission-denied' ||
-        classified.code === 'permission-permanently-denied'
-      ) {
-        emitPermissionsChanged(
-          'storage',
-          classified.code === 'permission-permanently-denied' ? 'denied-permanently' : 'denied'
-        );
-        return {
-          ok: false,
-          mode: 'capacitor-filesystem',
-          errorCode: classified.code,
-          errorMessage: classified.message,
-        };
-      }
-      // Fall through to Web download fallback
     }
   }
 
