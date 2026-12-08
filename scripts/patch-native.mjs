@@ -32,6 +32,11 @@ patchFile('src/utils/mobilePermissions.ts', [
   ["if (key === 'contacts' && plugins.Contacts?.checkPermissions) {", "if (key === 'contacts') { if (bridge && typeof bridge.hasContactsPermission === 'function' && bridge.hasContactsPermission()) return 'granted'; } if (key === 'contacts' && plugins.Contacts?.checkPermissions) {"],
 ]);
 
+// غیرفعال کردن انتخاب تکی خارج از برنامه و اجبار به خواندن یکجای کل مخاطبین داخل برنامه
+patchFile('src/utils/mobileContacts.ts', [
+  ['if (plugins.Contacts.pickContact) {', 'if (false && plugins.Contacts.pickContact) {'],
+]);
+
 patchFile('src/utils/googleAuth.ts', [
   [
     'const result = await signInWithPopup(auth, provider);',
