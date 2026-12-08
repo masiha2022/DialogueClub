@@ -246,7 +246,7 @@ export const ModeratorReadyScreen: React.FC<ModeratorReadyScreenProps> = ({
 const buildRoleMessageText = (item: AssignedPlayerRole): string => {
     const roleName = item.role.name.trim();
     const roleDescription = (item.role.description ?? '').trim();
-    return [roleName, roleDescription].filter(Boolean).join('\n');
+    return [`سناریو: ${scenarioName}`, `نقش: ${roleName}`, roleDescription].filter(Boolean).join('\n');
   };
 
   const buildRoleHref = (phone: string, item: AssignedPlayerRole): string =>
@@ -259,7 +259,7 @@ const buildRoleMessageText = (item: AssignedPlayerRole): string => {
   ): Promise<boolean> => {
     const res = await NativeServices.sms.dispatch({
       phones: phone,
-      message: buildRoleMessageText(item),
+      message: buildRoleMessageText(item), preferredMode: 'direct-android',
     });
     if (!res.ok) {
       setSmsStatusBanner(res.errorMessage || 'ارسال پیامک انجام نشد.');
@@ -309,7 +309,7 @@ const buildRoleMessageText = (item: AssignedPlayerRole): string => {
         .map((item, idx) => ({
           item,
           phone: normalizedPhones[idx] ?? '',
-          message: buildRoleMessageText(item),
+          message: buildRoleMessageText(item), preferredMode: 'direct-android',
         }))
         .filter((entry) => !sentSet.has(entry.item.playerNumber) && Boolean(entry.phone));
 

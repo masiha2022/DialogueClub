@@ -98,7 +98,7 @@ export const ModeratorToolsScreen: React.FC<ModeratorToolsScreenProps> = ({
           }
           triggerHaptic('timerEnd', preferences.vibrateOnTimerEnd);
           void sendMobileNotification({
-            title: 'پایان زمان — ClubMan',
+            title: 'پایان زمان — GodClub',
             body: session
               ? `زمان نوبت در سناریوی ${session.scenarioName} به پایان رسید.`
               : 'زمان تایمر به پایان رسید.',

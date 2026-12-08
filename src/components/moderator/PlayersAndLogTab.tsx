@@ -121,7 +121,7 @@ export const PlayersAndLogTab: React.FC<PlayersAndLogTabProps> = ({
 
   const handleCopyMatchSummary = async () => {
     const lines: string[] = [];
-    lines.push(`گزارش بازی مافیا — ${session ? session.scenarioName : 'ClubMan'}`);
+    lines.push(`گزارش بازی مافیا — ${session ? session.scenarioName : 'GodClub'}`);
     if (session) {
       lines.push(`سطح: ${session.tierLabel} · ${toPersianDigits(session.playerCount)} بازیکن`);
     }

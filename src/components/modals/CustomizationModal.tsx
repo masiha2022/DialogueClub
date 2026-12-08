@@ -213,6 +213,71 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
 
   // URL sync & export-to-link state
   const [syncUrlInput, setSyncUrlInput] = useState(preferences.membersSyncUrl ?? '');
+
+  const toCsvString = (rows: any[][]) =>
+    rows.map((r) => r.map((c) => '"' + String(c ?? '').replace(/"/g, '""') + '"').join(',')).join('\r\n');
+
+  const parseCsvRows = (text: string): string[][] => {
+    const out: string[][] = [];
+    let row: string[] = [];
+    let cell = '';
+    let inQuotes = false;
+    for (let i = 0; i < text.length; i++) {
+      const ch = text[i];
+      if (inQuotes) {
+        if (ch === '"' && text[i + 1] === '"') { cell += '"'; i++; }
+        else if (ch === '"') inQuotes = false;
+        else cell += ch;
+      } else {
+        if (ch === '"') inQuotes = true;
+        else if (ch === ',') { row.push(cell); cell = ''; }
+        else if (ch === '\r') { /* skip */ }
+        else if (ch === '\n') { row.push(cell); out.push(row); row = []; cell = ''; }
+        else cell += ch;
+      }
+    }
+    if (cell.length > 0 || row.length > 0) { row.push(cell); out.push(row); }
+    return out;
+  };
+
+  const saveCsvToGoogleDrive = (fileName: string, rows: any[][], label: string) => {
+    const csvContent = toCsvString(rows);
+    const nb = (window as any).GodClubAndroid;
+    if (nb && typeof nb.saveDocument === 'function') {
+      const cbId = 'save_' + Date.now();
+      (window as any)[cbId] = (ok: boolean, msg: string) => {
+        delete (window as any)[cbId];
+        if (ok) { triggerHaptic('confirm', preferences.hapticFeedbackEnabled); setAudioStatusMsg('پشتیبان «' + label + '» با موفقیت در Google Drive ذخیره شد.'); }
+        else if (msg) setAudioStatusMsg(msg);
+      };
+      nb.saveDocument(fileName, csvContent, cbId);
+      return;
+    }
+    const blob = new Blob(['\uFEFF' + csvContent], { type: 'text/csv;charset=utf-8' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = fileName;
+    a.click();
+  };
+
+  const openCsvFromGoogleDrive = (onLoaded: (text: string) => void) => {
+    const nb = (window as any).GodClubAndroid;
+    if (nb && typeof nb.openDocument === 'function') {
+      const cbId = 'open_' + Date.now();
+      (window as any)[cbId] = (ok: boolean, text: string) => {
+        delete (window as any)[cbId];
+        if (ok && text) onLoaded(text);
+        else if (text) setAudioStatusMsg(text);
+      };
+      nb.openDocument(cbId);
+      return;
+    }
+    const inp = document.createElement('input');
+    inp.type = 'file';
+    inp.accept = '.csv,.txt,.json';
+    inp.onchange = async () => { const f = inp.files?.[0]; if (f) onLoaded(await f.text()); };
+    inp.click();
+  };
   const [isEditingSyncUrl, setIsEditingSyncUrl] = useState(
     !(preferences.membersSyncUrl ?? '').trim()
   );
@@ -2663,638 +2728,118 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
 
           {activeTab === 'data' && (
             <>
-              {/* Cafe Members Export & Import / Merge */}
-              <section className="space-y-2">
-              <div className="rounded-xl border border-slate-200/90 dark:border-white/8 bg-slate-50/70 dark:bg-[#090B10] p-3 space-y-2.5">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-1.5">
-                    <h3 className="text-xs font-bold text-slate-900 dark:text-slate-100 flex items-center gap-1.5">
-                      <Users className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
-                      <span>بانک اعضا</span>
-                    </h3>
-                    <span className="text-[0.6875rem] font-bold text-slate-500 dark:text-slate-400 tabular-nums">
-                      ({toPersianDigits(cafeMembers.length)})
-                    </span>
-                  </div>
-
-                  <button
-                    type="button"
-                    disabled={cafeMembers.length === 0}
-                    onClick={() => void handleCopyMembersBackup()}
-                    className="min-h-8 px-2.5 rounded-lg border border-slate-300 dark:border-white/12 bg-white dark:bg-[#121620] hover:bg-slate-100 dark:hover:bg-white/5 disabled:opacity-45 text-[0.6875rem] font-bold text-slate-700 dark:text-slate-200 inline-flex items-center gap-1 cursor-pointer"
-                  >
-                    {copiedMembersJson ? (
-                      <>
-                        <Check className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />
-                        <span>کپی شد</span>
-                      </>
-                    ) : (
-                      <>
-                        <Copy className="w-3 h-3 text-blue-600 dark:text-blue-400" />
-                        <span>کپی JSON</span>
-                      </>
-                    )}
-                  </button>
-                </div>
-
-                <div className="grid grid-cols-3 gap-1.5">
-                  <button
-                    type="button"
-                    disabled={cafeMembers.length === 0}
-                    onClick={() => {
-                      triggerHaptic('confirm', preferences.hapticFeedbackEnabled);
-                      void downloadCafeMembersBackup(cafeMembers).then((res) => {
-                        if (res.ok) {
-                          setAudioStatusMsg('فایل اعضا با موفقیت ذخیره شد.');
-                        } else if (res.errorMessage) {
-                          setAudioStatusMsg(res.errorMessage);
+              {/* مرکز یکپارچه پشتیبان و بازیابی CSV روی Google Drive */}
+              <section className="space-y-2.5">
+                {[
+                  {
+                    title: '۱. بانک اعضا و مانده حساب',
+                    count: toPersianDigits(cafeMembers.length) + ' عضو',
+                    onBackup: () => saveCsvToGoogleDrive('GodClub-Members.csv', [
+                      ['Name', 'Mob', 'Gender', 'BirthDate', 'Balance', 'Des', 'ID'],
+                      ...cafeMembers.map((m) => [m.name, (m.phones && m.phones.length ? m.phones.join(', ') : m.phone) || '', m.gender || '', m.birthDate || '', m.accountBalance ?? 0, m.notes || '', m.id]),
+                    ], 'بانک اعضا و مانده حساب'),
+                    onRestore: () => openCsvFromGoogleDrive((txt) => {
+                      try {
+                        const rows = parseCsvRows(txt);
+                        const parsed = parseCafeMembersImport(txt);
+                        if (rows.length > 1) {
+                          const headers = rows[0].map((h) => h.trim().toLowerCase());
+                          const balIdx = headers.findIndex((h) => h === 'balance' || h.includes('مانده') || h.includes('حساب'));
+                          const enriched = parsed.map((member, idx) => {
+                            const cols = rows[idx + 1] || [];
+                            const rawBal = balIdx !== -1 ? Number(String(cols[balIdx] ?? '').replace(/[^\d.-]/g, '')) : NaN;
+                            return Number.isFinite(rawBal) ? { ...member, accountBalance: rawBal } : member;
+                          });
+                          const summary = onImportCafeMembers(enriched, 'replace');
+                          triggerHaptic('confirm', preferences.hapticFeedbackEnabled);
+                          setAudioStatusMsg('بانک اعضا و مانده حساب از Google Drive بازیابی شد (' + toPersianDigits(summary.totalCount) + ' عضو).');
                         }
-                      });
-                    }}
-                    className="min-h-9.5 px-2 rounded-lg bg-blue-600 hover:bg-blue-500 disabled:opacity-45 text-white font-extrabold text-[0.6875rem] sm:text-xs inline-flex items-center justify-center gap-1 cursor-pointer shadow-xs whitespace-nowrap"
-                  >
-                    <Download className="w-3.5 h-3.5 shrink-0" />
-                    <span>اکسپورت</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    disabled={cafeMembers.length === 0 || isCreatingExportLink}
-                    onClick={() => void handleCreateOrUpdateExportLink()}
-                    className={`min-h-9.5 px-2 rounded-lg border font-extrabold text-[0.6875rem] sm:text-xs inline-flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap transition-colors disabled:opacity-45 ${
-                      savedExportSlug
-                        ? 'border-amber-500 bg-amber-500 text-slate-950 shadow-xs'
-                        : 'border-amber-500/40 bg-amber-500/12 hover:bg-amber-500/20 text-amber-800 dark:text-amber-200'
-                    }`}
-                  >
-                    <Link2 className="w-3.5 h-3.5 shrink-0" />
-                    <span>لینک اکسپورت</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      triggerHaptic('tap', preferences.hapticFeedbackEnabled);
-                      setMembersImportError(null);
-                      setShowMembersImportPanel((prev) => !prev);
-                    }}
-                    className={`min-h-9.5 px-2 rounded-lg border font-extrabold text-[0.6875rem] sm:text-xs inline-flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap transition-colors ${
-                      showMembersImportPanel
-                        ? 'border-emerald-500 bg-emerald-600 text-white shadow-xs'
-                        : 'border-emerald-500/40 bg-emerald-500/12 hover:bg-emerald-500/20 text-emerald-800 dark:text-emerald-200'
-                    }`}
-                  >
-                    <FileUp className="w-3.5 h-3.5 shrink-0" />
-                    <span>ایمپورت</span>
-                  </button>
-                </div>
-
-                {savedExportSlug && (
-                  <div className="rounded-xl border border-amber-500/40 bg-white dark:bg-[#121620] p-2.5 space-y-2">
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="inline-flex items-center gap-1 p-0.5 rounded-lg border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#090B10]">
-                        {(['csv', 'json'] as const).map((fmt) => (
-                          <button
-                            key={fmt}
-                            type="button"
-                            onClick={() => {
-                              update({ membersExportFormat: fmt });
-                              setCopiedExportLink(false);
-                            }}
-                            className={`min-h-7 px-2.5 rounded-md text-[0.6875rem] font-extrabold uppercase cursor-pointer ${
-                              exportLinkFormat === fmt
-                                ? 'bg-amber-500 text-slate-950'
-                                : 'text-slate-600 dark:text-slate-300'
-                            }`}
-                          >
-                            {fmt}
-                          </button>
-                        ))}
-                      </div>
-                      <button
-                        type="button"
-                        disabled={isCreatingExportLink || cafeMembers.length === 0}
-                        onClick={() => void handleCreateOrUpdateExportLink()}
-                        className="min-h-7 px-2 rounded-lg border border-slate-200 dark:border-white/10 text-[0.6875rem] font-bold text-slate-600 dark:text-slate-300 hover:border-amber-500/50 inline-flex items-center gap-1 cursor-pointer disabled:opacity-45"
-                        title="به‌روزرسانی محتوای لینک"
-                      >
-                        <RefreshCw
-                          className={`w-3 h-3 ${isCreatingExportLink ? 'animate-spin' : ''}`}
-                        />
-                        <span>به‌روزرسانی</span>
+                      } catch (e: any) { setAudioStatusMsg(e?.message || 'فایل اعضا معتبر نیست.'); }
+                    }),
+                  },
+                  {
+                    title: '۲. منوی کافه',
+                    count: toPersianDigits(cafeMenu.length) + ' آیتم',
+                    onBackup: () => saveCsvToGoogleDrive('GodClub-CafeMenu.csv', [
+                      ['Name', 'Category', 'Price', 'ID'],
+                      ...cafeMenu.map((item) => [item.name, item.category, item.price, item.id]),
+                    ], 'منوی کافه'),
+                    onRestore: () => openCsvFromGoogleDrive((txt) => {
+                      try {
+                        const list = parseCafeMenuImport(txt);
+                        onUpdateCafeMenu(list);
+                        triggerHaptic('confirm', preferences.hapticFeedbackEnabled);
+                        setAudioStatusMsg('منوی کافه از Google Drive بازیابی شد (' + toPersianDigits(list.length) + ' آیتم).');
+                      } catch (e: any) { setAudioStatusMsg(e?.message || 'فایل منوی کافه معتبر نیست.'); }
+                    }),
+                  },
+                  {
+                    title: '۳. سناریوها',
+                    count: toPersianDigits(scenarios.length) + ' سناریو',
+                    onBackup: () => saveCsvToGoogleDrive('GodClub-Scenarios.csv', [
+                      ['ID', 'Name', 'Description', 'RolesJSON'],
+                      ...scenarios.map((s) => [s.id, s.name, s.description || '', JSON.stringify(s.roles || [])]),
+                    ], 'سناریوها'),
+                    onRestore: () => openCsvFromGoogleDrive((txt) => {
+                      try {
+                        const rows = parseCsvRows(txt);
+                        if (rows.length < 2) throw new Error('فایل سناریوها خالی است.');
+                        const nextScenarios = rows.slice(1).filter((r) => r[1]).map((r, i) => ({
+                          id: r[0] || ('sc-' + Date.now() + '-' + i),
+                          name: r[1].trim(),
+                          description: r[2] || '',
+                          roles: r[3] ? JSON.parse(r[3]) : [],
+                        }));
+                        onRestoreFullBackup({ scenarios: nextScenarios, customBankRoles, cafeMembers, cafeOrderColumns: orderColumns, cafeMenu, homeLobbyPlayers, preferences });
+                        triggerHaptic('confirm', preferences.hapticFeedbackEnabled);
+                        setAudioStatusMsg('سناریوها از Google Drive بازیابی شدند (' + toPersianDigits(nextScenarios.length) + ' سناریو).');
+                      } catch (e: any) { setAudioStatusMsg(e?.message || 'فایل سناریوها معتبر نیست.'); }
+                    }),
+                  },
+                  {
+                    title: '۴. بانک نقش‌ها',
+                    count: toPersianDigits(customBankRoles.length) + ' نقش',
+                    onBackup: () => saveCsvToGoogleDrive('GodClub-RoleBank.csv', [
+                      ['ID', 'Name', 'Team', 'Description'],
+                      ...customBankRoles.map((r) => [r.id, r.name, r.team, r.description || '']),
+                    ], 'بانک نقش‌ها'),
+                    onRestore: () => openCsvFromGoogleDrive((txt) => {
+                      try {
+                        const rows = parseCsvRows(txt);
+                        if (rows.length < 2) throw new Error('فایل بانک نقش‌ها خالی است.');
+                        const nextRoles = rows.slice(1).filter((r) => r[1]).map((r, i) => ({
+                          id: r[0] || ('role-' + Date.now() + '-' + i),
+                          name: r[1].trim(),
+                          team: (r[2] === 'mafia' || r[2] === 'independent' ? r[2] : 'citizen') as 'citizen' | 'mafia' | 'independent',
+                          description: r[3] || '',
+                        }));
+                        onRestoreFullBackup({ scenarios, customBankRoles: nextRoles, cafeMembers, cafeOrderColumns: orderColumns, cafeMenu, homeLobbyPlayers, preferences });
+                        triggerHaptic('confirm', preferences.hapticFeedbackEnabled);
+                        setAudioStatusMsg('بانک نقش‌ها از Google Drive بازیابی شد (' + toPersianDigits(nextRoles.length) + ' نقش).');
+                      } catch (e: any) { setAudioStatusMsg(e?.message || 'فایل بانک نقش‌ها معتبر نیست.'); }
+                    }),
+                  },
+                ].map((box) => (
+                  <div key={box.title} className="rounded-xl border border-slate-200/90 dark:border-white/8 bg-slate-50/70 dark:bg-[#090B10] p-3 space-y-2">
+                    <div className="flex items-center justify-between text-xs font-extrabold text-slate-900 dark:text-slate-100">
+                      <span>{box.title}</span>
+                      <span className="text-[0.6875rem] font-bold text-slate-500 tabular-nums">{box.count}</span>
+                    </div>
+                    <div className="grid grid-cols-2 gap-2">
+                      <button type="button" onClick={box.onBackup} className="min-h-10 px-3 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-extrabold text-xs inline-flex items-center justify-center gap-1.5 cursor-pointer">
+                        <Upload className="w-4 h-4" />
+                        <span>پشتیبان</span>
                       </button>
-                    </div>
-
-                    {isEditingExportSlug ? (
-                      <div className="flex items-center gap-1.5">
-                        <div className="flex-1 min-w-0 flex items-center rounded-lg border border-amber-500/60 bg-slate-50 dark:bg-[#090B10] px-2.5 min-h-9">
-                          <span dir="ltr" className="text-[0.6875rem] text-slate-400 shrink-0">
-                            .../share/
-                          </span>
-                          <input
-                            type="text"
-                            dir="ltr"
-                            value={exportSlugDraft}
-                            onChange={(e) => {
-                              setExportSlugDraft(e.target.value);
-                              if (urlSyncError) setUrlSyncError(null);
-                            }}
-                            onKeyDown={(e) => {
-                              if (e.key === 'Enter') {
-                                e.preventDefault();
-                                void handleCreateOrUpdateExportLink(exportSlugDraft);
-                              }
-                            }}
-                            placeholder="clubman-club"
-                            className="flex-1 min-w-0 bg-transparent px-1 text-xs font-bold text-slate-900 dark:text-slate-100 text-left focus:outline-none"
-                          />
-                          <span dir="ltr" className="text-[0.6875rem] text-slate-400 shrink-0">
-                            .{exportLinkFormat}
-                          </span>
-                        </div>
-                        <button
-                          type="button"
-                          disabled={isCreatingExportLink}
-                          onClick={() => void handleCreateOrUpdateExportLink(exportSlugDraft)}
-                          className="min-h-9 px-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold inline-flex items-center gap-1 cursor-pointer shrink-0"
-                        >
-                          <Check className="w-3.5 h-3.5" />
-                          <span>ذخیره</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setExportSlugDraft(savedExportSlug);
-                            setIsEditingExportSlug(false);
-                          }}
-                          className="min-h-9 w-9 rounded-lg border border-slate-200 dark:border-white/10 text-slate-500 hover:text-slate-900 dark:hover:text-white flex items-center justify-center cursor-pointer shrink-0"
-                          aria-label="انصراف"
-                        >
-                          <X className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-                    ) : (
-                      <div className="flex items-center gap-1.5">
-                        <input
-                          type="text"
-                          readOnly
-                          dir="ltr"
-                          value={savedExportUrl}
-                          onFocus={(e) => e.currentTarget.select()}
-                          className="flex-1 min-w-0 min-h-9 rounded-lg border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#090B10] px-2.5 text-[0.6875rem] text-slate-800 dark:text-slate-200 text-left focus:outline-none"
-                        />
-                        <button
-                          type="button"
-                          onClick={() => void handleCopyGeneratedExportLink()}
-                          className="min-h-9 px-2.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-extrabold inline-flex items-center gap-1 cursor-pointer shrink-0"
-                        >
-                          {copiedExportLink ? (
-                            <>
-                              <Check className="w-3.5 h-3.5" />
-                              <span>کپی شد</span>
-                            </>
-                          ) : (
-                            <>
-                              <Copy className="w-3.5 h-3.5" />
-                              <span>کپی</span>
-                            </>
-                          )}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setExportSlugDraft(savedExportSlug);
-                            setIsEditingExportSlug(true);
-                          }}
-                          className="min-h-9 w-9 rounded-lg border border-slate-200 dark:border-white/10 text-slate-600 dark:text-slate-300 hover:border-amber-500/60 hover:text-amber-600 dark:hover:text-amber-400 flex items-center justify-center cursor-pointer shrink-0"
-                          title="ویرایش لینک"
-                          aria-label="ویرایش لینک"
-                        >
-                          <Pencil className="w-3.5 h-3.5" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => void handleRevokeExportLink()}
-                          className="min-h-9 w-9 rounded-lg border border-slate-200 dark:border-white/10 text-slate-500 hover:text-red-500 flex items-center justify-center cursor-pointer shrink-0"
-                          title="حذف لینک"
-                          aria-label="حذف لینک"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-                    )}
-                  </div>
-                )}
-
-                {/* Minimal URL Sync & Google Sheets Two-Way Sync */}
-                <div className="space-y-2 pt-1">
-                  <div className="flex items-center gap-1.5">
-                    {isEditingSyncUrl || !(preferences.membersSyncUrl ?? '').trim() ? (
-                      <>
-                        <div className="relative flex-1 min-w-0">
-                          <Link2 className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                          <input
-                            type="url"
-                            dir="ltr"
-                            value={syncUrlInput}
-                            onChange={(e) => {
-                              const nextVal = e.target.value;
-                              setSyncUrlInput(nextVal);
-                              if (urlSyncError) setUrlSyncError(null);
-                              if (pendingUrlMembers) setPendingUrlMembers(null);
-                              if (pendingPushConfirm) setPendingPushConfirm(false);
-                              if (pendingGoogleSheetPlan) setPendingGoogleSheetPlan(null);
-                            }}
-                            onKeyDown={(e) => {
-                              if (e.key === 'Enter') {
-                                e.preventDefault();
-                                handleSaveSyncUrl();
-                              }
-                            }}
-                            placeholder="https://... (گوگل‌شیت / CSV / JSON)"
-                            className="w-full min-h-10 rounded-xl border border-slate-300 dark:border-white/12 bg-white dark:bg-[#121620] pl-8 pr-3 text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 text-left focus:outline-none focus:border-amber-500"
-                          />
-                        </div>
-                        <button
-                          type="button"
-                          onClick={handleSaveSyncUrl}
-                          className="min-h-10 px-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-xs inline-flex items-center gap-1 cursor-pointer shrink-0"
-                          title="ذخیره لینک"
-                        >
-                          <Check className="w-3.5 h-3.5" />
-                          <span>ذخیره</span>
-                        </button>
-                        {(preferences.membersSyncUrl ?? '').trim() && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setSyncUrlInput(preferences.membersSyncUrl ?? '');
-                              setUrlSyncError(null);
-                              setIsEditingSyncUrl(false);
-                            }}
-                            className="min-h-10 w-9 rounded-xl border border-slate-300 dark:border-white/12 text-slate-500 hover:text-slate-900 dark:hover:text-white flex items-center justify-center cursor-pointer shrink-0"
-                            aria-label="انصراف"
-                          >
-                            <X className="w-3.5 h-3.5" />
-                          </button>
-                        )}
-                      </>
-                    ) : (
-                      <>
-                        <div className="flex-1 min-w-0 min-h-10 rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#121620] px-2.5 flex items-center gap-1.5">
-                          <Link2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                          <span
-                            dir="ltr"
-                            className="flex-1 min-w-0 text-xs text-slate-800 dark:text-slate-200 text-left truncate"
-                            title={syncUrlInput}
-                          >
-                            {syncUrlInput}
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => setIsEditingSyncUrl(true)}
-                            className="min-h-7 w-7 rounded-lg text-slate-500 hover:text-amber-600 dark:hover:text-amber-400 flex items-center justify-center cursor-pointer shrink-0"
-                            title="ویرایش لینک"
-                            aria-label="ویرایش لینک"
-                          >
-                            <Pencil className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
-                      </>
-                    )}
-                    <button
-                      type="button"
-                      disabled={
-                        isSyncingUrl ||
-                        isPushingUrl ||
-                        isApplyingGoogleSheetSync ||
-                        !syncUrlInput.trim()
-                      }
-                      onClick={() => {
-                        setPendingPushConfirm(false);
-                        void handleFetchMembersFromUrl();
-                      }}
-                      className="min-h-10 px-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 disabled:opacity-45 text-slate-950 font-extrabold text-xs inline-flex items-center gap-1 cursor-pointer disabled:cursor-not-allowed shrink-0"
-                    >
-                      <RefreshCw
-                        className={`w-3.5 h-3.5 ${isSyncingUrl ? 'animate-spin' : ''}`}
-                      />
-                      <span>سینک</span>
-                    </button>
-                    {!isGoogleSheetsUrl(syncUrlInput) && (
-                      <button
-                        type="button"
-                        disabled={
-                          isPushingUrl ||
-                          isSyncingUrl ||
-                          !syncUrlInput.trim() ||
-                          cafeMembers.length === 0
-                        }
-                        onClick={() => {
-                          setUrlSyncError(null);
-                          setPendingUrlMembers(null);
-                          setPendingPushConfirm((prev) => !prev);
-                        }}
-                        className="min-h-10 px-2.5 rounded-xl border border-blue-500/40 bg-blue-500/12 hover:bg-blue-500/20 disabled:opacity-45 text-blue-800 dark:text-blue-200 font-extrabold text-xs inline-flex items-center gap-1 cursor-pointer disabled:cursor-not-allowed shrink-0"
-                      >
-                        <Send className="w-3.5 h-3.5" />
-                        <span>ارسال</span>
-                      </button>
-                    )}
-                  </div>
-
-                  {(isGoogleSheetsUrl(syncUrlInput) || (!needsGoogleAuth && googleUser)) && (
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      {needsGoogleAuth ? (
-                        <button
-                          type="button"
-                          disabled={isLoggingInGoogle}
-                          onClick={() => void handleGoogleLogin()}
-                          className="gsi-material-button"
-                        >
-                          <div className="gsi-material-button-state" />
-                          <div className="gsi-material-button-content-wrapper">
-                            <div className="gsi-material-button-icon">
-                              <svg
-                                version="1.1"
-                                xmlns="http://www.w3.org/2000/svg"
-                                viewBox="0 0 48 48"
-                                style={{ display: 'block' }}
-                              >
-                                <path
-                                  fill="#EA4335"
-                                  d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"
-                                />
-                                <path
-                                  fill="#4285F4"
-                                  d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"
-                                />
-                                <path
-                                  fill="#FBBC05"
-                                  d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"
-                                />
-                                <path
-                                  fill="#34A853"
-                                  d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"
-                                />
-                                <path fill="none" d="M0 0h48v48H0z" />
-                              </svg>
-                            </div>
-                            <span className="gsi-material-button-contents">
-                              {isLoggingInGoogle ? 'در حال اتصال...' : 'Sign in with Google'}
-                            </span>
-                          </div>
-                        </button>
-                      ) : (
-                        <div className="w-full rounded-xl border border-emerald-500/30 bg-emerald-500/8 px-3 py-1.5 flex items-center justify-between gap-2 text-[0.6875rem]">
-                          <span
-                            dir="ltr"
-                            className="font-bold text-emerald-800 dark:text-emerald-200 truncate"
-                          >
-                            {googleUser?.email || googleUser?.displayName || 'Google متصل'}
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => void handleGoogleLogout()}
-                            className="text-slate-500 hover:text-red-500 font-bold shrink-0 cursor-pointer"
-                          >
-                            خروج
-                          </button>
-                        </div>
-                      )}
-                    </div>
-                  )}
-
-                  {urlSyncError && (
-                    <div className="rounded-xl border border-red-500/35 bg-red-500/10 px-3 py-2 text-xs font-bold text-red-700 dark:text-red-200">
-                      {urlSyncError}
-                    </div>
-                  )}
-
-                  {pendingGoogleSheetPlan && (
-                    <div className="rounded-xl border border-amber-500/45 bg-amber-500/10 p-3 space-y-2.5">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-xs font-extrabold text-amber-950 dark:text-amber-200 truncate">
-                          {pendingGoogleSheetPlan.spreadsheetTitle} · {pendingGoogleSheetPlan.sheetTitle}
-                        </span>
-                      </div>
-
-                      <div className="space-y-1 text-[0.6875rem] font-bold text-slate-800 dark:text-slate-200 tabular-nums">
-                        <div>
-                          از شیت به برنامه: {toPersianDigits(pendingGoogleSheetPlan.addedToLocalCount)} جدید ·{' '}
-                          {toPersianDigits(pendingGoogleSheetPlan.updatedInLocalCount)} ویرایش
-                        </div>
-                        <div>
-                          به گوگل‌شیت: {toPersianDigits(pendingGoogleSheetPlan.rowsToAppend.length)} ردیف جدید ·{' '}
-                          {toPersianDigits(pendingGoogleSheetPlan.rowsToUpdate.length)} ردیف ویرایش
-                        </div>
-                        {(pendingGoogleSheetPlan.rowsToAppend.length > 0 ||
-                          pendingGoogleSheetPlan.rowsToUpdate.length > 0) && (
-                          <div className="text-slate-600 dark:text-slate-400 truncate">
-                            {[
-                              ...pendingGoogleSheetPlan.rowsToAppend.map((r) => r.memberName),
-                              ...pendingGoogleSheetPlan.rowsToUpdate.map((r) => r.memberName),
-                            ]
-                              .slice(0, 4)
-                              .join('، ')}
-                            {pendingGoogleSheetPlan.rowsToAppend.length +
-                              pendingGoogleSheetPlan.rowsToUpdate.length >
-                            4
-                              ? ' ...'
-                              : ''}
-                          </div>
-                        )}
-                      </div>
-
-                      <div className="flex items-center justify-end gap-2">
-                        <button
-                          type="button"
-                          disabled={isApplyingGoogleSheetSync}
-                          onClick={() => setPendingGoogleSheetPlan(null)}
-                          className="min-h-8 px-3 rounded-lg border border-slate-300 dark:border-white/15 bg-white dark:bg-[#121620] text-xs font-bold text-slate-700 dark:text-slate-200 cursor-pointer"
-                        >
-                          انصراف
-                        </button>
-                        <button
-                          type="button"
-                          disabled={isApplyingGoogleSheetSync}
-                          onClick={() => void handleConfirmGoogleSheetSync()}
-                          className="min-h-8 px-3.5 rounded-lg bg-amber-500 hover:bg-amber-400 disabled:opacity-50 text-slate-950 text-xs font-extrabold cursor-pointer"
-                        >
-                          {isApplyingGoogleSheetSync ? 'در حال ثبت...' : 'تایید و همگام‌سازی'}
-                        </button>
-                      </div>
-                    </div>
-                  )}
-
-                  {pendingPushConfirm && (
-                    <div className="rounded-xl border border-blue-500/40 bg-blue-500/10 p-2.5 flex flex-wrap items-center justify-between gap-2">
-                      <span className="text-xs font-bold text-blue-900 dark:text-blue-200 tabular-nums">
-                        ارسال {toPersianDigits(cafeMembers.length)} عضو به لینک
-                      </span>
-                      <div className="flex items-center gap-1.5">
-                        <button
-                          type="button"
-                          disabled={isPushingUrl}
-                          onClick={() => void handlePushMembersToUrl('csv')}
-                          className="min-h-8 px-2.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-xs font-extrabold cursor-pointer"
-                        >
-                          CSV
-                        </button>
-                        <button
-                          type="button"
-                          disabled={isPushingUrl}
-                          onClick={() => void handlePushMembersToUrl('json')}
-                          className="min-h-8 px-2.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-extrabold cursor-pointer"
-                        >
-                          JSON
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setPendingPushConfirm(false)}
-                          className="min-h-8 w-8 rounded-lg border border-slate-300 dark:border-white/15 text-slate-500 hover:text-slate-900 dark:hover:text-white flex items-center justify-center cursor-pointer"
-                          aria-label="انصراف"
-                        >
-                          <X className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-                    </div>
-                  )}
-
-                  {pendingUrlMembers && (
-                    <div className="rounded-xl border border-emerald-500/40 bg-emerald-500/10 p-2.5 flex flex-wrap items-center justify-between gap-2">
-                      <span className="text-xs font-bold text-emerald-900 dark:text-emerald-200 tabular-nums">
-                        {toPersianDigits(pendingUrlMembers.length)} عضو دریافت شد
-                      </span>
-                      <div className="flex items-center gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => handleConfirmUrlSync('merge')}
-                          className="min-h-8 px-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold inline-flex items-center gap-1 cursor-pointer"
-                        >
-                          <GitMerge className="w-3.5 h-3.5" />
-                          <span>مرج</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleConfirmUrlSync('replace')}
-                          className="min-h-8 px-2.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-extrabold inline-flex items-center gap-1 cursor-pointer"
-                        >
-                          <RotateCcw className="w-3.5 h-3.5" />
-                          <span>جایگزینی</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setPendingUrlMembers(null)}
-                          className="min-h-8 w-8 rounded-lg border border-slate-300 dark:border-white/15 text-slate-500 hover:text-slate-900 dark:hover:text-white flex items-center justify-center cursor-pointer"
-                          aria-label="انصراف"
-                        >
-                          <X className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-                    </div>
-                  )}
-                </div>
-
-                {showMembersImportPanel && (
-                  <div className="rounded-xl border border-emerald-500/35 bg-white dark:bg-[#121620] p-3.5 space-y-3">
-                    <input
-                      ref={membersImportFileInputRef}
-                      type="file"
-                      accept=".json,.csv,text/csv,application/json,text/plain"
-                      onChange={handleSelectMembersImportFile}
-                      className="hidden"
-                    />
-
-                    <button
-                      type="button"
-                      onClick={() => membersImportFileInputRef.current?.click()}
-                      className="w-full min-h-10 rounded-xl border border-emerald-500/40 bg-emerald-500/12 hover:bg-emerald-500/20 text-emerald-800 dark:text-emerald-200 font-extrabold text-xs inline-flex items-center justify-center gap-1.5 cursor-pointer"
-                    >
-                      <FileUp className="w-4 h-4" />
-                      <span>انتخاب فایل (.json / .csv)</span>
-                    </button>
-
-                    <textarea
-                      rows={3}
-                      dir="ltr"
-                      value={membersImportText}
-                      onChange={(e) => {
-                        setMembersImportText(e.target.value);
-                        if (membersImportError) setMembersImportError(null);
-                      }}
-                      placeholder="یا متن JSON / CSV را اینجا Paste کنید..."
-                      className="w-full rounded-xl border border-slate-300 dark:border-white/12 bg-slate-50 dark:bg-[#090B10] p-2.5 text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 text-left focus:outline-none focus:border-amber-500 resize-y"
-                    />
-
-                    {parsedMembersImportPreview?.members && (
-                      <div className="rounded-xl border border-emerald-500/35 bg-emerald-500/10 px-3 py-2 text-xs font-bold text-emerald-800 dark:text-emerald-200 tabular-nums">
-                        {toPersianDigits(parsedMembersImportPreview.members.length)} عضو آماده درون‌ریزی شناسایی شد.
-                      </div>
-                    )}
-
-                    {(membersImportError ||
-                      (membersImportText.trim() && parsedMembersImportPreview?.error)) && (
-                      <div className="rounded-xl border border-red-500/35 bg-red-500/10 px-3 py-2 text-xs font-bold text-red-700 dark:text-red-200">
-                        {membersImportError || parsedMembersImportPreview?.error}
-                      </div>
-                    )}
-
-                    <div className="grid grid-cols-2 gap-2 p-1 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#090B10]">
-                      <button
-                        type="button"
-                        onClick={() => setMembersImportMode('merge')}
-                        className={`min-h-10 rounded-lg text-xs font-extrabold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
-                          membersImportMode === 'merge'
-                            ? 'bg-emerald-600 text-white shadow-xs'
-                            : 'text-slate-600 dark:text-slate-300 hover:bg-white dark:hover:bg-white/5'
-                        }`}
-                      >
-                        <GitMerge className="w-3.5 h-3.5" />
-                        <span>مرج با لیست فعلی</span>
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => setMembersImportMode('replace')}
-                        className={`min-h-10 rounded-lg text-xs font-extrabold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
-                          membersImportMode === 'replace'
-                            ? 'bg-amber-500 text-slate-950 shadow-xs'
-                            : 'text-slate-600 dark:text-slate-300 hover:bg-white dark:hover:bg-white/5'
-                        }`}
-                      >
-                        <RotateCcw className="w-3.5 h-3.5" />
-                        <span>جایگزینی کامل</span>
-                      </button>
-                    </div>
-
-                    <div className="flex items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setShowMembersImportPanel(false);
-                          setMembersImportText('');
-                          setMembersImportError(null);
-                        }}
-                        className="min-h-10 px-3.5 rounded-xl border border-slate-300 dark:border-white/15 text-xs font-bold text-slate-700 dark:text-slate-200 cursor-pointer"
-                      >
-                        انصراف
-                      </button>
-                      <button
-                        type="button"
-                        disabled={!parsedMembersImportPreview?.members}
-                        onClick={handleApplyMembersImport}
-                        className="flex-1 min-h-10 px-4 rounded-xl bg-amber-500 hover:bg-amber-400 disabled:bg-slate-200 dark:disabled:bg-slate-800 disabled:text-slate-400 text-slate-950 font-extrabold text-xs cursor-pointer disabled:cursor-not-allowed"
-                      >
-                        {membersImportMode === 'merge' ? 'مرج اعضا' : 'جایگزینی اعضا'}
+                      <button type="button" onClick={box.onRestore} className="min-h-10 px-3 rounded-xl border border-emerald-500/45 bg-emerald-500/12 hover:bg-emerald-500/20 text-emerald-800 dark:text-emerald-200 font-extrabold text-xs inline-flex items-center justify-center gap-1.5 cursor-pointer">
+                        <Download className="w-4 h-4" />
+                        <span>بازیابی</span>
                       </button>
                     </div>
                   </div>
-                )}
-              </div>
-            </section>
+                ))}
+              </section>
 
-            {/* Mobile Permissions (Minimal) */}
+              {/* Mobile Permissions (Minimal) */}
             <section className="space-y-2 pt-3 border-t border-slate-200 dark:border-white/8">
               <div className="rounded-xl border border-slate-200/90 dark:border-white/8 bg-slate-50/70 dark:bg-[#090B10] p-3 space-y-2.5">
                 <div className="flex items-center justify-between gap-2">

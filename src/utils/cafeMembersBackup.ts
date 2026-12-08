@@ -35,7 +35,7 @@ interface CafeMembersBackupPayload {
 
 export function serializeCafeMembersBackup(members: CafeMember[]): string {
   const payload: CafeMembersBackupPayload = {
-    app: 'ClubMan',
+    app: 'GodClub',
     type: 'cafe-members',
     version: 1,
     exportedAt: new Date().toISOString(),
@@ -72,7 +72,7 @@ export function serializeCafeMembersCsv(members: CafeMember[]): string {
 
 export function serializeCafeMembersReadableText(
   members: CafeMember[],
-  title = 'لیست اعضای ClubMan'
+  title = 'لیست اعضای GodClub'
 ): string {
   const header = `${title} (${toPersianDigits(members.length)} نفر)`;
   if (members.length === 0) return header;
@@ -95,7 +95,7 @@ export function serializeCafeMembersReadableText(
 
 export async function downloadCafeMembersBackup(
   members: CafeMember[],
-  filenamePrefix = 'clubman-cafe-members'
+  filenamePrefix = 'godclub-cafe-members'
 ) {
   const json = serializeCafeMembersBackup(members);
   const datePart = new Date().toISOString().slice(0, 10);
@@ -103,13 +103,13 @@ export async function downloadCafeMembersBackup(
     filename: `${filenamePrefix}-${datePart}.json`,
     content: json,
     mimeType: 'application/json;charset=utf-8',
-    shareTitle: 'پشتیبان اعضای ClubMan',
+    shareTitle: 'پشتیبان اعضای GodClub',
   });
 }
 
 export async function downloadCafeMembersCsv(
   members: CafeMember[],
-  filenamePrefix = 'clubman-cafe-members'
+  filenamePrefix = 'godclub-cafe-members'
 ) {
   const csv = serializeCafeMembersCsv(members);
   const datePart = new Date().toISOString().slice(0, 10);
@@ -117,7 +117,7 @@ export async function downloadCafeMembersCsv(
     filename: `${filenamePrefix}-${datePart}.csv`,
     content: csv,
     mimeType: 'text/csv;charset=utf-8',
-    shareTitle: 'لیست اکسل اعضای ClubMan',
+    shareTitle: 'لیست اکسل اعضای GodClub',
     includeUtf8Bom: true,
   });
 }

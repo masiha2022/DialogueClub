@@ -1,0 +1,18 @@
+{
+  "appId": "ir.dialogueclub.godclub",
+  "appName": "GodClub",
+  "webDir": "dist",
+  "android": {
+    "captureInput": false
+  },
+  "plugins": {
+    "Keyboard": {
+      "resize": "none",
+      "resizeOnFullScreen": false
+    },
+    "SplashScreen": {
+      "splashFullScreen": true,
+      "splashImmersive": true
+    }
+  }
+}

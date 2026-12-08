@@ -56,7 +56,7 @@ async function ensureCapacitorChannel(channelId: string): Promise<void> {
   try {
     await plugins.LocalNotifications.createChannel({
       id: channelId,
-      name: 'هشدارهای تایمر و بازی ClubMan',
+      name: 'هشدارهای تایمر و بازی GodClub',
       description: 'اعلان پایان زمان صحبت و هشدارهای مدیر بازی',
       importance: 4, // HIGH importance for Android 8+ (API 26+)
       visibility: 1,

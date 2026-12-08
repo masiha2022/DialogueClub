@@ -76,10 +76,10 @@ export async function downloadCafeMenuCsv(items: CafeMenuItem[]) {
   const csv = serializeCafeMenuCsv(items);
   const datePart = new Date().toISOString().slice(0, 10);
   return saveTextFile({
-    filename: `clubman-cafe-menu-${datePart}.csv`,
+    filename: `godclub-cafe-menu-${datePart}.csv`,
     content: csv,
     mimeType: 'text/csv;charset=utf-8',
-    shareTitle: 'خروجی منوی کافه ClubMan',
+    shareTitle: 'خروجی منوی کافه GodClub',
   });
 }
 

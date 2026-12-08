@@ -599,7 +599,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
               className="text-base sm:text-[1.1875rem] font-extrabold tracking-wide text-[#C4161C] dark:text-red-500 whitespace-nowrap"
               dir="ltr"
             >
-              ClubMan
+              GodClub
             </span>
           </div>
 
@@ -1485,7 +1485,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                       // این بخش برای Capacitor آماده شده
                       void NativeServices.sms.dispatch({
                         phones: baristaPhoneDraft,
-                        message: baristaOrderMessage,
+                        message: baristaOrderMessage, preferredMode: 'direct-android',
                       });
                       onCommitBaristaOrderReport?.();
                       setShowBaristaModal(false);

@@ -97,7 +97,7 @@ function base64ToUtf8(b64: string): string {
  */
 export function serializeScenarioToPersianText(scenario: Scenario): string {
   const lines: string[] = [
-    '=== سناریو ClubMan ===',
+    '=== سناریو GodClub ===',
     `نام سناریو: ${scenario.name}`,
     `معرفی کوتاه: ${scenario.tagline}`,
     '',
@@ -422,10 +422,10 @@ export function decodeScenarioInput(input: string): Scenario {
     throw new Error('متن یا فایل سناریو خالی است.');
   }
 
-  // 1. Check editable Persian text format first (support ClubMan, Dialogue & legacy headers)
+  // 1. Check editable Persian text format first (support GodClub, Dialogue & legacy headers)
   if (
     trimmed.includes('نام سناریو:') ||
-    trimmed.includes('=== سناریو ClubMan ===') ||
+    trimmed.includes('=== سناریو GodClub ===') ||
     trimmed.includes('=== سناریو دیالوگ ===') ||
     trimmed.includes('=== سناریو راوی نقش ===')
   ) {
@@ -522,7 +522,7 @@ export async function downloadScenarioPersianTextFile(scenario: Scenario) {
     content: textContent,
     mimeType: 'text/plain;charset=utf-8',
     includeUtf8Bom: true,
-    shareTitle: `سناریوی ${scenario.name} — ClubMan`,
+    shareTitle: `سناریوی ${scenario.name} — GodClub`,
   });
 }
 

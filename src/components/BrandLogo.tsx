@@ -27,7 +27,7 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({ size = 'sm', className = '
     >
       {!failed ? (
         <img
-          src="/assets/aistudio/image_83_94a76e37.png"
+          src="/app-icon.png"
           alt="لوگوی GodClub"
           referrerPolicy="no-referrer"
           onError={() => setFailed(true)}

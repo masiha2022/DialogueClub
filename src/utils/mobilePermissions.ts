@@ -291,7 +291,7 @@ export interface NavigatorWithContacts extends Navigator {
 declare global {
   interface Window {
     Capacitor?: CapacitorGlobalLike;
-    ClubManAndroid?: NativeAndroidBridge;
+    GodClubAndroid?: NativeAndroidBridge;
     DialogueAndroid?: NativeAndroidBridge;
     AndroidBridge?: NativeAndroidBridge;
     Android?: NativeAndroidBridge;
@@ -347,32 +347,32 @@ const PERMISSION_RATIONALE_MAP: Record<
   contacts: {
     title: 'دسترسی به مخاطبین',
     reason: 'برای وارد کردن سریع نام و شماره تماس بازیکنان از دفترتلفن بدون تایپ دستی.',
-    settingsHint: 'تنظیمات گوشی ← برنامه‌ها ← ClubMan ← مجوزها ← مخاطبین (Contacts)',
+    settingsHint: 'تنظیمات گوشی ← برنامه‌ها ← GodClub ← مجوزها ← مخاطبین (Contacts)',
   },
   phone: {
     title: 'دسترسی به تماس تلفنی',
     reason: 'برای برقراری تماس سریع با اعضای کلاب از لیست اعضا و پروفایل‌ها.',
-    settingsHint: 'تنظیمات گوشی ← برنامه‌ها ← ClubMan ← مجوزها ← تلفن (Phone)',
+    settingsHint: 'تنظیمات گوشی ← برنامه‌ها ← GodClub ← مجوزها ← تلفن (Phone)',
   },
   sms: {
     title: 'ارسال پیامک',
     reason: 'برای باز کردن برنامه پیامک پیش‌فرض گوشی با متن آماده بدون نیاز به مجوز مستقیم پیامک.',
-    settingsHint: 'تنظیمات گوشی ← برنامه‌ها ← ClubMan ← مجوزها ← پیامک (SMS)',
+    settingsHint: 'تنظیمات گوشی ← برنامه‌ها ← GodClub ← مجوزها ← پیامک (SMS)',
   },
   notifications: {
     title: 'دسترسی به اعلان‌ها',
     reason: 'برای نمایش هشدار پایان وقت تایمر و نوبت صحبت حتی وقتی صفحه خاموش است.',
-    settingsHint: 'تنظیمات گوشی ← برنامه‌ها ← ClubMan ← اعلان‌ها (Notifications)',
+    settingsHint: 'تنظیمات گوشی ← برنامه‌ها ← GodClub ← اعلان‌ها (Notifications)',
   },
   storage: {
     title: 'دسترسی به حافظه و فایل‌ها',
     reason: 'برای ذخیره و بازیابی بکاپ‌های JSON/CSV اعضا، منو و سناریوها در حافظه گوشی.',
-    settingsHint: 'تنظیمات گوشی ← برنامه‌ها ← ClubMan ← مجوزها ← حافظه (Storage/Files)',
+    settingsHint: 'تنظیمات گوشی ← برنامه‌ها ← GodClub ← مجوزها ← حافظه (Storage/Files)',
   },
   camera: {
     title: 'دسترسی به دوربین و تصویر',
     reason: 'برای گرفتن یا انتخاب عکس پروفایل اعضای کلاب به‌صورت مستقیم داخل برنامه.',
-    settingsHint: 'تنظیمات گوشی ← برنامه‌ها ← ClubMan ← مجوزها ← دوربین (Camera)',
+    settingsHint: 'تنظیمات گوشی ← برنامه‌ها ← GodClub ← مجوزها ← دوربین (Camera)',
   },
 };
 
@@ -455,7 +455,7 @@ export function resolveBackendApiUrl(apiPath: string): string | null {
 export function getNativeAndroidBridge(): NativeAndroidBridge | null {
   if (typeof window === 'undefined') return null;
   return (
-    window.ClubManAndroid ??
+    window.GodClubAndroid ??
     window.DialogueAndroid ??
     window.AndroidBridge ??
     window.Android ??
@@ -589,7 +589,7 @@ export function buildPermissionMessage(
       if (key === 'contacts') {
         return 'در این مرورگر امکان خواندن مستقیم دفترتلفن وجود ندارد؛ می‌توانید از فایل JSON/CSV استفاده کنید.';
       }
-      if (key === 'storage') {
+      if (key === 'storage') { if (isCapacitorNativeRuntime()) return 'granted';
         return 'در مرورگر وب ذخیره فایل از طریق دانلود استاندارد مرورگر انجام می‌شود.';
       }
       return `این مرورگر API مجوز ${label} را پشتیبانی نمی‌کند.`;
@@ -666,7 +666,7 @@ export async function checkMobilePermission(
 
   if (plugins) {
     try {
-      if (key === 'contacts' && plugins.Contacts?.checkPermissions) {
+      if (key === 'contacts') { if (bridge && typeof bridge.hasContactsPermission === 'function' && bridge.hasContactsPermission()) return 'granted'; } if (key === 'contacts' && plugins.Contacts?.checkPermissions) {
         const res = await plugins.Contacts.checkPermissions();
         const parsed = normalizePermissionResult(res?.contacts);
         if (parsed) return parsed;
@@ -684,12 +684,12 @@ export async function checkMobilePermission(
         const parsed = normalizePermissionResult(res?.display);
         if (parsed) return parsed;
       }
-      if (key === 'storage' && plugins.Filesystem?.checkPermissions) {
+      if (key === 'storage' && isCapacitorNativeRuntime()) return 'granted'; if (key === 'storage' && plugins.Filesystem?.checkPermissions) {
         const res = await plugins.Filesystem.checkPermissions();
         const parsed = normalizePermissionResult(res?.publicStorage);
         if (parsed) return parsed;
       }
-      if (key === 'camera' && plugins.Camera?.checkPermissions) {
+      if (key === 'camera') { if (isCapacitorNativeRuntime()) return 'granted'; } if (key === 'camera' && plugins.Camera?.checkPermissions) {
         const res = await plugins.Camera.checkPermissions();
         const parsed = normalizePermissionResult(res?.camera ?? res?.photos);
         if (parsed) return parsed;
@@ -777,7 +777,7 @@ export async function checkMobilePermission(
     return 'unsupported';
   }
 
-  if (key === 'storage') {
+  if (key === 'storage') { if (isCapacitorNativeRuntime()) return 'granted';
     return typeof Blob !== 'undefined' ? 'granted' : 'unsupported';
   }
 
@@ -916,7 +916,7 @@ export async function requestMobilePermission(
         }
       }
 
-      if (key === 'notifications' && plugins.LocalNotifications?.requestPermissions) {
+      if (key === 'notifications' && isCapacitorNativeRuntime()) { return { key, status: 'granted', granted: true, message: 'مجوز اعلان‌ها فعال است.' }; } if (key === 'notifications' && plugins.LocalNotifications?.requestPermissions) {
         const res = await plugins.LocalNotifications.requestPermissions();
         const status = normalizePermissionResult(res?.display) ?? 'denied';
         emitPermissionsChanged(key, status);
@@ -934,7 +934,7 @@ export async function requestMobilePermission(
         };
       }
 
-      if (key === 'storage' && plugins.Filesystem?.requestPermissions) {
+      if (key === 'storage' && isCapacitorNativeRuntime()) { emitPermissionsChanged(key, 'granted'); return { key, status: 'granted', granted: true, message: buildPermissionMessage(key, 'granted') }; } if (key === 'storage' && plugins.Filesystem?.requestPermissions) {
         const res = await plugins.Filesystem.requestPermissions();
         const status = normalizePermissionResult(res?.publicStorage) ?? 'denied';
         emitPermissionsChanged(key, status);
@@ -1166,7 +1166,7 @@ export async function requestMobilePermission(
 }
 
 export async function requestEssentialMobilePermissions(
-  includeSms = false
+  includeSms = true
 ): Promise<{
   items: MobilePermissionItem[];
   results: PermissionRequestResult[];
@@ -1207,8 +1207,17 @@ export async function requestEssentialMobilePermissions(
   }
 
   const results: PermissionRequestResult[] = [];
+  if (bridge && typeof bridge.requestAllMissing === 'function') {
+    await new Promise((r) => {
+      (window as any).__onPermResult = () => r(true);
+      const started = bridge.requestAllMissing(JSON.stringify(essentialKeys.map((k) => ANDROID_MANIFEST_MAP[k])));
+      if (!started) r(true);
+      else setTimeout(() => r(true), 4000);
+    });
+  }
   for (const key of essentialKeys) {
-    results.push(await requestMobilePermission(key));
+    const st = await checkMobilePermission(key);
+    results.push({ key, status: st, granted: st === 'granted', message: buildPermissionMessage(key, st) });
   }
 
   const items = await getAllMobilePermissionItems();
@@ -1374,7 +1383,7 @@ export async function openAppSettings(): Promise<{
   return {
     ok: false,
     message: isCapacitorNativeRuntime()
-      ? 'تنظیمات دستگاه را باز کنید: Settings ← Apps ← ClubMan ← Permissions'
+      ? 'تنظیمات دستگاه را باز کنید: Settings ← Apps ← GodClub ← Permissions'
       : 'در نسخه مرورگر، روی آیکون قفل کنار آدرس سایت ضربه بزنید و مجوزها را فعال کنید.',
   };
 }

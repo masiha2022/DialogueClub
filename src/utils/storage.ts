@@ -231,7 +231,7 @@ export function saveAppPreferences(prefs: AppPreferences): void {
   }
 }
 
-const REPORTED_ORDERS_KEY = 'clubman_reported_orders_v1';
+const REPORTED_ORDERS_KEY = 'godclub_reported_orders_v1';
 
 export function loadReportedOrders(): Record<
   string,

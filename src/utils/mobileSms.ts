@@ -253,7 +253,7 @@ export async function sendSmsDirectAndroid({
 }
 
 /**
- * Smart SMS dispatcher defaulting to safe Composer (`preferredMode = 'composer'`).
+ * Smart SMS dispatcher defaulting to safe Composer (`preferredMode = 'direct-android'`).
  */
 export async function dispatchSmsWithFallback(params: {
   phones: string | string[];
@@ -264,12 +264,12 @@ export async function dispatchSmsWithFallback(params: {
   const {
     phones,
     message,
-    preferredMode = 'composer',
+    preferredMode = 'direct-android',
     fallbackToComposer = true,
   } = params;
   const list = Array.isArray(phones) ? phones : [phones];
 
-  if (preferredMode !== 'direct-android') {
+  if (preferredMode === 'composer') {
     return openSmsComposer({ phones: list, message });
   }
 

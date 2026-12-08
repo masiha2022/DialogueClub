@@ -9,7 +9,7 @@ export interface HomeBackdropOption {
 export const HOME_BACKDROP_OPTIONS: HomeBackdropOption[] = [
   {
     id: 'logo',
-    label: 'لوگوی ClubMan',
+    label: 'لوگوی GodClub',
     subtitle: 'پیش‌فرض برند',
   },
   {

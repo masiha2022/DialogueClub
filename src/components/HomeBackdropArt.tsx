@@ -146,7 +146,7 @@ export const HomeBackdropArt: React.FC<HomeBackdropArtProps> = ({
     );
   }
 
-  // Default: faint pervasive watermark of ClubMan logo
+  // Default: faint pervasive watermark of GodClub logo
   return (
     <div
       className={`w-full h-full flex items-center justify-center select-none ${
@@ -155,7 +155,7 @@ export const HomeBackdropArt: React.FC<HomeBackdropArtProps> = ({
     >
       <img
         src="/assets/aistudio/image84_3003da6f.png"
-        alt="لوگوی ClubMan"
+        alt="لوگوی GodClub"
         referrerPolicy="no-referrer"
         className={`${
           compact ? 'max-h-14' : 'max-h-56 sm:max-h-72'

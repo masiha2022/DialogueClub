@@ -3,7 +3,7 @@
  * Centralized Mobile File Save & Read Bridge (src/utils/mobileFiles.ts)
  * ============================================================================
  * Priority order for saving/exporting files:
- *   1. Capacitor.Plugins.Filesystem (DOCUMENTS/ClubMan with CACHE fallback + Share dialog)
+ *   1. Capacitor.Plugins.Filesystem (DOCUMENTS/GodClub with CACHE fallback + Share dialog)
  *   2. Web Blob `<a download>` (with delayed URL.revokeObjectURL for Android 8+ compatibility)
  */
 
@@ -40,7 +40,7 @@ export interface ReadFileResult {
 
 function sanitizeFilename(name: string): string {
   const cleaned = name.replace(/[\\/:*?"<>|]+/g, '_').trim();
-  return cleaned || `clubman-export-${Date.now()}.txt`;
+  return cleaned || `godclub-export-${Date.now()}.txt`;
 }
 
 function triggerWebBlobDownload(blob: Blob, filename: string): boolean {
@@ -81,7 +81,7 @@ export async function saveTextFile(req: SaveFileRequest): Promise<SaveFileResult
   if (plugins?.Filesystem?.writeFile) {
     let fileUri: string | undefined;
 
-    // Try DOCUMENTS/ClubMan first (works on Android 10+ scoped storage & older with permission)
+    // Try DOCUMENTS/GodClub first (works on Android 10+ scoped storage & older with permission)
     try {
       if (plugins.Filesystem.requestPermissions) {
         const perm = await plugins.Filesystem.requestPermissions();
@@ -91,7 +91,7 @@ export async function saveTextFile(req: SaveFileRequest): Promise<SaveFileResult
         }
       }
 
-      const docsPath = `ClubMan/${filename}`;
+      const docsPath = `GodClub/${filename}`;
       const writeRes = await plugins.Filesystem.writeFile({
         path: docsPath,
         data: body,

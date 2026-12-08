@@ -177,7 +177,7 @@ export async function pickContactsFromDevice(): Promise<ContactPickResult> {
         }
       }
 
-      if (plugins.Contacts.pickContact) {
+      if (false && plugins.Contacts.pickContact) {
         try {
           const picked = await plugins.Contacts.pickContact({
             projection: { name: true, phones: true },

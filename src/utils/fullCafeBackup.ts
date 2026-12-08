@@ -50,7 +50,7 @@ export interface FullCafeBackupData {
 }
 
 export interface FullCafeBackupPayload {
-  app: 'ClubMan';
+  app: 'GodClub';
   type: 'full-cafe-backup';
   version: 1;
   exportedAt: string;
@@ -89,7 +89,7 @@ export function buildFullCafeBackupPayload(
   >
 ): FullCafeBackupPayload {
   return {
-    app: 'ClubMan',
+    app: 'GodClub',
     type: 'full-cafe-backup',
     version: 1,
     exportedAt: new Date().toISOString(),
@@ -137,10 +137,10 @@ export async function downloadFullCafeBackup(
   const json = serializeFullCafeBackup(input);
   const datePart = new Date().toISOString().slice(0, 10);
   return saveTextFile({
-    filename: `clubman-full-backup-${datePart}.json`,
+    filename: `godclub-full-backup-${datePart}.json`,
     content: json,
     mimeType: 'application/json;charset=utf-8',
-    shareTitle: 'بکاپ کامل ClubMan',
+    shareTitle: 'بکاپ کامل GodClub',
   });
 }
 
@@ -172,7 +172,7 @@ export function parseFullCafeBackup(rawText: string): FullCafeBackupPayload {
     !Array.isArray(rawData.cafeMembers) &&
     typeof rawData.preferences !== 'object'
   ) {
-    throw new Error('این فایل شامل اطلاعات بکاپ کامل ClubMan نیست.');
+    throw new Error('این فایل شامل اطلاعات بکاپ کامل GodClub نیست.');
   }
 
   const scenarios = Array.isArray(rawData.scenarios)
@@ -429,7 +429,7 @@ export function parseFullCafeBackup(rawText: string): FullCafeBackupPayload {
     : undefined;
 
   return {
-    app: 'ClubMan',
+    app: 'GodClub',
     type: 'full-cafe-backup',
     version: 1,
     exportedAt:

@@ -47,12 +47,12 @@ export const ShareScenarioModal: React.FC<ShareScenarioModalProps> = ({
       content: persianText,
       mimeType: 'text/plain;charset=utf-8',
       includeUtf8Bom: true,
-      shareTitle: `سناریوی ${scenario.name} — ClubMan`,
+      shareTitle: `سناریوی ${scenario.name} — GodClub`,
     });
   };
 
   const handleNativeShare = async () => {
-    const shareTitle = `سناریوی ${scenario.name} — ClubMan`;
+    const shareTitle = `سناریوی ${scenario.name} — GodClub`;
     const plugins = getCapacitorPlugins();
     if (plugins?.Share?.share) {
       try {

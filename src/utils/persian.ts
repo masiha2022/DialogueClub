@@ -428,7 +428,7 @@ export function buildBaristaOrderMessage(
   });
 
   const lines = [
-    hasPreviousReport ? 'گزارش سفارش جدید ClubMan' : 'گزارش سفارش ClubMan',
+    hasPreviousReport ? 'گزارش سفارش جدید GodClub' : 'گزارش سفارش GodClub',
     timestampLine,
   ];
   if (orderSummaryLines.length > 0) {

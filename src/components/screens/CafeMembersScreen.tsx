@@ -312,6 +312,8 @@ export const CafeMembersScreen: React.FC<CafeMembersScreenProps> = ({
   const [groupSmsFeedback, setGroupSmsFeedback] = useState<string | null>(null);
   const [isSendingGroupSms, setIsSendingGroupSms] = useState(false);
   const [isPickingContacts, setIsPickingContacts] = useState(false);
+  const [bulkDeleteMode, setBulkDeleteMode] = useState(false);
+  const [bulkDeleteIds, setBulkDeleteIds] = useState<string[]>([]);
   const groupMessageTextareaRef = useRef<HTMLTextAreaElement | null>(null);
 
   const lobbyMemberIds = useMemo(
@@ -1001,13 +1003,13 @@ export const CafeMembersScreen: React.FC<CafeMembersScreenProps> = ({
     if (scopedMembers.length === 0) return;
     triggerHaptic('tap', hapticEnabled);
     setShareFeedback(null);
-    const text = serializeCafeMembersReadableText(scopedMembers, 'لیست اعضای ClubMan');
+    const text = serializeCafeMembersReadableText(scopedMembers, 'لیست اعضای GodClub');
 
     const plugins = getCapacitorPlugins();
     if (plugins?.Share?.share) {
       try {
         await plugins.Share.share({
-          title: 'لیست اعضای ClubMan',
+          title: 'لیست اعضای GodClub',
           text,
           dialogTitle: 'اشتراک‌گذاری لیست اعضا',
         });
@@ -1022,7 +1024,7 @@ export const CafeMembersScreen: React.FC<CafeMembersScreenProps> = ({
     if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
       try {
         await navigator.share({
-          title: 'لیست اعضای ClubMan',
+          title: 'لیست اعضای GodClub',
           text,
         });
         triggerHaptic('confirm', hapticEnabled);
@@ -1043,7 +1045,7 @@ export const CafeMembersScreen: React.FC<CafeMembersScreenProps> = ({
 
   const handleCopyMembersReadable = async () => {
     if (scopedMembers.length === 0) return;
-    const text = serializeCafeMembersReadableText(scopedMembers, 'لیست اعضای ClubMan');
+    const text = serializeCafeMembersReadableText(scopedMembers, 'لیست اعضای GodClub');
     const copied = await copyTextToClipboard(text);
     if (copied.ok) {
       triggerHaptic('confirm', hapticEnabled);
@@ -1359,7 +1361,8 @@ export const CafeMembersScreen: React.FC<CafeMembersScreenProps> = ({
               title="فیلتر نمایش اعضا"
             >
               <Filter className="w-4 h-4" />
-              {hasAnyListFilter && (
+              {bulkDeleteMode && (<div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs"><div className="flex items-center gap-2"><button type="button" onClick={() => setBulkDeleteIds(bulkDeleteIds.length === filteredMembers.length ? [] : filteredMembers.map((m) => m.id))} className="px-2 py-1 rounded-lg bg-white dark:bg-[#121620] border border-rose-500/30 font-bold text-rose-700 dark:text-rose-300 cursor-pointer">{bulkDeleteIds.length === filteredMembers.length ? 'لغو همه' : 'انتخاب همه'}</button><span className="font-extrabold text-rose-800 dark:text-rose-200 tabular-nums">{toPersianDigits(bulkDeleteIds.length)} نفر انتخاب شده</span></div><button type="button" disabled={bulkDeleteIds.length === 0} onClick={() => { if (!window.confirm(`آیا از حذف ${toPersianDigits(bulkDeleteIds.length)} عضو انتخاب‌شده مطمئن هستید؟`)) return; bulkDeleteIds.forEach((id) => onDeleteMember(id)); setBackupBanner(`${toPersianDigits(bulkDeleteIds.length)} عضو با موفقیت حذف شدند.`); setBulkDeleteIds([]); setBulkDeleteMode(false); }} className="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 disabled:opacity-40 text-white font-extrabold cursor-pointer inline-flex items-center gap-1"><Trash2 className="w-3.5 h-3.5" /><span>حذف انتخاب‌شده‌ها</span></button></div>)}
+            {hasAnyListFilter && (
                 <span className="absolute top-1.5 right-1.5 w-1.5 h-1.5 rounded-full bg-amber-500" />
               )}
             </button>
@@ -1759,6 +1762,9 @@ export const CafeMembersScreen: React.FC<CafeMembersScreenProps> = ({
                     <span>لیست‌ها</span>
                   </button>
                 )}
+                {!isMinimalView && members.length > 0 && (
+                  <button type="button" onClick={() => { setBulkDeleteMode((p) => !p); setBulkDeleteIds([]); }} className={`min-h-11 px-2.5 rounded-xl border text-xs font-extrabold inline-flex items-center gap-1 cursor-pointer shrink-0 ${bulkDeleteMode ? 'border-rose-500 bg-rose-600 text-white' : 'border-rose-500/35 bg-rose-500/10 text-rose-700 dark:text-rose-300'}`}><Trash2 className="w-4 h-4 shrink-0" /><span className="hidden sm:inline">{bulkDeleteMode ? 'لغو انتخاب' : 'حذف گروهی'}</span></button>
+                )}
               </div>
             )}
 
@@ -1921,7 +1927,7 @@ export const CafeMembersScreen: React.FC<CafeMembersScreenProps> = ({
                       key={member.id}
                       className="py-2.5 first:pt-1 last:pb-1 flex items-center justify-between gap-2"
                     >
-                      <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                      <div className="flex items-center gap-2.5 min-w-0 flex-1">{bulkDeleteMode && (<input type="checkbox" checked={bulkDeleteIds.includes(member.id)} onChange={() => setBulkDeleteIds((prev) => prev.includes(member.id) ? prev.filter((x) => x !== member.id) : [...prev, member.id])} className="w-5 h-5 accent-rose-600 rounded cursor-pointer shrink-0" />)}
                         {memberPhones.length === 0 ? (
                           <button
                             type="button"
