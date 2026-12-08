@@ -1,178 +1,92 @@
-name: Build Native Mobile App (ClubMan - Android 8+ & iOS Ready)
+name: Build Native Mobile App (ClubMan - In-App Direct SMS & Android 8+)
 
 on:
   push:
-    branches: [ main, master ]
-  pull_request:
     branches: [ main, master ]
   workflow_dispatch:
 
 jobs:
   build-android:
-    name: Build ClubMan Android APK & AAB (API 26+)
     runs-on: ubuntu-latest
     timeout-minutes: 30
 
     steps:
-      - name: 1. Checkout Repository
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
 
-      - name: 2. Setup Node.js 22
-        uses: actions/setup-node@v4
+      - uses: actions/setup-node@v4
         with:
           node-version: '22'
 
-      - name: 3. Setup Java 21 (Temurin - Optimal for Capacitor)
-        uses: actions/setup-java@v5
+      - uses: actions/setup-java@v5
         with:
           distribution: 'temurin'
           java-version: '21'
 
-      - name: 4. Setup Android SDK (Android 8.0 API 26 to Android 15 API 35)
-        uses: android-actions/setup-android@v3
+      - uses: android-actions/setup-android@v3
         with:
           cmdline-tools-version: '20.0'
           accept-android-sdk-licenses: true
           packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
 
-      - name: 5. Install Dependencies & Ensure Native Plugins
+      - name: Install Dependencies
         run: |
           npm install --legacy-peer-deps --no-audit --no-fund
           npm install @capacitor/device@^6.0.1 capacitor-native-settings@^6.0.1 --legacy-peer-deps --no-audit --no-fund
 
-      - name: 6. Convert capacitor.config.ts to capacitor.config.json
+      - name: Convert Config & Enable Direct SMS
         run: |
           npx tsx -e '
             import fs from "node:fs";
             import config from "./capacitor.config.ts";
             fs.writeFileSync("capacitor.config.json", JSON.stringify(config, null, 2));
             fs.unlinkSync("capacitor.config.ts");
+            const p = "src/utils/mobileSms.ts";
+            if (fs.existsSync(p)) {
+              let c = fs.readFileSync(p, "utf8");
+              c = c.replace("preferredMode = '\''composer'\''", "preferredMode = '\''direct-android'\''");
+              c = c.replace("if (preferredMode !== '\''direct-android'\'') {", "if (preferredMode === '\''composer'\'') {");
+              fs.writeFileSync(p, c);
+            }
           '
 
-      - name: 7. Generate Web Icons & Build Production PWA (dist/)
+      - name: Build Production PWA
         run: |
-          if [ -f "scripts/generate-icons.mjs" ] && [ -f "public/app-icon.png" ]; then
-            npm run generate:icons
-          fi
+          [ -f "scripts/generate-icons.mjs" ] && [ -f "public/app-icon.png" ] && npm run generate:icons
           npm run build
         env:
           NODE_ENV: production
 
-      - name: 8. Initialize Android Platform
+      - name: Add Android & Generate Assets
         run: |
-          if [ ! -d "android" ]; then
-            npx cap add android
-          fi
-
-      - name: 9. Prepare Source Icon & Generate Native Android Icons & Splash Screens
-        run: |
+          [ ! -d "android" ] && npx cap add android
           mkdir -p assets
-          if [ ! -f "assets/icon-only.png" ] && [ -f "public/app-icon.png" ]; then
-            cp public/app-icon.png assets/icon-only.png
-          fi
-          if [ ! -f "assets/splash.png" ] && [ -f "public/app-icon.png" ]; then
-            cp public/app-icon.png assets/splash.png
-          fi
-          if [ -f "assets/icon-only.png" ]; then
-            npx capacitor-assets generate \
-              --iconBackgroundColor '#090B10' \
-              --iconBackgroundColorDark '#090B10' \
-              --splashBackgroundColor '#090B10' \
-              --splashBackgroundColorDark '#090B10' \
-              --android
-          fi
+          [ ! -f "assets/icon-only.png" ] && [ -f "public/app-icon.png" ] && cp public/app-icon.png assets/icon-only.png
+          [ ! -f "assets/splash.png" ] && [ -f "public/app-icon.png" ] && cp public/app-icon.png assets/splash.png
+          [ -f "assets/icon-only.png" ] && npx capacitor-assets generate --iconBackgroundColor '#090B10' --iconBackgroundColorDark '#090B10' --splashBackgroundColor '#090B10' --splashBackgroundColorDark '#090B10' --android
 
-      - name: 10. Configure Android 8+ (API 26), Dark Splash Theme & Permissions
+      - name: Inject Native SMS Bridge & Android 8+ Config
         run: |
-          node -e '
-            const fs = require("fs");
+          echo "cGFja2FnZSBpci5kaWFsb2d1ZWNsdWIuY2x1Ym1hbjsKaW1wb3J0IGFuZHJvaWQuTWFuaWZlc3Q7CmltcG9ydCBhbmRyb2lkLmNvbnRlbnQuSW50ZW50OwppbXBvcnQgYW5kcm9pZC5jb250ZW50LnBtLlBhY2thZ2VNYW5hZ2VyOwppbXBvcnQgYW5kcm9pZC5uZXQuVXJpOwppbXBvcnQgYW5kcm9pZC5vcy5CdW5kbGU7CmltcG9ydCBhbmRyb2lkLnByb3ZpZGVyLlNldHRpbmdzOwppbXBvcnQgYW5kcm9pZC50ZWxlcGhvbnkuU21zTWFuYWdlcjsKaW1wb3J0IGFuZHJvaWQud2Via2l0LkphdmFzY3JpcHRJbnRlcmZhY2U7CmltcG9ydCBhbmRyb2lkeC5jb3JlLmFwcC5BY3Rpdml0eUNvbXBhdDsKaW1wb3J0IGFuZHJvaWR4LmNvcmUuY29udGVudC5Db250ZXh0Q29tcGF0OwppbXBvcnQgY29tLmdldGNhcGFjaXRvci5CcmlkZ2VBY3Rpdml0eTsKaW1wb3J0IG9yZy5qc29uLkpTT05BcnJheTsKaW1wb3J0IG9yZy5qc29uLkpTT05PYmplY3Q7CmltcG9ydCBqYXZhLnV0aWwuQXJyYXlMaXN0OwpwdWJsaWMgY2xhc3MgTWFpbkFjdGl2aXR5IGV4dGVuZHMgQnJpZGdlQWN0aXZpdHkgewogIEBPdmVycmlkZSBwdWJsaWMgdm9pZCBvbkNyZWF0ZShCdW5kbGUgcykgewogICAgc3VwZXIub25DcmVhdGUocyk7CiAgICBpZiAodGhpcy5icmlkZ2UgIT0gbnVsbCAmJiB0aGlzLmJyaWRnZS5nZXRXZWJWaWV3KCkgIT0gbnVsbCkgewogICAgICB0aGlzLmJyaWRnZS5nZXRXZWJWaWV3KCkuYWRkSmF2YXNjcmlwdEludGVyZmFjZShuZXcgQnJpZGdlKCksICJDbHViTWFuQW5kcm9pZCIpOwogICAgfQogIH0KICBwdWJsaWMgY2xhc3MgQnJpZGdlIHsKICAgIEBKYXZhc2NyaXB0SW50ZXJmYWNlIHB1YmxpYyBTdHJpbmcgY2hlY2tQZXJtaXNzaW9uKFN0cmluZyBwKSB7CiAgICAgIHJldHVybiBDb250ZXh0Q29tcGF0LmNoZWNrU2VsZlBlcm1pc3Npb24oTWFpbkFjdGl2aXR5LnRoaXMsIHApID09IFBhY2thZ2VNYW5hZ2VyLlBFUk1JU1NJT05fR1JBTlRFRCA/ICJncmFudGVkIiA6ICJwcm9tcHQiOwogICAgfQogICAgQEphdmFzY3JpcHRJbnRlcmZhY2UgcHVibGljIGJvb2xlYW4gaGFzU21zUGVybWlzc2lvbigpIHsKICAgICAgcmV0dXJuIENvbnRleHRDb21wYXQuY2hlY2tTZWxmUGVybWlzc2lvbihNYWluQWN0aXZpdHkudGhpcywgTWFuaWZlc3QucGVybWlzc2lvbi5TRU5EX1NNUykgPT0gUGFja2FnZU1hbmFnZXIuUEVSTUlTU0lPTl9HUkFOVEVEOwogICAgfQogICAgQEphdmFzY3JpcHRJbnRlcmZhY2UgcHVibGljIFN0cmluZyByZXF1ZXN0UGVybWlzc2lvbihTdHJpbmcgcCkgewogICAgICBpZiAoaGFzU21zUGVybWlzc2lvbigpKSByZXR1cm4gImdyYW50ZWQiOwogICAgICBBY3Rpdml0eUNvbXBhdC5yZXF1ZXN0UGVybWlzc2lvbnMoTWFpbkFjdGl2aXR5LnRoaXMsIG5ldyBTdHJpbmdbe3B9LCAxMDEpOwogICAgICByZXR1cm4gInByb21wdCI7CiAgICB9CiAgICBA SmF2YXNjcmlwdEludGVyZmFjZSBwdWJsaWMgdm9pZCByZXF1ZXN0UGVybWlzc2lvbnMoU3RyaW5nIGopIHsKICAgICAgdHJ5IHsKICAgICAgICBKU09OQXJyYXkgYSA9IG5ldyBKU09OQXJyYXkoaik7CiAgICAgICAgU3RyaW5nW10gcCA9IG5ldyBTdHJpbmdbbS5sZW5ndGgoKV07CiAgICAgICAgZm9yIChpbnQgaSA9IDA7IGkgPCBwLmxlbmd0aDsgaSsrKSBwW2ldID0gYS5nZXRTdHJpbmcoaSk7CiAgICAgICAgQWN0aXZpdHlDb21wYXQucmVxdWVzdFBlcm1pc3Npb25zKE1haW5BY3Rpdml0eS50aGlzLCBwLCAxMDIpOwogICAgICB9IGNhdGNoIChFeGNlcHRpb24gZSkge30KICAgIH0KICAgIEBKYXZhc2NyaXB0SW50ZXJmYWNlIHB1YmxpYyBib29sZWFuIHNlbmRTbXMoU3RyaW5nIHBoLCBTdHJpbmcgbSkgewogICAgICB0cnkgewogICAgICAgIGlmICghaGFzU21zUGVybWlzc2lvbigpKSB7IEFjdGl2aXR5Q29tcGF0LnJlcXVlc3RQZXJtaXNzaW9ucyhNYWluQWN0aXZpdHkudGhpcywgbmV3IFN0cmluZ1tde01hbmlmZXN0LnBlcm1pc3Npb24uU0VORF9TTVN9LCAxMDMpOyByZXR1cm4gZmFsc2U7IH0KICAgICAgICBTbXNNYW5hZ2VyIHNtID0gYW5kcm9pZC5vcy5CdWlsZC5WRVJTSU9OLlNES19JTlQgPj0gMzEgPyBnZXRTeXN0ZW1TZXJ2aWNlKFNtc01hbmFnZXIuY2xhc3MpIDogU21zTWFuYWdlci5nZXREZWZhdWx0KCk7CiAgICAgICAgQXJyYXlMaXN0PFN0cmluZz4gcCA9IHNtLmRpdmlkZU1lc3NhZ2UobSk7CiAgICAgICAgc20uc2VuZE11bHRpcGFydFRleHRNZXNzYWdlKHBoLCBudWxsLCBwLCBudWxsLCBudWxsKTsKICAgICAgICByZXR1cm4gdHJ1ZTsKICAgICAgfSBjYXRjaCAoRXhjZXB0aW9uIGUpIHsgcmV0dXJuIGZhbHNlOyB9CiAgICB9CiAgICBA SmF2YXNjcmlwdEludGVyZmFjZSBwdWJsaWMgYm9vbGVhbiBzZW5kQmF0Y2hTbXMoU3RyaW5nIGopIHsKICAgICAgdHJ5IHsKICAgICAgICBpZiAoIWhhc1Ntc1Blcm1pc3Npb24oKSkgeyBBY3Rpdml0eUNvbXBhdC5yZXF1ZXN0UGVybWlzc2lvbnMoTWFpbkFjdGl2aXR5LnRoaXMsIG5ldyBTdHJpbmdbe01hbmlmZXN0LnBlcm1pc3Npb24uU0VORF9TTVN9LCAxMDQpOyByZXR1cm4gZmFsc2U7IH0KICAgICAgICBKU09OQXJyYXkgYSA9IG5ldyBKU09OQXJyYXkoaik7CiAgICAgICAgU21zTWFuYWdlciBzbSA9IGFuZHJvaWQub3MuQnVpbGQuVkVSU0lPTi5TREtfSU5UID49IDMxID8gZ2V0U3lzdGVtU2VydmljZShTbXNNYW5hZ2VyLmNsYXNzKSA6IFNtczE5TWFuYWdlci5nZXREZWZhdWx0KCk7CiAgICAgICAgZm9yIChpbnQgaSA9IDA7IGkgPCBhLmxlbmd0aCgpOyBpKyspIHsKICAgICAgICAgIEpTT05PYmplY3QgbyA9IGEuZ2V0SlNPTk9iamVjdChpKTsKICAgICAgICAgIEFycmF5TGlzdDxTdHJpbmc+IHAgPSBzbS5kaXZpZGVNZXNzYWdlKG8uZ2V0U3RyaW5nKCJtZXNzYWdlIikpOwogICAgICAgICAgc20uc2VuZE11bHRpcGFydFRleHRNZXNzYWdlKG8uZ2V0U3RyaW5nKCJwaG9uZSIpLCBudWxsLCBwLCBudWxsLCBudWxsKTsKICAgICAgICAgIFRocmVhZC5zbGVlcCgxNTApOwogICAgICAgIH0KICAgICAgICByZXR1cm4gdHJ1ZTsKICAgICAgfSBjYXRjaCAoRXhjZXB0aW9uIGUpIHsgcmV0dXJuIGZhbHNlOyB9CiAgICB9CiAgICBA SmF2YXNjcmlwdEludGVyZmFjZSBwdWJsaWMgdm9pZCBvcGVuQXBwU2V0dGluZ3MoKSB7CiAgICAgIEludGVudCBpID0gbmV3IEludGVudChTZXR0aW5ncy5BQ1RJT05fQVBQTElDQVRJT05fREVUQUlMU19TRVRUSU5HUyk7CiAgICAgIGkuc2V0RGF0YShVcmkuZnJvbVBhcnRzKCJwYWNrYWdlIiwgZ2V0UGFja2FnZU5hbWUoKSwgbnVsbCkpOwogICAgICBzdGFydEFjdGl2aXR5KGkpOwogICAgfQogIH0KfQo=" | base64 -d > android/app/src/main/java/ir/dialogueclub/clubman/MainActivity.java
+          sed -i 's/minSdkVersion = [0-9]*/minSdkVersion = 26/' android/variables.gradle
+          sed -i 's/<application/<uses-permission android:name="android.permission.SEND_SMS" \/>\n    <uses-permission android:name="android.permission.READ_PHONE_STATE" \/>\n    <uses-permission android:name="android.permission.READ_CONTACTS" \/>\n    <uses-permission android:name="android.permission.VIBRATE" \/>\n    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" \/>\n    <application/' android/app/src/main/AndroidManifest.xml
+          sed -i 's/AppTheme.NoActionBarLaunch"/AppTheme.NoActionBarLaunch"><item name="android:windowBackground">#090B10<\/item>/' android/app/src/main/res/values/styles.xml
 
-            // الف) تنظیم دقیق حداقل نسخه اندروید روی 8.0 (API 26)
-            const varsPath = "android/variables.gradle";
-            if (fs.existsSync(varsPath)) {
-              let vars = fs.readFileSync(varsPath, "utf8");
-              vars = vars.replace(/minSdkVersion\s*=\s*\d+/, "minSdkVersion = 26");
-              vars = vars.replace(/compileSdkVersion\s*=\s*\d+/, "compileSdkVersion = 35");
-              vars = vars.replace(/targetSdkVersion\s*=\s*\d+/, "targetSdkVersion = 34");
-              fs.writeFileSync(varsPath, vars);
-            }
-
-            // ب) حذف پرش سفید (White Flash) هنگام لود اپلیکیشن با تنظیم رنگ پس‌زمینه تیره در styles.xml
-            const stylesPath = "android/app/src/main/res/values/styles.xml";
-            if (fs.existsSync(stylesPath)) {
-              let styles = fs.readFileSync(stylesPath, "utf8");
-              if (!styles.includes("android:windowBackground")) {
-                styles = styles.replace(
-                  /<style name="AppTheme\.NoActionBarLaunch"[^>]*>/,
-                  `$& \n        <item name="android:windowBackground">#090B10</item>\n        <item name="android:statusBarColor">#090B10</item>\n        <item name="android:navigationBarColor">#090B10</item>`
-                );
-                fs.writeFileSync(stylesPath, styles);
-              }
-            }
-
-            // ج) افزودن مجوزهای ضروری و کاملاً سازگار با قوانین Google Play (بدون SEND_SMS)
-            const manifestPath = "android/app/src/main/AndroidManifest.xml";
-            if (fs.existsSync(manifestPath)) {
-              let manifest = fs.readFileSync(manifestPath, "utf8");
-              const permissions = [
-                `<uses-permission android:name="android.permission.INTERNET" />`,
-                `<uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />`,
-                `<uses-permission android:name="android.permission.READ_CONTACTS" />`,
-                `<uses-permission android:name="android.permission.VIBRATE" />`,
-                `<uses-permission android:name="android.permission.POST_NOTIFICATIONS" />`,
-                `<uses-permission android:name="android.permission.WAKE_LOCK" />`
-              ];
-              const missing = permissions.filter((p) => !manifest.includes(p));
-              if (missing.length > 0) {
-                manifest = manifest.replace("<application", missing.join("\n    ") + "\n\n    <application");
-              }
-              if (!manifest.includes("<queries>")) {
-                const queriesBlock = `    <queries>\n        <intent><action android:name="android.intent.action.DIAL" /></intent>\n        <intent><action android:name="android.intent.action.SENDTO" /><data android:scheme="smsto" /></intent>\n        <intent><action android:name="android.intent.action.VIEW" /><data android:scheme="https" /></intent>\n        <intent><action android:name="android.intent.action.VIEW" /><data android:scheme="tg" /></intent>\n    </queries>\n`;
-                manifest = manifest.replace("</manifest>", queriesBlock + "</manifest>");
-              }
-              fs.writeFileSync(manifestPath, manifest);
-            }
-          '
-
-      - name: 11. Sync Capacitor Android Project
-        run: npx cap sync android
-
-      - name: 12. Generate Signing Keystore for Release Build
-        working-directory: android/app
+      - name: Sync & Build APK/AAB
         run: |
-          keytool -genkey -v -keystore clubman-release.keystore \
-            -alias clubman -keyalg RSA -keysize 2048 -validity 10000 \
-            -storepass clubman2026 -keypass clubman2026 \
-            -dname "CN=DialogueClub, OU=Mobile, O=DialogueClub, L=Tehran, S=Tehran, C=IR"
-
-      - name: 13. Build Debug APK (Ready for Immediate Install)
-        working-directory: android
-        run: |
-          chmod +x gradlew
+          npx cap sync android
+          cd android/app && keytool -genkey -v -keystore clubman.keystore -alias clubman -keyalg RSA -keysize 2048 -validity 10000 -storepass clubman2026 -keypass clubman2026 -dname "CN=ClubMan, O=DialogueClub, C=IR"
+          cd .. && chmod +x gradlew
           ./gradlew assembleDebug --no-daemon
+          ./gradlew bundleRelease -Pandroid.injected.signing.store.file=$PWD/app/clubman.keystore -Pandroid.injected.signing.store.password=clubman2026 -Pandroid.injected.signing.key.alias=clubman -Pandroid.injected.signing.key.password=clubman2026 --no-daemon
 
-      - name: 14. Build Signed Release AAB (Store Ready)
-        working-directory: android
-        run: |
-          ./gradlew bundleRelease \
-            -Pandroid.injected.signing.store.file=$PWD/app/clubman-release.keystore \
-            -Pandroid.injected.signing.store.password=clubman2026 \
-            -Pandroid.injected.signing.key.alias=clubman \
-            -Pandroid.injected.signing.key.password=clubman2026 \
-            --no-daemon
-
-      - name: 15. Upload Debug APK Artifact
-        uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: ClubMan-Android8plus-Debug-APK
           path: android/app/build/outputs/apk/debug/app-debug.apk
-          retention-days: 30
 
-      - name: 16. Upload Release AAB Artifact (For Google Play / Cafe Bazaar / Myket)
-        uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: ClubMan-Android8plus-Release-AAB
           path: android/app/build/outputs/bundle/release/app-release.aab
-          retention-days: 30
