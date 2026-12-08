@@ -35,7 +35,6 @@ jobs:
           npm install --legacy-peer-deps --no-audit --no-fund
           npm install @capacitor/device@^6.0.1 capacitor-native-settings@^6.0.1 --legacy-peer-deps --no-audit --no-fund
           npx tsx scripts/patch-native.mjs
-
       - name: Build PWA & Android Assets
         run: |
           [ -f "scripts/generate-icons.mjs" ] && [ -f "public/app-icon.png" ] && npm run generate:icons
@@ -45,7 +44,7 @@ jobs:
           [ ! -f "assets/icon-only.png" ] && [ -f "public/app-icon.png" ] && cp public/app-icon.png assets/icon-only.png
           [ ! -f "assets/splash.png" ] && [ -f "public/app-icon.png" ] && cp public/app-icon.png assets/splash.png
           [ -f "assets/icon-only.png" ] && npx capacitor-assets generate --iconBackgroundColor '#090B10' --iconBackgroundColorDark '#090B10' --splashBackgroundColor '#090B10' --splashBackgroundColorDark '#090B10' --android
-          npx tsx scripts/patch-native.mjs
+          npx tsx scripts/patch-android.mjs
         env:
           NODE_ENV: production
 
