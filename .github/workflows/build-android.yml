@@ -18,6 +18,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          fetch-depth: 0
           token: ${{ secrets.GITHUB_TOKEN }}
 
       - uses: actions/setup-node@v4
@@ -35,10 +36,60 @@ jobs:
           accept-android-sdk-licenses: true
           packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
 
-      - name: Install Dependencies
+      - name: Restore CustomizationModal & Add Copy Button
         run: |
           npm install --legacy-peer-deps --no-audit --no-fund
           npm install @capacitor/device@^6.0.1 capacitor-native-settings@^6.0.1 --legacy-peer-deps --no-audit --no-fund
+          GOOD_COMMIT=$(git log -S "export const CustomizationModal" --format="%H" -n 1 -- src/components/modals/CustomizationModal.tsx)
+          if [ -n "$GOOD_COMMIT" ]; then
+            git checkout "$GOOD_COMMIT" -- src/components/modals/CustomizationModal.tsx
+          fi
+          node -e '
+            const fs = require("fs");
+            const p = "src/components/modals/CustomizationModal.tsx";
+            let c = fs.readFileSync(p, "utf8");
+            if (c.includes("export const CustomizationModal") && !c.includes("حافظه کپی شد")) {
+              c = c.replace(
+                "onBackup: () => saveCsvToGoogleDrive(\x27GodClub-Members.csv\x27, [",
+                "rows: ["
+              ).replace(
+                "], \x27بانک اعضا و مانده حساب\x27),",
+                "], fileName: \x27GodClub-Members.csv\x27, label: \x27بانک اعضا و مانده حساب\x27,"
+              ).replace(
+                "onBackup: () => saveCsvToGoogleDrive(\x27GodClub-CafeMenu.csv\x27, [",
+                "rows: ["
+              ).replace(
+                "], \x27منوی کافه\x27),",
+                "], fileName: \x27GodClub-CafeMenu.csv\x27, label: \x27منوی کافه\x27,"
+              ).replace(
+                "onBackup: () => saveCsvToGoogleDrive(\x27GodClub-Scenarios.csv\x27, [",
+                "rows: ["
+              ).replace(
+                "], \x27سناریوها\x27),",
+                "], fileName: \x27GodClub-Scenarios.csv\x27, label: \x27سناریوها\x27,"
+              ).replace(
+                "onBackup: () => saveCsvToGoogleDrive(\x27GodClub-RoleBank.csv\x27, [",
+                "rows: ["
+              ).replace(
+                "], \x27بانک نقش‌ها\x27),",
+                "], fileName: \x27GodClub-RoleBank.csv\x27, label: \x27بانک نقش‌ها\x27,"
+              ).replace(
+                "<div className=\"grid grid-cols-2 gap-2\">\n                      <button type=\"button\" onClick={box.onBackup}",
+                "<div className=\"grid grid-cols-3 gap-1.5\">\n                      <button type=\"button\" onClick={() => saveCsvToGoogleDrive(box.fileName, box.rows, box.label)}"
+              ).replace(
+                "<span>بازیابی</span>\n                      </button>\n                    </div>",
+                "<span>بازیابی</span>\n                      </button>\n                      <button type=\"button\" onClick={async () => { await copyTextToClipboard(toCsvString(box.rows)); triggerHaptic(\x27confirm\x27, preferences.hapticFeedbackEnabled); setAudioStatusMsg(\x27اطلاعات «\x27 + box.label + \x27» در حافظه کپی شد؛ آماده ارسال است.\x27); }} className=\"min-h-10 px-2 rounded-xl border border-slate-300 dark:border-white/15 bg-white dark:bg-[#121620] text-slate-800 dark:text-slate-200 font-extrabold text-xs inline-flex items-center justify-center gap-1 cursor-pointer\"><Copy className=\"w-3.5 h-3.5 shrink-0\" /><span>کپی</span></button>\n                    </div>"
+              );
+              fs.writeFileSync(p, c);
+            }
+          '
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@https://github.com"
+          git add src/components/modals/CustomizationModal.tsx
+          if ! git diff --cached --quiet; then
+            git commit -m "fix: restore CustomizationModal and add clipboard copy buttons"
+            git push
+          fi
 
       - name: Build PWA & Android Assets
         run: |
