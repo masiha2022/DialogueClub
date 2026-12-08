@@ -2798,10 +2798,10 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
                   },
                   {
                     title: '۴. بانک نقش‌ها',
-                    count: toPersianDigits(customBankRoles.length) + ' نقش',
+                    count: toPersianDigits((customBankRoles).length) + ' نقش',
                     rows: [
                       ['ID', 'Name', 'Team', 'Description'],
-                      ...customBankRoles.map((r) => [r.id, r.name, r.team, r.description || '']),
+                      ...(customBankRoles).map((r) => [r.id, r.name, r.team, r.description || '']),
                     ], fileName: 'GodClub-RoleBank.csv', label: 'بانک نقش‌ها',
                     onRestore: () => openCsvFromGoogleDrive((txt) => {
                       try {
