@@ -128,7 +128,7 @@ patchFile('src/utils/mobilePermissions.ts', [
     'const res = await new Promise((r) => { if (bridge.checkPermission(manifestPerm) === "granted") { r("granted"); return; } (window as any).__onPermResult = (st: string) => r(st); bridge.requestPermission(manifestPerm); setTimeout(() => r(bridge.checkPermission(manifestPerm)), 2000); });',
   ],
 ]);
-// ۷. همگام‌سازی ناهمگام (بدون سیاه شدن صفحه) با گوگل‌شیت + حذف دکمه‌های اضافی بانک اعضا
+// ۷. همگام‌سازی مستقیم با گوگل‌شیت (بدون dynamic import و بدون سیاه شدن صفحه) + حذف دکمه‌های اضافی
 patchFile('src/utils/googleSheetsSync.ts', [
   [
     'export async function prepareGoogleSheetSyncPlan(params: {',
@@ -166,6 +166,15 @@ const custModalPath = 'src/components/modals/CustomizationModal.tsx';
 if (fs.existsSync(custModalPath)) {
   let cm = fs.readFileSync(custModalPath, 'utf8');
 
+  cm = cm.replace(
+    'prepareGoogleSheetSyncPlan,\n} from \'../../utils/googleSheetsSync\';',
+    'fetchPublicGoogleSheetCsv,\n  prepareGoogleSheetSyncPlan,\n} from \'../../utils/googleSheetsSync\';'
+  );
+  cm = cm.replace(
+    'downloadCafeMembersBackup,\n  parseCafeMembersImport,',
+    'downloadCafeMembersBackup,\n  mergeCafeMembers,\n  parseCafeMembersImport,'
+  );
+
   const startMarker = '<button\n                    type="button"\n                    disabled={cafeMembers.length === 0}\n                    onClick={() => void handleCopyMembersBackup()}';
   const endMarker = '{/* Minimal URL Sync & Google Sheets Two-Way Sync */}';
   const sIdx = cm.indexOf(startMarker);
@@ -190,8 +199,6 @@ if (fs.existsSync(custModalPath)) {
       if (tok) { await runGoogleSheetSyncPlan(trimmed, tok); return; }
       setIsSyncingUrl(true); setUrlSyncError(null);
       try {
-        const { fetchPublicGoogleSheetCsv } = await import('../../utils/googleSheetsSync');
-        const { mergeCafeMembers } = await import('../../utils/cafeMembersBackup');
         const csv = await fetchPublicGoogleSheetCsv(trimmed);
         const remoteList = parseCafeMembersImport(csv);
         const mergedRes = mergeCafeMembers(cafeMembers, remoteList);
