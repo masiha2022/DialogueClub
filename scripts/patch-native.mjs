@@ -119,7 +119,7 @@ patchFile('src/utils/mobilePermissions.ts', [
   ["if (key === 'contacts' && plugins.Contacts?.checkPermissions) {", "if (key === 'contacts') { if (bridge && typeof bridge.hasContactsPermission === 'function' && bridge.hasContactsPermission()) return 'granted'; } if (key === 'contacts' && plugins.Contacts?.checkPermissions) {"],
 ]);
 
-// ۵. حذف گروهی اعضا در CafeMembersScreen.tsx
+// ۵. حذف گروهی اعضا + حذف دکمه‌های پشتیبان موازی از صفحه اعضای کلاب
 const membersScreenPath = 'src/components/screens/CafeMembersScreen.tsx';
 if (fs.existsSync(membersScreenPath)) {
   let ms = fs.readFileSync(membersScreenPath, 'utf8');
@@ -136,38 +136,69 @@ if (fs.existsSync(membersScreenPath)) {
     '<div className="flex items-center gap-2.5 min-w-0 flex-1">',
     `<div className="flex items-center gap-2.5 min-w-0 flex-1">{bulkDeleteMode && (<input type="checkbox" checked={bulkDeleteIds.includes(member.id)} onChange={() => setBulkDeleteIds((prev) => prev.includes(member.id) ? prev.filter((x) => x !== member.id) : [...prev, member.id])} className="w-5 h-5 accent-rose-600 rounded cursor-pointer shrink-0" />)}`
   );
+  ms = ms.replace(/<button[\s\S]*?handleExportBackup[\s\S]*?<\/button>/, '');
+  ms = ms.replace(/<label[\s\S]*?handleImportFile[\s\S]*?<\/label>/, '');
   fs.writeFileSync(membersScreenPath, ms);
 }
-// ۶. پشتیبان و بازیابی مستقیم فایل‌های مستقل روی Google Drive (از طریق انتخابگر بومی سیستم‌عامل)
+// ۶. پشتیبان و بازیابی یکپارچه CSV (قابل ویرایش در Google Sheets) مستقیم در Google Drive + حذف موارد موازی
 const custModalPath = 'src/components/modals/CustomizationModal.tsx';
 if (fs.existsSync(custModalPath)) {
   let cm = fs.readFileSync(custModalPath, 'utf8');
+
+  cm = cm.replace(/<button[\s\S]*?handleExportCafeMenu[\s\S]*?<\/button>/, '');
+  cm = cm.replace(/<label[\s\S]*?handleImportCafeMenuFile[\s\S]*?<\/label>/, '');
 
   cm = cm.replace(
     'const [syncUrlInput, setSyncUrlInput] = useState(preferences.membersSyncUrl ?? \'\');',
     `const [syncUrlInput, setSyncUrlInput] = useState(preferences.membersSyncUrl ?? '');
 
-  const saveBackupFileToDrive = async (fileName: string, content: string, label: string) => {
+  const toCsvString = (rows: any[][]) =>
+    rows.map((r) => r.map((c) => '"' + String(c ?? '').replace(/"/g, '""') + '"').join(',')).join('\\r\\n');
+
+  const parseCsvRows = (text: string): string[][] => {
+    const out: string[][] = [];
+    let row: string[] = [];
+    let cell = '';
+    let inQuotes = false;
+    for (let i = 0; i < text.length; i++) {
+      const ch = text[i];
+      if (inQuotes) {
+        if (ch === '"' && text[i + 1] === '"') { cell += '"'; i++; }
+        else if (ch === '"') inQuotes = false;
+        else cell += ch;
+      } else {
+        if (ch === '"') inQuotes = true;
+        else if (ch === ',') { row.push(cell); cell = ''; }
+        else if (ch === '\\r') { /* skip */ }
+        else if (ch === '\\n') { row.push(cell); out.push(row); row = []; cell = ''; }
+        else cell += ch;
+      }
+    }
+    if (cell.length > 0 || row.length > 0) { row.push(cell); out.push(row); }
+    return out;
+  };
+
+  const saveCsvToGoogleDrive = (fileName: string, rows: any[][], label: string) => {
+    const csvContent = toCsvString(rows);
     const nb = (window as any).GodClubAndroid;
     if (nb && typeof nb.saveDocument === 'function') {
       const cbId = 'save_' + Date.now();
       (window as any)[cbId] = (ok: boolean, msg: string) => {
         delete (window as any)[cbId];
-        if (ok) { triggerHaptic('confirm', preferences.hapticFeedbackEnabled); setAudioStatusMsg('پشتیبان «' + label + '» در Google Drive / حافظه ذخیره شد.'); }
+        if (ok) { triggerHaptic('confirm', preferences.hapticFeedbackEnabled); setAudioStatusMsg('پشتیبان «' + label + '» با موفقیت در Google Drive ذخیره شد.'); }
         else if (msg) setAudioStatusMsg(msg);
       };
-      nb.saveDocument(fileName, content, cbId);
+      nb.saveDocument(fileName, csvContent, cbId);
       return;
     }
-    const blob = new Blob([content], { type: 'application/json;charset=utf-8' });
+    const blob = new Blob(['\\uFEFF' + csvContent], { type: 'text/csv;charset=utf-8' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
     a.download = fileName;
     a.click();
-    setAudioStatusMsg('فایل پشتیبان «' + label + '» آماده شد.');
   };
 
-  const openBackupFileFromDrive = async (onLoaded: (text: string) => void) => {
+  const openCsvFromGoogleDrive = (onLoaded: (text: string) => void) => {
     const nb = (window as any).GodClubAndroid;
     if (nb && typeof nb.openDocument === 'function') {
       const cbId = 'open_' + Date.now();
@@ -181,78 +212,105 @@ if (fs.existsSync(custModalPath)) {
     }
     const inp = document.createElement('input');
     inp.type = 'file';
-    inp.accept = '.json,.csv,.txt';
-    inp.onchange = async () => {
-      const f = inp.files?.[0];
-      if (f) onLoaded(await f.text());
-    };
+    inp.accept = '.csv,.txt,.json';
+    inp.onchange = async () => { const f = inp.files?.[0]; if (f) onLoaded(await f.text()); };
     inp.click();
   };`
   );
-
   const dataStart = '{/* Cafe Members Export & Import / Merge */}';
   const dataEnd = '{/* Mobile Permissions (Minimal) */}';
   const dStartIdx = cm.indexOf(dataStart);
   const dEndIdx = cm.indexOf(dataEnd);
 
   if (dStartIdx !== -1 && dEndIdx !== -1 && dEndIdx > dStartIdx) {
-    const fourBackupsUi = `{/* پشتیبان و بازیابی مستقل روی Google Drive برای ۴ بخش مجزا */}
+    const unifiedDriveBackupsUi = `{/* مرکز یکپارچه پشتیبان و بازیابی CSV روی Google Drive */}
               <section className="space-y-2.5">
                 {[
                   {
                     title: '۱. بانک اعضا و مانده حساب',
                     count: toPersianDigits(cafeMembers.length) + ' عضو',
-                    onBackup: () => void saveBackupFileToDrive('GodClub-Members.json', JSON.stringify({ type: 'godclub-members', version: 1, members: cafeMembers }, null, 2), 'بانک اعضا و مانده حساب'),
-                    onRestore: () => void openBackupFileFromDrive((txt) => {
+                    onBackup: () => saveCsvToGoogleDrive('GodClub-Members.csv', [
+                      ['Name', 'Mob', 'Gender', 'BirthDate', 'Balance', 'Des', 'ID'],
+                      ...cafeMembers.map((m) => [m.name, (m.phones && m.phones.length ? m.phones.join(', ') : m.phone) || '', m.gender || '', m.birthDate || '', m.accountBalance ?? 0, m.notes || '', m.id]),
+                    ], 'بانک اعضا و مانده حساب'),
+                    onRestore: () => openCsvFromGoogleDrive((txt) => {
                       try {
+                        const rows = parseCsvRows(txt);
                         const parsed = parseCafeMembersImport(txt);
-                        const summary = onImportCafeMembers(parsed, 'replace');
-                        triggerHaptic('confirm', preferences.hapticFeedbackEnabled);
-                        setAudioStatusMsg('بانک اعضا و مانده حساب بازیابی شد (' + toPersianDigits(summary.totalCount) + ' عضو).');
+                        if (rows.length > 1) {
+                          const headers = rows[0].map((h) => h.trim().toLowerCase());
+                          const balIdx = headers.findIndex((h) => h === 'balance' || h.includes('مانده') || h.includes('حساب'));
+                          const enriched = parsed.map((member, idx) => {
+                            const cols = rows[idx + 1] || [];
+                            const rawBal = balIdx !== -1 ? Number(String(cols[balIdx] ?? '').replace(/[^\\d.-]/g, '')) : NaN;
+                            return Number.isFinite(rawBal) ? { ...member, accountBalance: rawBal } : member;
+                          });
+                          const summary = onImportCafeMembers(enriched, 'replace');
+                          triggerHaptic('confirm', preferences.hapticFeedbackEnabled);
+                          setAudioStatusMsg('بانک اعضا و مانده حساب از Google Drive بازیابی شد (' + toPersianDigits(summary.totalCount) + ' عضو).');
+                        }
                       } catch (e: any) { setAudioStatusMsg(e?.message || 'فایل اعضا معتبر نیست.'); }
                     }),
                   },
                   {
                     title: '۲. منوی کافه',
                     count: toPersianDigits(cafeMenu.length) + ' آیتم',
-                    onBackup: () => void saveBackupFileToDrive('GodClub-CafeMenu.json', JSON.stringify({ type: 'godclub-menu', version: 1, menu: cafeMenu }, null, 2), 'منوی کافه'),
-                    onRestore: () => void openBackupFileFromDrive((txt) => {
+                    onBackup: () => saveCsvToGoogleDrive('GodClub-CafeMenu.csv', [
+                      ['Name', 'Category', 'Price', 'ID'],
+                      ...cafeMenu.map((item) => [item.name, item.category, item.price, item.id]),
+                    ], 'منوی کافه'),
+                    onRestore: () => openCsvFromGoogleDrive((txt) => {
                       try {
-                        const obj = JSON.parse(txt);
-                        const list = Array.isArray(obj) ? obj : Array.isArray(obj?.menu) ? obj.menu : parseCafeMenuImport(txt);
+                        const list = parseCafeMenuImport(txt);
                         onUpdateCafeMenu(list);
                         triggerHaptic('confirm', preferences.hapticFeedbackEnabled);
-                        setAudioStatusMsg('منوی کافه بازیابی شد (' + toPersianDigits(list.length) + ' آیتم).');
+                        setAudioStatusMsg('منوی کافه از Google Drive بازیابی شد (' + toPersianDigits(list.length) + ' آیتم).');
                       } catch (e: any) { setAudioStatusMsg(e?.message || 'فایل منوی کافه معتبر نیست.'); }
                     }),
                   },
                   {
                     title: '۳. سناریوها',
                     count: toPersianDigits(scenarios.length) + ' سناریو',
-                    onBackup: () => void saveBackupFileToDrive('GodClub-Scenarios.json', JSON.stringify({ type: 'godclub-scenarios', version: 1, scenarios }, null, 2), 'سناریوها'),
-                    onRestore: () => void openBackupFileFromDrive((txt) => {
+                    onBackup: () => saveCsvToGoogleDrive('GodClub-Scenarios.csv', [
+                      ['ID', 'Name', 'Description', 'RolesJSON'],
+                      ...scenarios.map((s) => [s.id, s.name, s.description || '', JSON.stringify(s.roles || [])]),
+                    ], 'سناریوها'),
+                    onRestore: () => openCsvFromGoogleDrive((txt) => {
                       try {
-                        const obj = JSON.parse(txt);
-                        const list = Array.isArray(obj) ? obj : Array.isArray(obj?.scenarios) ? obj.scenarios : null;
-                        if (!list) throw new Error('فایل سناریو معتبر نیست.');
-                        onRestoreFullBackup({ scenarios: list, customBankRoles, cafeMembers, cafeOrderColumns: orderColumns, cafeMenu, homeLobbyPlayers, preferences });
+                        const rows = parseCsvRows(txt);
+                        if (rows.length < 2) throw new Error('فایل سناریوها خالی است.');
+                        const nextScenarios = rows.slice(1).filter((r) => r[1]).map((r, i) => ({
+                          id: r[0] || ('sc-' + Date.now() + '-' + i),
+                          name: r[1].trim(),
+                          description: r[2] || '',
+                          roles: r[3] ? JSON.parse(r[3]) : [],
+                        }));
+                        onRestoreFullBackup({ scenarios: nextScenarios, customBankRoles, cafeMembers, cafeOrderColumns: orderColumns, cafeMenu, homeLobbyPlayers, preferences });
                         triggerHaptic('confirm', preferences.hapticFeedbackEnabled);
-                        setAudioStatusMsg('سناریوها بازیابی شدند (' + toPersianDigits(list.length) + ' سناریو).');
+                        setAudioStatusMsg('سناریوها از Google Drive بازیابی شدند (' + toPersianDigits(nextScenarios.length) + ' سناریو).');
                       } catch (e: any) { setAudioStatusMsg(e?.message || 'فایل سناریوها معتبر نیست.'); }
                     }),
                   },
                   {
                     title: '۴. بانک نقش‌ها',
                     count: toPersianDigits(customBankRoles.length) + ' نقش',
-                    onBackup: () => void saveBackupFileToDrive('GodClub-RoleBank.json', JSON.stringify({ type: 'godclub-roles', version: 1, customBankRoles }, null, 2), 'بانک نقش‌ها'),
-                    onRestore: () => void openBackupFileFromDrive((txt) => {
+                    onBackup: () => saveCsvToGoogleDrive('GodClub-RoleBank.csv', [
+                      ['ID', 'Name', 'Team', 'Description'],
+                      ...customBankRoles.map((r) => [r.id, r.name, r.team, r.description || '']),
+                    ], 'بانک نقش‌ها'),
+                    onRestore: () => openCsvFromGoogleDrive((txt) => {
                       try {
-                        const obj = JSON.parse(txt);
-                        const list = Array.isArray(obj) ? obj : Array.isArray(obj?.customBankRoles) ? obj.customBankRoles : null;
-                        if (!list) throw new Error('فایل بانک نقش‌ها معتبر نیست.');
-                        onRestoreFullBackup({ scenarios, customBankRoles: list, cafeMembers, cafeOrderColumns: orderColumns, cafeMenu, homeLobbyPlayers, preferences });
+                        const rows = parseCsvRows(txt);
+                        if (rows.length < 2) throw new Error('فایل بانک نقش‌ها خالی است.');
+                        const nextRoles = rows.slice(1).filter((r) => r[1]).map((r, i) => ({
+                          id: r[0] || ('role-' + Date.now() + '-' + i),
+                          name: r[1].trim(),
+                          team: (r[2] === 'mafia' || r[2] === 'independent' ? r[2] : 'citizen') as 'citizen' | 'mafia' | 'independent',
+                          description: r[3] || '',
+                        }));
+                        onRestoreFullBackup({ scenarios, customBankRoles: nextRoles, cafeMembers, cafeOrderColumns: orderColumns, cafeMenu, homeLobbyPlayers, preferences });
                         triggerHaptic('confirm', preferences.hapticFeedbackEnabled);
-                        setAudioStatusMsg('بانک نقش‌ها بازیابی شد (' + toPersianDigits(list.length) + ' نقش).');
+                        setAudioStatusMsg('بانک نقش‌ها از Google Drive بازیابی شد (' + toPersianDigits(nextRoles.length) + ' نقش).');
                       } catch (e: any) { setAudioStatusMsg(e?.message || 'فایل بانک نقش‌ها معتبر نیست.'); }
                     }),
                   },
@@ -277,7 +335,15 @@ if (fs.existsSync(custModalPath)) {
               </section>
 
               `;
-    cm = cm.slice(0, dStartIdx) + fourBackupsUi + cm.slice(dEndIdx);
+    cm = cm.slice(0, dStartIdx) + unifiedDriveBackupsUi + cm.slice(dEndIdx);
   }
+
+  const fullBackupStart = '{/* Full App Backup */}';
+  const fStartIdx = cm.indexOf(fullBackupStart);
+  if (fStartIdx !== -1) {
+    const fEndIdx = cm.indexOf('</section>', fStartIdx);
+    if (fEndIdx !== -1) cm = cm.slice(0, fStartIdx) + cm.slice(fEndIdx + 10);
+  }
+
   fs.writeFileSync(custModalPath, cm);
 }
