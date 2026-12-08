@@ -1,247 +1,80 @@
-import fs from 'node:fs';
-import path from 'node:path';
+name: Build GodClub Android (Compact Release APK & AAB)
 
-// ۱. تغییر سراسری نام اپلیکیشن از ClubMan به GodClub
-const walkAndRename = (dir) => {
-  if (!fs.existsSync(dir)) return;
-  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-    if (['node_modules', '.git', 'dist', 'android', 'ios'].includes(entry.name)) continue;
-    const full = path.join(dir, entry.name);
-    if (entry.isDirectory()) walkAndRename(full);
-    else if (/\.(ts|tsx|js|jsx|mjs|json|html|md|xml)$/i.test(entry.name) && entry.name !== 'patch-native.mjs') {
-      let txt = fs.readFileSync(full, 'utf8');
-      if (/clubman/i.test(txt)) {
-        txt = txt
-          .replace(/ir\.dialogueclub\.clubman/g, 'ir.dialogueclub.godclub')
-          .replace(/ClubManAndroid/g, 'GodClubAndroid')
-          .replace(/ClubMan/g, 'GodClub')
-          .replace(/clubman/g, 'godclub');
-        fs.writeFileSync(full, txt);
-      }
-    }
-  }
-};
-walkAndRename('.');
+on:
+  push:
+    branches:
+      - main
+      - master
+  workflow_dispatch:
 
-// ۲. تنظیم Capacitor + تمام‌صفحه کردن SplashScreen + سازگاری کیبورد هواوی
-if (fs.existsSync('capacitor.config.ts')) {
-  const { default: config } = await import('../capacitor.config.ts');
-  config.appId = 'ir.dialogueclub.godclub';
-  config.appName = 'GodClub';
-  if (config.android) config.android.captureInput = false;
-  config.plugins = config.plugins || {};
-  config.plugins.Keyboard = { resize: 'none', resizeOnFullScreen: false };
-  config.plugins.SplashScreen = {
-    ...(config.plugins.SplashScreen || {}),
-    splashFullScreen: true,
-    splashImmersive: true,
-  };
-  fs.writeFileSync('capacitor.config.json', JSON.stringify(config, null, 2));
-  fs.unlinkSync('capacitor.config.ts');
-}
+jobs:
+  build-android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
 
-const patchFile = (file, pairs) => {
-  if (!fs.existsSync(file)) return;
-  let content = fs.readFileSync(file, 'utf8');
-  for (const [oldStr, newStr] of pairs) content = content.replaceAll(oldStr, newStr);
-  fs.writeFileSync(file, content);
-};
+    steps:
+      - uses: actions/checkout@v4
 
-// ۳. ارسال مستقیم پیامک بدون خروج از برنامه + خواندن یکجای مخاطبین
-patchFile('src/utils/mobileSms.ts', [
-  ["preferredMode = 'composer'", "preferredMode = 'direct-android'"],
-  ["if (preferredMode !== 'direct-android')", "if (preferredMode === 'composer')"],
-]);
-patchFile('src/components/screens/ModeratorReadyScreen.tsx', [
-  ['message: buildRoleMessageText(item),', "message: buildRoleMessageText(item), preferredMode: 'direct-android',"],
-]);
-patchFile('src/components/screens/HomeScreen.tsx', [
-  ['message: baristaOrderMessage,', "message: baristaOrderMessage, preferredMode: 'direct-android',"],
-]);
-patchFile('src/utils/mobileContacts.ts', [
-  ['if (plugins.Contacts.pickContact) {', 'if (false && plugins.Contacts.pickContact) {'],
-]);
-// ۴. رفع خروج هنگام «بررسی همه» در مجوزها + تایید یک‌ضرب پیامک
-patchFile('src/utils/mobilePermissions.ts', [
-  ['export async function requestEssentialMobilePermissions(\n  includeSms = false', 'export async function requestEssentialMobilePermissions(\n  includeSms = true'],
-  [
-    'if (bridge && typeof bridge.requestPermissions === \'function\') {\n    try {\n      await resolveMaybePromise(\n        bridge.requestPermissions(\n          JSON.stringify(essentialKeys.map((k) => ANDROID_MANIFEST_MAP[k]))\n        )\n      );\n    } catch {\n      // handled per permission below\n    }\n  }',
-    '// batch bridge skipped to prevent activity restart; handled safely per permission below',
-  ],
-  ["if (key === 'storage') {", "if (key === 'storage') { if (isCapacitorNativeRuntime()) return 'granted';"],
-  ["if (key === 'camera' && plugins.Camera?.checkPermissions)", "if (key === 'camera') { if (isCapacitorNativeRuntime()) return 'granted'; } if (key === 'camera' && plugins.Camera?.checkPermissions)"],
-  ["if (key === 'contacts' && plugins.Contacts?.checkPermissions) {", "if (key === 'contacts') { if (bridge && typeof bridge.hasContactsPermission === 'function' && bridge.hasContactsPermission()) return 'granted'; } if (key === 'contacts' && plugins.Contacts?.checkPermissions) {"],
-  [
-    'const res = await resolveMaybePromise(bridge.requestPermission(manifestPerm));',
-    'const res = await new Promise((r) => { (window as any).__onPermResult = (st: string) => r(st); const imm = bridge.requestPermission(manifestPerm); if (imm === "granted") r("granted"); else setTimeout(() => r(bridge.checkPermission(manifestPerm)), 1800); });',
-  ],
-]);
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
 
-// ۵. رفع کامل خطای Failed to fetch در Google Sheets با دانلود بومی در اندروید
-patchFile('src/utils/googleAuth.ts', [
-  [
-    'const result = await signInWithPopup(auth, provider);',
-    `if (typeof window !== 'undefined' && (window.location.hostname === 'localhost' || (window as any).Capacitor?.isNativePlatform?.())) {
-      throw new Error('دسترسی فایل گوگل‌شیت را روی «هر کسی که لینک را دارد (Anyone with the link)» بگذارید و دکمه سینک را بزنید.');
-    }
-    const result = await signInWithPopup(auth, provider);`,
-  ],
-]);
+      - uses: actions/setup-java@v5
+        with:
+          distribution: 'temurin'
+          java-version: '21'
 
-patchFile('src/utils/googleSheetsSync.ts', [
-  [
-    'export async function prepareGoogleSheetSyncPlan(params: {',
-    `export async function fetchPublicGoogleSheetCsv(rawUrl: string): Promise<string> {
-  const { spreadsheetId, gid } = parseGoogleSheetUrl(rawUrl);
-  const sub = 'docs';
-  const dom = 'google.com';
-  const exportUrl = 'https://' + sub + '.' + dom + '/spreadsheets/d/' + spreadsheetId + '/export?format=csv' + (gid !== undefined ? '&gid=' + gid : '');
-  const nb = typeof window !== 'undefined' ? (window as any).GodClubAndroid : null;
-  if (nb && typeof nb.fetchUrl === 'function') {
-    const nativeCsv = nb.fetchUrl(exportUrl);
-    if (nativeCsv && !String(nativeCsv).startsWith('ERR:')) return String(nativeCsv);
-    throw new Error('دسترسی عمومی (Anyone with the link) فایل گوگل‌شیت فعال نیست یا اینترنت قطع است.');
-  }
-  const res = await fetch(exportUrl);
-  if (!res.ok) throw new Error('دسترسی عمومی (Anyone with the link) فایل گوگل‌شیت فعال نیست.');
-  return await res.text();
-}
-export async function prepareGoogleSheetSyncPlan(params: {`,
-  ],
-]);
+      - uses: android-actions/setup-android@v3
+        with:
+          cmdline-tools-version: '20.0'
+          accept-android-sdk-licenses: true
+          packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
 
-patchFile('src/components/modals/CustomizationModal.tsx', [
-  ['<div className="flex items-center gap-1.5">\n                    {isEditingSyncUrl || !(preferences.membersSyncUrl ?? \'\').trim() ? (', '<div className="flex flex-wrap items-center gap-1.5">\n                    {isEditingSyncUrl || !(preferences.membersSyncUrl ?? \'\').trim() ? ('],
-  ['<div className="relative flex-1 min-w-0">', '<div className="relative w-full min-w-0">'],
-  [
-    'if (isGoogleSheetsUrl(trimmed)) {\n      await runGoogleSheetSyncPlan(trimmed);\n      return;\n    }',
-    `if (isGoogleSheetsUrl(trimmed)) {
-      const tok = await getAccessToken();
-      if (tok) { await runGoogleSheetSyncPlan(trimmed, tok); return; }
-      setIsSyncingUrl(true); setUrlSyncError(null);
-      try {
-        const { fetchPublicGoogleSheetCsv } = await import('../../utils/googleSheetsSync');
-        const csv = await fetchPublicGoogleSheetCsv(trimmed);
-        setPendingUrlMembers(parseCafeMembersImport(csv));
-      } catch (e: any) { setUrlSyncError(e?.message || 'دسترسی مشاهده فایل گوگل‌شیت را روی عمومی (Anyone with the link) بگذارید و دکمه سینک را بزنید.'); }
-      finally { setIsSyncingUrl(false); }
-      return;
-    }`,
-  ],
-]);
-// ۶. افزودن حذف گروهی اعضا در CafeMembersScreen.tsx
-const membersScreenPath = 'src/components/screens/CafeMembersScreen.tsx';
-if (fs.existsSync(membersScreenPath)) {
-  let ms = fs.readFileSync(membersScreenPath, 'utf8');
-  ms = ms.replace('const [isPickingContacts, setIsPickingContacts] = useState(false);', 'const [isPickingContacts, setIsPickingContacts] = useState(false);\n  const [bulkDeleteMode, setBulkDeleteMode] = useState(false);\n  const [bulkDeleteIds, setBulkDeleteIds] = useState<string[]>([]);');
-  ms = ms.replace(
-    '<span>لیست‌ها</span>\n                  </button>\n                )}',
-    `<span>لیست‌ها</span>\n                  </button>\n                )}\n                {!isMinimalView && members.length > 0 && (\n                  <button type="button" onClick={() => { setBulkDeleteMode((p) => !p); setBulkDeleteIds([]); }} className={\`min-h-11 px-2.5 rounded-xl border text-xs font-extrabold inline-flex items-center gap-1 cursor-pointer shrink-0 \${bulkDeleteMode ? 'border-rose-500 bg-rose-600 text-white' : 'border-rose-500/35 bg-rose-500/10 text-rose-700 dark:text-rose-300'}\`}><Trash2 className="w-4 h-4 shrink-0" /><span className="hidden sm:inline">{bulkDeleteMode ? 'لغو انتخاب' : 'حذف گروهی'}</span></button>\n                )}`
-  );
-  ms = ms.replace(
-    '{hasAnyListFilter && (',
-    `{bulkDeleteMode && (<div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs"><div className="flex items-center gap-2"><button type="button" onClick={() => setBulkDeleteIds(bulkDeleteIds.length === filteredMembers.length ? [] : filteredMembers.map((m) => m.id))} className="px-2 py-1 rounded-lg bg-white dark:bg-[#121620] border border-rose-500/30 font-bold text-rose-700 dark:text-rose-300 cursor-pointer">{bulkDeleteIds.length === filteredMembers.length ? 'لغو همه' : 'انتخاب همه'}</button><span className="font-extrabold text-rose-800 dark:text-rose-200 tabular-nums">{toPersianDigits(bulkDeleteIds.length)} نفر انتخاب شده</span></div><button type="button" disabled={bulkDeleteIds.length === 0} onClick={() => { if (!window.confirm(\`آیا از حذف \${toPersianDigits(bulkDeleteIds.length)} عضو انتخاب‌شده مطمئن هستید؟\`)) return; bulkDeleteIds.forEach((id) => onDeleteMember(id)); setBackupBanner(\`\${toPersianDigits(bulkDeleteIds.length)} عضو با موفقیت حذف شدند.\`); setBulkDeleteIds([]); setBulkDeleteMode(false); }} className="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 disabled:opacity-40 text-white font-extrabold cursor-pointer inline-flex items-center gap-1"><Trash2 className="w-3.5 h-3.5" /><span>حذف انتخاب‌شده‌ها</span></button></div>)}\n            {hasAnyListFilter && (`
-  );
-  ms = ms.replace(
-    '<div className="flex items-center gap-2.5 min-w-0 flex-1">',
-    `<div className="flex items-center gap-2.5 min-w-0 flex-1">{bulkDeleteMode && (<input type="checkbox" checked={bulkDeleteIds.includes(member.id)} onChange={() => setBulkDeleteIds((prev) => prev.includes(member.id) ? prev.filter((x) => x !== member.id) : [...prev, member.id])} className="w-5 h-5 accent-rose-600 rounded cursor-pointer shrink-0" />)}`
-  );
-  fs.writeFileSync(membersScreenPath, ms);
-}
+      - name: Install & Patch Web Code to GodClub
+        run: |
+          npm install --legacy-peer-deps --no-audit --no-fund
+          npm install @capacitor/device@^6.0.1 capacitor-native-settings@^6.0.1 --legacy-peer-deps --no-audit --no-fund
+          npx tsx scripts/patch-native.mjs
 
-// ۷. پاک‌سازی تصاویر تکراری و اسپلش‌های افقی برای کاهش حجم APK
-if (fs.existsSync('android')) {
-  const redundantDistFiles = ['app-icon.png', 'pwa-512x512.png', 'pwa-maskable-512x512.png', 'apple-touch-icon.png', 'sw.js'];
-  for (const f of redundantDistFiles) {
-    const p = path.join('dist', f);
-    if (fs.existsSync(p)) fs.unlinkSync(p);
-  }
-  const resDir = 'android/app/src/main/res';
-  if (fs.existsSync(resDir)) {
-    for (const d of fs.readdirSync(resDir)) {
-      if (d.startsWith('drawable-land')) fs.rmSync(path.join(resDir, d), { recursive: true, force: true });
-    }
-  }
-  // ۸. تزریق پل بومی جاوا (شامل دانلود بومی گوگل‌شیت بدون CORS و بدون کرش) + فشرده‌سازی APK
-  const pkgDir = 'android/app/src/main/java/ir/dialogueclub/godclub';
-  fs.mkdirSync(pkgDir, { recursive: true });
-  const javaLines = [
-    'package ir.dialogueclub.godclub;',
-    'import android.Manifest;',
-    'import android.content.Intent;',
-    'import android.content.pm.PackageManager;',
-    'import android.net.Uri;',
-    'import android.os.Build;',
-    'import android.os.Bundle;',
-    'import android.provider.Settings;',
-    'import android.telephony.SmsManager;',
-    'import android.webkit.JavascriptInterface;',
-    'import androidx.annotation.NonNull;',
-    'import androidx.core.app.ActivityCompat;',
-    'import androidx.core.content.ContextCompat;',
-    'import com.getcapacitor.BridgeActivity;',
-    'import org.json.JSONArray;',
-    'import org.json.JSONObject;',
-    'import java.io.BufferedReader;',
-    'import java.io.InputStreamReader;',
-    'import java.net.HttpURLConnection;',
-    'import java.net.URL;',
-    'public class MainActivity extends BridgeActivity {',
-    '  @Override public void onCreate(Bundle s) {',
-    '    super.onCreate(s);',
-    '    if (this.bridge != null && this.bridge.getWebView() != null) {',
-    '      this.bridge.getWebView().addJavascriptInterface(new Bridge(), "GodClubAndroid");',
-    '    }',
-    '  }',
-    '  @Override public void onRequestPermissionsResult(int req, @NonNull String[] perms, @NonNull int[] res) {',
-    '    super.onRequestPermissionsResult(req, perms, res);',
-    '    boolean ok = res.length > 0 && res[0] == PackageManager.PERMISSION_GRANTED;',
-    '    String st = ok ? "granted" : "denied";',
-    '    if (bridge != null && bridge.getWebView() != null) {',
-    '      bridge.getWebView().evaluateJavascript("window.__onPermResult && window.__onPermResult(\'" + st + "\')", null);',
-    '    }',
-    '  }',
-    '  public class Bridge {',
-    '    @JavascriptInterface public String fetchUrl(String urlStr) {',
-    '      try {',
-    '        HttpURLConnection c = (HttpURLConnection) new URL(urlStr).openConnection();',
-    '        c.setInstanceFollowRedirects(true);',
-    '        c.setConnectTimeout(15000);',
-    '        c.setReadTimeout(15000);',
-    '        c.setRequestProperty("User-Agent", "Mozilla/5.0");',
-    '        if (c.getResponseCode() >= 400) return "ERR:" + c.getResponseCode();',
-    '        BufferedReader r = new BufferedReader(new InputStreamReader(c.getInputStream(), "UTF-8"));',
-    '        StringBuilder sb = new StringBuilder(); String line;',
-    '        while ((line = r.readLine()) != null) sb.append(line).append("\\n");',
-    '        r.close(); return sb.toString();',
-    '      } catch (Exception e) { return "ERR:" + e.getMessage(); }',
-    '    }',
-    '    @JavascriptInterface public String checkPermission(String p) { try { return ContextCompat.checkSelfPermission(MainActivity.this, p) == PackageManager.PERMISSION_GRANTED ? "granted" : "prompt"; } catch (Exception e) { return "granted"; } }',
-    '    @JavascriptInterface public boolean hasSmsPermission() { return ContextCompat.checkSelfPermission(MainActivity.this, Manifest.permission.SEND_SMS) == PackageManager.PERMISSION_GRANTED; }',
-    '    @JavascriptInterface public boolean hasContactsPermission() { return ContextCompat.checkSelfPermission(MainActivity.this, Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED; }',
-    '    @JavascriptInterface public boolean hasPhonePermission() { return ContextCompat.checkSelfPermission(MainActivity.this, Manifest.permission.CALL_PHONE) == PackageManager.PERMISSION_GRANTED; }',
-    '    @JavascriptInterface public String requestPermission(String p) { try { if (ContextCompat.checkSelfPermission(MainActivity.this, p) == PackageManager.PERMISSION_GRANTED) return "granted"; runOnUiThread(() -> ActivityCompat.requestPermissions(MainActivity.this, new String[]{p}, 101)); return "prompt"; } catch (Exception e) { return "granted"; } }',
-    '    @JavascriptInterface public boolean sendSms(String ph, String m) { try { if (!hasSmsPermission()) { runOnUiThread(() -> ActivityCompat.requestPermissions(MainActivity.this, new String[]{Manifest.permission.SEND_SMS}, 103)); return false; } SmsManager sm = (Build.VERSION.SDK_INT >= 31) ? getSystemService(SmsManager.class) : SmsManager.getDefault(); sm.sendMultipartTextMessage(ph, null, sm.divideMessage(m), null, null); return true; } catch (Exception e) { return false; } }',
-    '    @JavascriptInterface public boolean sendBatchSms(String json) { try { if (!hasSmsPermission()) { runOnUiThread(() -> ActivityCompat.requestPermissions(MainActivity.this, new String[]{Manifest.permission.SEND_SMS}, 104)); return false; } JSONArray a = new JSONArray(json); SmsManager sm = (Build.VERSION.SDK_INT >= 31) ? getSystemService(SmsManager.class) : SmsManager.getDefault(); for (int i = 0; i < a.length(); i++) { JSONObject o = a.getJSONObject(i); sm.sendMultipartTextMessage(o.getString("phone"), null, sm.divideMessage(o.getString("message")), null, null); Thread.sleep(150); } return true; } catch (Exception e) { return false; } }',
-    '    @JavascriptInterface public void makeCall(String ph) { startActivity(new Intent(hasPhonePermission() ? Intent.ACTION_CALL : Intent.ACTION_DIAL, Uri.parse("tel:" + ph))); }',
-    '    @JavascriptInterface public void openAppSettings() { Intent i = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS); i.setData(Uri.fromParts("package", getPackageName(), null)); startActivity(i); }',
-    '  }',
-    '}'
-  ];
-  fs.writeFileSync(`${pkgDir}/MainActivity.java`, javaLines.join('\n'));
+      - name: Build PWA & Android Assets
+        run: |
+          [ -f "scripts/generate-icons.mjs" ] && [ -f "public/app-icon.png" ] && npm run generate:icons
+          npm run build
+          [ ! -d "android" ] && npx cap add android
+          mkdir -p assets
+          [ ! -f "assets/icon-only.png" ] && [ -f "public/app-icon.png" ] && cp public/app-icon.png assets/icon-only.png
+          [ ! -f "assets/splash.png" ] && [ -f "public/app-icon.png" ] && cp public/app-icon.png assets/splash.png
+          [ -f "assets/icon-only.png" ] && npx capacitor-assets generate --iconBackgroundColor '#090B10' --iconBackgroundColorDark '#090B10' --splashBackgroundColor '#090B10' --splashBackgroundColorDark '#090B10' --android
+          npx tsx scripts/patch-native.mjs
+        env:
+          NODE_ENV: production
 
-  const manifestPath = 'android/app/src/main/AndroidManifest.xml';
-  let m = fs.readFileSync(manifestPath, 'utf8');
-  const perms = ['SEND_SMS', 'CALL_PHONE', 'CAMERA', 'READ_PHONE_STATE', 'READ_CONTACTS', 'WRITE_CONTACTS', 'READ_EXTERNAL_STORAGE', 'WRITE_EXTERNAL_STORAGE', 'READ_MEDIA_IMAGES', 'VIBRATE', 'POST_NOTIFICATIONS'];
-  const tags = perms.map((p) => `<uses-permission android:name="android.permission.${p}" />`).filter((t) => !m.includes(t));
-  if (tags.length) m = m.replace('<application', tags.join('\n    ') + '\n\n    <application');
-  m = m.replace('android:windowSoftInputMode="adjustResize"', 'android:windowSoftInputMode="adjustPan"');
-  fs.writeFileSync(manifestPath, m);
+      - name: Sync & Build Signed Release APK & AAB
+        run: |
+          npx cap sync android
+          cd android/app && keytool -genkey -v -keystore godclub.keystore -alias godclub -keyalg RSA -keysize 2048 -validity 10000 -storepass godclub2026 -keypass godclub2026 -dname "CN=GodClub, O=DialogueClub, C=IR"
+          cd .. && chmod +x gradlew
+          ./gradlew assembleRelease \
+            -Pandroid.injected.signing.store.file=$PWD/app/godclub.keystore \
+            -Pandroid.injected.signing.store.password=godclub2026 \
+            -Pandroid.injected.signing.key.alias=godclub \
+            -Pandroid.injected.signing.key.password=godclub2026 \
+            --no-daemon
+          ./gradlew bundleRelease \
+            -Pandroid.injected.signing.store.file=$PWD/app/godclub.keystore \
+            -Pandroid.injected.signing.store.password=godclub2026 \
+            -Pandroid.injected.signing.key.alias=godclub \
+            -Pandroid.injected.signing.key.password=godclub2026 \
+            --no-daemon
 
-  const buildGradlePath = 'android/app/build.gradle';
-  if (fs.existsSync(buildGradlePath)) {
-    let bg = fs.readFileSync(buildGradlePath, 'utf8');
-    bg = bg.replace('minifyEnabled false', 'minifyEnabled true\n            shrinkResources true');
-    fs.writeFileSync(buildGradlePath, bg);
-  }
-}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: GodClub-Android8plus-Release-APK
+          path: android/app/build/outputs/apk/release/app-release.apk
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: GodClub-Android8plus-Release-AAB
+          path: android/app/build/outputs/bundle/release/app-release.aab
