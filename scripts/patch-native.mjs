@@ -23,7 +23,7 @@ const walkAndRename = (dir) => {
 };
 walkAndRename('.');
 
-// ۲. تنظیم Capacitor + سازگاری کیبورد هواوی (EMUI)
+// ۲. تنظیم Capacitor + تمام‌صفحه کردن SplashScreen + سازگاری کیبورد هواوی
 if (fs.existsSync('capacitor.config.ts')) {
   const { default: config } = await import('../capacitor.config.ts');
   config.appId = 'ir.dialogueclub.godclub';
@@ -31,6 +31,11 @@ if (fs.existsSync('capacitor.config.ts')) {
   if (config.android) config.android.captureInput = false;
   config.plugins = config.plugins || {};
   config.plugins.Keyboard = { resize: 'none', resizeOnFullScreen: false };
+  config.plugins.SplashScreen = {
+    ...(config.plugins.SplashScreen || {}),
+    splashFullScreen: true,
+    splashImmersive: true,
+  };
   fs.writeFileSync('capacitor.config.json', JSON.stringify(config, null, 2));
   fs.unlinkSync('capacitor.config.ts');
 }
@@ -56,24 +61,28 @@ patchFile('src/components/screens/HomeScreen.tsx', [
 patchFile('src/utils/mobileContacts.ts', [
   ['if (plugins.Contacts.pickContact) {', 'if (false && plugins.Contacts.pickContact) {'],
 ]);
-// ۴. رفع کرش دکمه «بررسی همه» + تایید یک‌ضرب پیامک و تمام مجوزها
+// ۴. رفع خروج هنگام «بررسی همه» در مجوزها + تایید یک‌ضرب پیامک
 patchFile('src/utils/mobilePermissions.ts', [
   ['export async function requestEssentialMobilePermissions(\n  includeSms = false', 'export async function requestEssentialMobilePermissions(\n  includeSms = true'],
+  [
+    'if (bridge && typeof bridge.requestPermissions === \'function\') {\n    try {\n      await resolveMaybePromise(\n        bridge.requestPermissions(\n          JSON.stringify(essentialKeys.map((k) => ANDROID_MANIFEST_MAP[k]))\n        )\n      );\n    } catch {\n      // handled per permission below\n    }\n  }',
+    '// batch bridge skipped to prevent activity restart; handled safely per permission below',
+  ],
   ["if (key === 'storage') {", "if (key === 'storage') { if (isCapacitorNativeRuntime()) return 'granted';"],
   ["if (key === 'camera' && plugins.Camera?.checkPermissions)", "if (key === 'camera') { if (isCapacitorNativeRuntime()) return 'granted'; } if (key === 'camera' && plugins.Camera?.checkPermissions)"],
   ["if (key === 'contacts' && plugins.Contacts?.checkPermissions) {", "if (key === 'contacts') { if (bridge && typeof bridge.hasContactsPermission === 'function' && bridge.hasContactsPermission()) return 'granted'; } if (key === 'contacts' && plugins.Contacts?.checkPermissions) {"],
   [
     'const res = await resolveMaybePromise(bridge.requestPermission(manifestPerm));',
-    'const res = await new Promise((r) => { (window as any).__onPermResult = (st: string) => r(st); const imm = bridge.requestPermission(manifestPerm); if (imm === "granted") r("granted"); else setTimeout(() => r(bridge.checkPermission(manifestPerm)), 2000); });',
+    'const res = await new Promise((r) => { (window as any).__onPermResult = (st: string) => r(st); const imm = bridge.requestPermission(manifestPerm); if (imm === "granted") r("granted"); else setTimeout(() => r(bridge.checkPermission(manifestPerm)), 1800); });',
   ],
 ]);
 
-// ۵. رفع خطای Google Sign-In در محیط https://localhost اندروید + سینک Google Sheets
+// ۵. رفع کامل خطای Failed to fetch در Google Sheets با دانلود بومی در اندروید
 patchFile('src/utils/googleAuth.ts', [
   [
     'const result = await signInWithPopup(auth, provider);',
     `if (typeof window !== 'undefined' && (window.location.hostname === 'localhost' || (window as any).Capacitor?.isNativePlatform?.())) {
-      throw new Error('ورود پاپ‌آپ گوگل روی localhost اندروید مجاز نیست. دسترسی فایل گوگل‌شیت را روی «هر کسی که لینک را دارد (Anyone with the link)» بگذارید و دکمه سینک را بزنید.');
+      throw new Error('دسترسی فایل گوگل‌شیت را روی «هر کسی که لینک را دارد (Anyone with the link)» بگذارید و دکمه سینک را بزنید.');
     }
     const result = await signInWithPopup(auth, provider);`,
   ],
@@ -84,7 +93,15 @@ patchFile('src/utils/googleSheetsSync.ts', [
     'export async function prepareGoogleSheetSyncPlan(params: {',
     `export async function fetchPublicGoogleSheetCsv(rawUrl: string): Promise<string> {
   const { spreadsheetId, gid } = parseGoogleSheetUrl(rawUrl);
-  const exportUrl = 'https://google.com' + spreadsheetId + '/export?format=csv' + (gid !== undefined ? '&gid=' + gid : '');
+  const sub = 'docs';
+  const dom = 'google.com';
+  const exportUrl = 'https://' + sub + '.' + dom + '/spreadsheets/d/' + spreadsheetId + '/export?format=csv' + (gid !== undefined ? '&gid=' + gid : '');
+  const nb = typeof window !== 'undefined' ? (window as any).GodClubAndroid : null;
+  if (nb && typeof nb.fetchUrl === 'function') {
+    const nativeCsv = nb.fetchUrl(exportUrl);
+    if (nativeCsv && !String(nativeCsv).startsWith('ERR:')) return String(nativeCsv);
+    throw new Error('دسترسی عمومی (Anyone with the link) فایل گوگل‌شیت فعال نیست یا اینترنت قطع است.');
+  }
   const res = await fetch(exportUrl);
   if (!res.ok) throw new Error('دسترسی عمومی (Anyone with the link) فایل گوگل‌شیت فعال نیست.');
   return await res.text();
@@ -132,8 +149,20 @@ if (fs.existsSync(membersScreenPath)) {
   fs.writeFileSync(membersScreenPath, ms);
 }
 
-// ۷. تزریق پل بومی جاوا (بدون کرش در requestPermissions) + فشرده‌سازی APK
+// ۷. پاک‌سازی تصاویر تکراری و اسپلش‌های افقی برای کاهش حجم APK
 if (fs.existsSync('android')) {
+  const redundantDistFiles = ['app-icon.png', 'pwa-512x512.png', 'pwa-maskable-512x512.png', 'apple-touch-icon.png', 'sw.js'];
+  for (const f of redundantDistFiles) {
+    const p = path.join('dist', f);
+    if (fs.existsSync(p)) fs.unlinkSync(p);
+  }
+  const resDir = 'android/app/src/main/res';
+  if (fs.existsSync(resDir)) {
+    for (const d of fs.readdirSync(resDir)) {
+      if (d.startsWith('drawable-land')) fs.rmSync(path.join(resDir, d), { recursive: true, force: true });
+    }
+  }
+  // ۸. تزریق پل بومی جاوا (شامل دانلود بومی گوگل‌شیت بدون CORS و بدون کرش) + فشرده‌سازی APK
   const pkgDir = 'android/app/src/main/java/ir/dialogueclub/godclub';
   fs.mkdirSync(pkgDir, { recursive: true });
   const javaLines = [
@@ -153,7 +182,10 @@ if (fs.existsSync('android')) {
     'import com.getcapacitor.BridgeActivity;',
     'import org.json.JSONArray;',
     'import org.json.JSONObject;',
-    'import java.util.ArrayList;',
+    'import java.io.BufferedReader;',
+    'import java.io.InputStreamReader;',
+    'import java.net.HttpURLConnection;',
+    'import java.net.URL;',
     'public class MainActivity extends BridgeActivity {',
     '  @Override public void onCreate(Bundle s) {',
     '    super.onCreate(s);',
@@ -170,12 +202,25 @@ if (fs.existsSync('android')) {
     '    }',
     '  }',
     '  public class Bridge {',
+    '    @JavascriptInterface public String fetchUrl(String urlStr) {',
+    '      try {',
+    '        HttpURLConnection c = (HttpURLConnection) new URL(urlStr).openConnection();',
+    '        c.setInstanceFollowRedirects(true);',
+    '        c.setConnectTimeout(15000);',
+    '        c.setReadTimeout(15000);',
+    '        c.setRequestProperty("User-Agent", "Mozilla/5.0");',
+    '        if (c.getResponseCode() >= 400) return "ERR:" + c.getResponseCode();',
+    '        BufferedReader r = new BufferedReader(new InputStreamReader(c.getInputStream(), "UTF-8"));',
+    '        StringBuilder sb = new StringBuilder(); String line;',
+    '        while ((line = r.readLine()) != null) sb.append(line).append("\\n");',
+    '        r.close(); return sb.toString();',
+    '      } catch (Exception e) { return "ERR:" + e.getMessage(); }',
+    '    }',
     '    @JavascriptInterface public String checkPermission(String p) { try { return ContextCompat.checkSelfPermission(MainActivity.this, p) == PackageManager.PERMISSION_GRANTED ? "granted" : "prompt"; } catch (Exception e) { return "granted"; } }',
     '    @JavascriptInterface public boolean hasSmsPermission() { return ContextCompat.checkSelfPermission(MainActivity.this, Manifest.permission.SEND_SMS) == PackageManager.PERMISSION_GRANTED; }',
     '    @JavascriptInterface public boolean hasContactsPermission() { return ContextCompat.checkSelfPermission(MainActivity.this, Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED; }',
     '    @JavascriptInterface public boolean hasPhonePermission() { return ContextCompat.checkSelfPermission(MainActivity.this, Manifest.permission.CALL_PHONE) == PackageManager.PERMISSION_GRANTED; }',
     '    @JavascriptInterface public String requestPermission(String p) { try { if (ContextCompat.checkSelfPermission(MainActivity.this, p) == PackageManager.PERMISSION_GRANTED) return "granted"; runOnUiThread(() -> ActivityCompat.requestPermissions(MainActivity.this, new String[]{p}, 101)); return "prompt"; } catch (Exception e) { return "granted"; } }',
-    '    @JavascriptInterface public void requestPermissions(String json) { try { JSONArray a = new JSONArray(json); ArrayList<String> list = new ArrayList<>(); for (int i = 0; i < a.length(); i++) { String perm = a.getString(i); if (ContextCompat.checkSelfPermission(MainActivity.this, perm) != PackageManager.PERMISSION_GRANTED) list.add(perm); } if (!list.isEmpty()) { String[] arr = list.toArray(new String[0]); runOnUiThread(() -> ActivityCompat.requestPermissions(MainActivity.this, arr, 102)); } } catch (Exception ignored) {} }',
     '    @JavascriptInterface public boolean sendSms(String ph, String m) { try { if (!hasSmsPermission()) { runOnUiThread(() -> ActivityCompat.requestPermissions(MainActivity.this, new String[]{Manifest.permission.SEND_SMS}, 103)); return false; } SmsManager sm = (Build.VERSION.SDK_INT >= 31) ? getSystemService(SmsManager.class) : SmsManager.getDefault(); sm.sendMultipartTextMessage(ph, null, sm.divideMessage(m), null, null); return true; } catch (Exception e) { return false; } }',
     '    @JavascriptInterface public boolean sendBatchSms(String json) { try { if (!hasSmsPermission()) { runOnUiThread(() -> ActivityCompat.requestPermissions(MainActivity.this, new String[]{Manifest.permission.SEND_SMS}, 104)); return false; } JSONArray a = new JSONArray(json); SmsManager sm = (Build.VERSION.SDK_INT >= 31) ? getSystemService(SmsManager.class) : SmsManager.getDefault(); for (int i = 0; i < a.length(); i++) { JSONObject o = a.getJSONObject(i); sm.sendMultipartTextMessage(o.getString("phone"), null, sm.divideMessage(o.getString("message")), null, null); Thread.sleep(150); } return true; } catch (Exception e) { return false; } }',
     '    @JavascriptInterface public void makeCall(String ph) { startActivity(new Intent(hasPhonePermission() ? Intent.ACTION_CALL : Intent.ACTION_DIAL, Uri.parse("tel:" + ph))); }',
