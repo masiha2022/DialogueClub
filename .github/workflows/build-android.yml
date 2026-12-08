@@ -1,4 +1,4 @@
-name: Build Native Mobile App (ClubMan - In-App Direct SMS & Android 8+)
+name: Build ClubMan Android (Direct SMS & Full Permissions)
 
 on:
   push:
@@ -12,153 +12,37 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
-
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-
       - uses: actions/setup-java@v5
         with:
           distribution: 'temurin'
           java-version: '21'
-
       - uses: android-actions/setup-android@v3
         with:
           cmdline-tools-version: '20.0'
           accept-android-sdk-licenses: true
           packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
 
-      - name: Install Dependencies
+      - name: Install & Patch Web Code
         run: |
           npm install --legacy-peer-deps --no-audit --no-fund
           npm install @capacitor/device@^6.0.1 capacitor-native-settings@^6.0.1 --legacy-peer-deps --no-audit --no-fund
+          npx tsx scripts/patch-native.mjs
 
-      - name: Convert Config & Enable Direct SMS
-        run: |
-          npx tsx -e '
-            import fs from "node:fs";
-            import config from "./capacitor.config.ts";
-            fs.writeFileSync("capacitor.config.json", JSON.stringify(config, null, 2));
-            fs.unlinkSync("capacitor.config.ts");
-            const p = "src/utils/mobileSms.ts";
-            if (fs.existsSync(p)) {
-              let c = fs.readFileSync(p, "utf8");
-              c = c.replace("preferredMode = '\''composer'\''", "preferredMode = '\''direct-android'\''");
-              c = c.replace("if (preferredMode !== '\''direct-android'\'') {", "if (preferredMode === '\''composer'\'') {");
-              fs.writeFileSync(p, c);
-            }
-          '
-
-      - name: Build Production PWA
+      - name: Build PWA & Android Assets
         run: |
           [ -f "scripts/generate-icons.mjs" ] && [ -f "public/app-icon.png" ] && npm run generate:icons
           npm run build
-        env:
-          NODE_ENV: production
-
-      - name: Add Android & Generate Assets
-        run: |
           [ ! -d "android" ] && npx cap add android
           mkdir -p assets
           [ ! -f "assets/icon-only.png" ] && [ -f "public/app-icon.png" ] && cp public/app-icon.png assets/icon-only.png
           [ ! -f "assets/splash.png" ] && [ -f "public/app-icon.png" ] && cp public/app-icon.png assets/splash.png
           [ -f "assets/icon-only.png" ] && npx capacitor-assets generate --iconBackgroundColor '#090B10' --iconBackgroundColorDark '#090B10' --splashBackgroundColor '#090B10' --splashBackgroundColorDark '#090B10' --android
-
-      - name: Inject Native SMS Bridge & Android 8+ Config
-        run: |
-          cat << 'EOF' > android/app/src/main/java/ir/dialogueclub/clubman/MainActivity.java
-          package ir.dialogueclub.clubman;
-          import android.Manifest;
-          import android.content.Intent;
-          import android.content.pm.PackageManager;
-          import android.net.Uri;
-          import android.os.Build;
-          import android.os.Bundle;
-          import android.provider.Settings;
-          import android.telephony.SmsManager;
-          import android.webkit.JavascriptInterface;
-          import androidx.core.app.ActivityCompat;
-          import androidx.core.content.ContextCompat;
-          import com.getcapacitor.BridgeActivity;
-          import org.json.JSONArray;
-          import org.json.JSONObject;
-          import java.util.ArrayList;
-
-          public class MainActivity extends BridgeActivity {
-              @Override
-              public void onCreate(Bundle s) {
-                  super.onCreate(s);
-                  if (this.bridge != null && this.bridge.getWebView() != null) {
-                      this.bridge.getWebView().addJavascriptInterface(new Bridge(), "ClubManAndroid");
-                  }
-              }
-              public class Bridge {
-                  @JavascriptInterface
-                  public String checkPermission(String p) {
-                      return ContextCompat.checkSelfPermission(MainActivity.this, p) == PackageManager.PERMISSION_GRANTED ? "granted" : "prompt";
-                  }
-                  @JavascriptInterface
-                  public boolean hasSmsPermission() {
-                      return ContextCompat.checkSelfPermission(MainActivity.this, Manifest.permission.SEND_SMS) == PackageManager.PERMISSION_GRANTED;
-                  }
-                  @JavascriptInterface
-                  public String requestPermission(String p) {
-                      if (ContextCompat.checkSelfPermission(MainActivity.this, p) == PackageManager.PERMISSION_GRANTED) return "granted";
-                      ActivityCompat.requestPermissions(MainActivity.this, new String[]{p}, 101);
-                      return "prompt";
-                  }
-                  @JavascriptInterface
-                  public void requestPermissions(String json) {
-                      try {
-                          JSONArray arr = new JSONArray(json);
-                          String[] perms = new String[arr.length()];
-                          for (int i = 0; i < arr.length(); i++) perms[i] = arr.getString(i);
-                          ActivityCompat.requestPermissions(MainActivity.this, perms, 102);
-                      } catch (Exception ignored) {}
-                  }
-                  @JavascriptInterface
-                  public boolean sendSms(String phone, String msg) {
-                      try {
-                          if (!hasSmsPermission()) {
-                              ActivityCompat.requestPermissions(MainActivity.this, new String[]{Manifest.permission.SEND_SMS}, 103);
-                              return false;
-                          }
-                          SmsManager sm = (Build.VERSION.SDK_INT >= 31) ? MainActivity.this.getSystemService(SmsManager.class) : SmsManager.getDefault();
-                          ArrayList<String> parts = sm.divideMessage(msg);
-                          sm.sendMultipartTextMessage(phone, null, parts, null, null);
-                          return true;
-                      } catch (Exception e) { return false; }
-                  }
-                  @JavascriptInterface
-                  public boolean sendBatchSms(String itemsJson) {
-                      try {
-                          if (!hasSmsPermission()) {
-                              ActivityCompat.requestPermissions(MainActivity.this, new String[]{Manifest.permission.SEND_SMS}, 104);
-                              return false;
-                          }
-                          JSONArray arr = new JSONArray(itemsJson);
-                          SmsManager sm = (Build.VERSION.SDK_INT >= 31) ? MainActivity.this.getSystemService(SmsManager.class) : SmsManager.getDefault();
-                          for (int i = 0; i < arr.length(); i++) {
-                              JSONObject o = arr.getJSONObject(i);
-                              ArrayList<String> parts = sm.divideMessage(o.getString("message"));
-                              sm.sendMultipartTextMessage(o.getString("phone"), null, parts, null, null);
-                              Thread.sleep(150);
-                          }
-                          return true;
-                      } catch (Exception e) { return false; }
-                  }
-                  @JavascriptInterface
-                  public void openAppSettings() {
-                      Intent i = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
-                      i.setData(Uri.fromParts("package", getPackageName(), null));
-                      startActivity(i);
-                  }
-              }
-          }
-          EOF
-          sed -i 's/minSdkVersion = [0-9]*/minSdkVersion = 26/' android/variables.gradle
-          sed -i 's/<application/<uses-permission android:name="android.permission.SEND_SMS" \/>\n    <uses-permission android:name="android.permission.READ_PHONE_STATE" \/>\n    <uses-permission android:name="android.permission.READ_CONTACTS" \/>\n    <uses-permission android:name="android.permission.VIBRATE" \/>\n    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" \/>\n    <application/' android/app/src/main/AndroidManifest.xml
-          sed -i 's/AppTheme.NoActionBarLaunch"/AppTheme.NoActionBarLaunch"><item name="android:windowBackground">#090B10<\/item>/' android/app/src/main/res/values/styles.xml
+          npx tsx scripts/patch-native.mjs
+        env:
+          NODE_ENV: production
 
       - name: Sync & Build APK/AAB
         run: |
