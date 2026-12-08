@@ -1,11 +1,11 @@
 import type { CapacitorConfig } from '@capacitor/cli';
 
 /**
- * Capacitor configuration for ClubMan (Android-only, Android 8+ / API 26 compatible).
+ * Capacitor configuration for GodClub (Android-only, Android 8+ / API 26 compatible).
  */
 const config: CapacitorConfig = {
-  appId: 'ir.dialogueclub.clubman',
-  appName: 'ClubMan',
+  appId: 'ir.dialogueclub.GodClub',
+  appName: 'GodClub',
   webDir: 'dist',
   bundledWebRuntime: false,
   server: {
