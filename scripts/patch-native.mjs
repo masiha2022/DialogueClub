@@ -72,7 +72,14 @@ const patchFile = (file, pairs) => {
   fs.writeFileSync(file, content);
 };
 
-// ۴. ارسال مستقیم پیامک + افزودن نام سناریو به پیامک توزیع نقش + خواندن یکجای مخاطبین
+// ۴. اتصال لوگوی بالای صفحه به app-icon.png + تغییر حرف جایگزین به G
+patchFile('src/components/BrandLogo.tsx', [
+  ['/assets/aistudio/image_83_94a76e37.png', '/app-icon.png'],
+  ['>C<', '>G<'],
+  ["'C'", "'G'"],
+]);
+
+// ۵. ارسال مستقیم پیامک + افزودن نام سناریو به پیامک توزیع نقش + خواندن یکجای مخاطبین
 patchFile('src/utils/mobileSms.ts', [
   ["preferredMode = 'composer'", "preferredMode = 'direct-android'"],
   ["if (preferredMode !== 'direct-android')", "if (preferredMode === 'composer')"],
@@ -91,12 +98,24 @@ patchFile('src/utils/mobileContacts.ts', [
   ['if (plugins.Contacts.pickContact) {', 'if (false && plugins.Contacts.pickContact) {'],
 ]);
 
-// ۵. جلوگیری قطعی از خروج برنامه هنگام «بررسی همه» در مجوزها
+// ۶. جلوگیری قطعی از خروج برنامه هنگام «بررسی همه» در مجوزها (درخواست یکجا بدون تکرار دیالوگ)
 patchFile('src/utils/mobilePermissions.ts', [
   ['export async function requestEssentialMobilePermissions(\n  includeSms = false', 'export async function requestEssentialMobilePermissions(\n  includeSms = true'],
   [
-    'if (bridge && typeof bridge.requestPermissions === \'function\') {\n    try {\n      await resolveMaybePromise(\n        bridge.requestPermissions(\n          JSON.stringify(essentialKeys.map((k) => ANDROID_MANIFEST_MAP[k]))\n        )\n      );\n    } catch {\n      // handled per permission below\n    }\n  }',
-    '// batch bridge skipped',
+    'const results: PermissionRequestResult[] = [];\n  for (const key of essentialKeys) {\n    results.push(await requestMobilePermission(key));\n  }',
+    `const results: PermissionRequestResult[] = [];
+  if (bridge && typeof bridge.requestAllMissing === 'function') {
+    await new Promise((r) => {
+      (window as any).__onPermResult = () => r(true);
+      const started = bridge.requestAllMissing(JSON.stringify(essentialKeys.map((k) => ANDROID_MANIFEST_MAP[k])));
+      if (!started) r(true);
+      else setTimeout(() => r(true), 4000);
+    });
+  }
+  for (const key of essentialKeys) {
+    const st = await checkMobilePermission(key);
+    results.push({ key, status: st, granted: st === 'granted', message: buildPermissionMessage(key, st) });
+  }`,
   ],
   ["if (key === 'storage') {", "if (key === 'storage') { if (isCapacitorNativeRuntime()) return 'granted';"],
   ["if (key === 'camera' && plugins.Camera?.checkPermissions)", "if (key === 'camera') { if (isCapacitorNativeRuntime()) return 'granted'; } if (key === 'camera' && plugins.Camera?.checkPermissions)"],
@@ -104,11 +123,10 @@ patchFile('src/utils/mobilePermissions.ts', [
   ["if (key === 'contacts' && plugins.Contacts?.checkPermissions) {", "if (key === 'contacts') { if (bridge && typeof bridge.hasContactsPermission === 'function' && bridge.hasContactsPermission()) return 'granted'; } if (key === 'contacts' && plugins.Contacts?.checkPermissions) {"],
   [
     'const res = await resolveMaybePromise(bridge.requestPermission(manifestPerm));',
-    'const res = await new Promise((r) => { if (bridge.checkPermission(manifestPerm) === "granted") { r("granted"); return; } (window as any).__onPermResult = (st: string) => r(st); bridge.requestPermission(manifestPerm); setTimeout(() => r(bridge.checkPermission(manifestPerm)), 1500); });',
+    'const res = await new Promise((r) => { if (bridge.checkPermission(manifestPerm) === "granted") { r("granted"); return; } (window as any).__onPermResult = (st: string) => r(st); bridge.requestPermission(manifestPerm); setTimeout(() => r(bridge.checkPermission(manifestPerm)), 2000); });',
   ],
 ]);
-
-// ۶. حذف دکمه Sign in with Google در نسخه موبایل + دانلود بومی گوگل‌شیت
+// ۷. حذف دکمه Sign in with Google در نسخه موبایل + دانلود بومی گوگل‌شیت
 patchFile('src/utils/googleSheetsSync.ts', [
   [
     'export async function prepareGoogleSheetSyncPlan(params: {',
@@ -130,6 +148,7 @@ patchFile('src/utils/googleSheetsSync.ts', [
 export async function prepareGoogleSheetSyncPlan(params: {`,
   ],
 ]);
+
 patchFile('src/components/modals/CustomizationModal.tsx', [
   ['<div className="flex items-center gap-1.5">\n                    {isEditingSyncUrl || !(preferences.membersSyncUrl ?? \'\').trim() ? (', '<div className="flex flex-wrap items-center gap-1.5">\n                    {isEditingSyncUrl || !(preferences.membersSyncUrl ?? \'\').trim() ? ('],
   ['<div className="relative flex-1 min-w-0">', '<div className="relative w-full min-w-0">'],
@@ -151,7 +170,7 @@ patchFile('src/components/modals/CustomizationModal.tsx', [
   ],
 ]);
 
-// ۷. افزودن حذف گروهی اعضا در CafeMembersScreen.tsx
+// ۸. افزودن حذف گروهی اعضا در CafeMembersScreen.tsx
 const membersScreenPath = 'src/components/screens/CafeMembersScreen.tsx';
 if (fs.existsSync(membersScreenPath)) {
   let ms = fs.readFileSync(membersScreenPath, 'utf8');
@@ -171,13 +190,7 @@ if (fs.existsSync(membersScreenPath)) {
   fs.writeFileSync(membersScreenPath, ms);
 }
 
-// ۸. حفظ لوگوی اصلی بالای برنامه و پاک‌سازی تصاویر اضافه
-patchFile('src/components/BrandLogo.tsx', [
-  ['>C<', '>G<'],
-  ["'C'", "'G'"],
-  ['"C"', '"G"'],
-]);
-
+// ۹. پاک‌سازی کامل تصاویر تکراری در dist و اسپلش‌های سنگین در res
 if (fs.existsSync('android')) {
   const redundantDirs = ['dist/src', 'dist/assets/aistudio'];
   for (const dir of redundantDirs) {
@@ -201,7 +214,7 @@ if (fs.existsSync('android')) {
       }
     }
   }
-  // ۹. تزریق پل بومی جاوا (مخفی کردن دکمه‌های پایین اسپلش + دانلود بومی گوگل‌شیت) + فشرده‌سازی APK
+  // ۱۰. تزریق پل بومی جاوا + تم تمام‌صفحه از لحظه صفر در styles.xml + فشرده‌سازی APK
   const pkgDir = 'android/app/src/main/java/ir/dialogueclub/godclub';
   fs.mkdirSync(pkgDir, { recursive: true });
   const javaLines = [
@@ -226,6 +239,7 @@ if (fs.existsSync('android')) {
     'import java.io.InputStreamReader;',
     'import java.net.HttpURLConnection;',
     'import java.net.URL;',
+    'import java.util.ArrayList;',
     'public class MainActivity extends BridgeActivity {',
     '  @Override public void onCreate(Bundle s) {',
     '    super.onCreate(s);',
@@ -257,6 +271,16 @@ if (fs.existsSync('android')) {
     '        r.close(); return sb.toString();',
     '      } catch (Exception e) { return "ERR:" + e.getMessage(); }',
     '    }',
+    '    @JavascriptInterface public boolean requestAllMissing(String json) {',
+    '      try {',
+    '        JSONArray a = new JSONArray(json); ArrayList<String> list = new ArrayList<>();',
+    '        for (int i = 0; i < a.length(); i++) { String p = a.getString(i); if (!p.contains("STORAGE") && ContextCompat.checkSelfPermission(MainActivity.this, p) != PackageManager.PERMISSION_GRANTED) list.add(p); }',
+    '        if (list.isEmpty()) return false;',
+    '        String[] arr = list.toArray(new String[0]);',
+    '        runOnUiThread(() -> ActivityCompat.requestPermissions(MainActivity.this, arr, 105));',
+    '        return true;',
+    '      } catch (Exception e) { return false; }',
+    '    }',
     '    @JavascriptInterface public String checkPermission(String p) { try { return ContextCompat.checkSelfPermission(MainActivity.this, p) == PackageManager.PERMISSION_GRANTED ? "granted" : "prompt"; } catch (Exception e) { return "granted"; } }',
     '    @JavascriptInterface public boolean hasSmsPermission() { return ContextCompat.checkSelfPermission(MainActivity.this, Manifest.permission.SEND_SMS) == PackageManager.PERMISSION_GRANTED; }',
     '    @JavascriptInterface public boolean hasContactsPermission() { return ContextCompat.checkSelfPermission(MainActivity.this, Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED; }',
@@ -278,6 +302,15 @@ if (fs.existsSync('android')) {
   if (tags.length) m = m.replace('<application', tags.join('\n    ') + '\n\n    <application');
   m = m.replace('android:windowSoftInputMode="adjustResize"', 'android:windowSoftInputMode="adjustPan"');
   fs.writeFileSync(manifestPath, m);
+
+  const stylesPath = 'android/app/src/main/res/values/styles.xml';
+  if (fs.existsSync(stylesPath)) {
+    let st = fs.readFileSync(stylesPath, 'utf8');
+    if (!st.includes('android:windowBackground')) {
+      st = st.replace(/<style name="AppTheme\.NoActionBarLaunch"[^>]*>/, '$&\n        <item name="android:windowBackground">#090B10</item>\n        <item name="android:windowFullscreen">true</item>\n        <item name="android:windowTranslucentNavigation">true</item>');
+      fs.writeFileSync(stylesPath, st);
+    }
+  }
 
   const buildGradlePath = 'android/app/build.gradle';
   if (fs.existsSync(buildGradlePath)) {
