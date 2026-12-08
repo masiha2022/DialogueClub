@@ -22,7 +22,7 @@ jobs:
         with:
           node-version: '22'
 
-      - name: 3. Setup Java 21 (Temurin - Optimal for Capacitor 6/7+)
+      - name: 3. Setup Java 21 (Temurin - Optimal for Capacitor)
         uses: actions/setup-java@v4
         with:
           distribution: 'temurin'
@@ -40,7 +40,17 @@ jobs:
           npm install --legacy-peer-deps --no-audit --no-fund
           npm install @capacitor/device@^6.0.1 capacitor-native-settings@^6.0.1 --legacy-peer-deps --no-audit --no-fund
 
-      - name: 6. Generate Web Icons & Build Production PWA (dist/)
+      - name: 6. Convert capacitor.config.ts to capacitor.config.json (Fix TS 7 Compatibility)
+        run: |
+          npx tsx -e '
+            import fs from "node:fs";
+            import config from "./capacitor.config.ts";
+            fs.writeFileSync("capacitor.config.json", JSON.stringify(config, null, 2));
+            fs.unlinkSync("capacitor.config.ts");
+            console.log("Converted capacitor.config.ts to capacitor.config.json successfully.");
+          '
+
+      - name: 7. Generate Web Icons & Build Production PWA (dist/)
         run: |
           if [ -f "scripts/generate-icons.mjs" ] && [ -f "public/app-icon.png" ]; then
             npm run generate:icons
@@ -49,13 +59,13 @@ jobs:
         env:
           NODE_ENV: production
 
-      - name: 7. Initialize Android Platform
+      - name: 8. Initialize Android Platform
         run: |
           if [ ! -d "android" ]; then
             npx cap add android
           fi
 
-      - name: 8. Generate Native Android Icons & Splash Screens
+      - name: 9. Generate Native Android Icons & Splash Screens
         run: |
           if [ -f "assets/icon-only.png" ] || [ -f "assets/logo.png" ]; then
             npx capacitor-assets generate \
@@ -66,7 +76,7 @@ jobs:
               --android
           fi
 
-      - name: 9. Configure Android 8+ (API 26), Dark Splash Theme & Permissions
+      - name: 10. Configure Android 8+ (API 26), Dark Splash Theme & Permissions
         run: |
           node -e '
             const fs = require("fs");
@@ -118,10 +128,10 @@ jobs:
             }
           '
 
-      - name: 10. Sync Capacitor Android Project
+      - name: 11. Sync Capacitor Android Project
         run: npx cap sync android
 
-      - name: 11. Generate Signing Keystore for Release Build
+      - name: 12. Generate Signing Keystore for Release Build
         working-directory: android/app
         run: |
           keytool -genkey -v -keystore clubman-release.keystore \
@@ -129,13 +139,13 @@ jobs:
             -storepass clubman2026 -keypass clubman2026 \
             -dname "CN=DialogueClub, OU=Mobile, O=DialogueClub, L=Tehran, S=Tehran, C=IR"
 
-      - name: 12. Build Debug APK (Ready for Immediate Install)
+      - name: 13. Build Debug APK (Ready for Immediate Install)
         working-directory: android
         run: |
           chmod +x gradlew
           ./gradlew assembleDebug --no-daemon
 
-      - name: 13. Build Signed Release AAB & APK (Store Ready)
+      - name: 14. Build Signed Release AAB (Store Ready)
         working-directory: android
         run: |
           ./gradlew bundleRelease \
@@ -145,7 +155,7 @@ jobs:
             -Pandroid.injected.signing.key.password=clubman2026 \
             --no-daemon
 
-      - name: 14. Upload Debug APK Artifact
+      - name: 15. Upload Debug APK Artifact
         uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -153,7 +163,7 @@ jobs:
           path: android/app/build/outputs/apk/debug/app-debug.apk
           retention-days: 30
 
-      - name: 15. Upload Release AAB Artifact (For Google Play / Cafe Bazaar / Myket)
+      - name: 16. Upload Release AAB Artifact (For Google Play / Cafe Bazaar / Myket)
         uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -161,4 +171,18 @@ jobs:
           path: android/app/build/outputs/bundle/release/app-release.aab
           retention-days: 30
 
-  
+  # ============================================================================
+  # بخش آماده برای توسعه آینده در iOS (در صورت نیاز از کامنت خارج کنید)
+  # ============================================================================
+  # build-ios:
+  #   name: Build ClubMan iOS App
+  #   runs-on: macos-latest
+  #   steps:
+  #     - uses: actions/checkout@v4
+  #     - uses: actions/setup-node@v4
+  #       with:
+  #         node-version: '22'
+  #     - run: npm install --legacy-peer-deps && npm run build
+  #     - run: npx cap add ios && npx cap sync ios
+  #     - run: xcodebuild -workspace ios/App/App.xcworkspace -scheme App -configuration Release -sdk iphoneos CODE_SIGNING_ALLOWED=NO build
+
