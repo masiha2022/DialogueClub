@@ -1,3 +1,59 @@
+name: Build GodClub Android (Compact Release APK & AAB)
+
+on:
+  push:
+    branches:
+      - main
+      - master
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - uses: android-actions/setup-android@v3
+        with:
+          cmdline-tools-version: '20.0'
+          accept-android-sdk-licenses: true
+          packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
+
+      - name: Install Dependencies
+        run: |
+          npm install --legacy-peer-deps --no-audit --no-fund
+          npm install @capacitor/device@^6.0.1 capacitor-native-settings@^6.0.1 --legacy-peer-deps --no-audit --no-fund
+
+      - name: Build PWA & Android Assets
+        run: |
+          [ -f "scripts/generate-icons.mjs" ] && [ -f "public/app-icon.png" ] && npm run generate:icons
+          npm run build
+          [ ! -d "android" ] && npx cap add android
+          mkdir -p assets
+          [ ! -f "assets/icon-only.png" ] && [ -f "public/app-icon.png" ] && cp public/app-icon.png assets/icon-only.png
+          [ ! -f "assets/splash.png" ] && [ -f "public/app-icon.png" ] && cp public/app-icon.png assets/splash.png
+          [ -f "assets/icon-only.png" ] && npx capacitor-assets generate --iconBackgroundColor '#090B10' --iconBackgroundColorDark '#090B10' --splashBackgroundColor '#090B10' --splashBackgroundColorDark '#090B10' --android
+          [ -f "scripts/patch-android.mjs" ] && npx tsx scripts/patch-android.mjs
+        env:
+          NODE_ENV: production
+
       - name: Sync & Build Signed Release APK & AAB
         env:
           KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
@@ -29,3 +85,15 @@
             -Pandroid.injected.signing.key.alias=godclub \
             -Pandroid.injected.signing.key.password=godclub2026 \
             --no-daemon
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: GodClub-Android8plus-Release-APK
+          path: android/app/build/outputs/apk/release/app-release.apk
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: GodClub-Android8plus-Release-AAB
+          path: android/app/build/outputs/bundle/release/app-release.aab
