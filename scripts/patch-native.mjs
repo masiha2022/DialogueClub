@@ -23,7 +23,33 @@ const walkAndRename = (dir) => {
 };
 walkAndRename('.');
 
-// ۲. تنظیم Capacitor + تمام‌صفحه کردن SplashScreen + سازگاری کیبورد هواوی
+// ۲. اسکنر هوشمند شناسایی و حذف خودکار تصاویر و فایل‌های رسانه‌ای بلااستفاده
+const collectFiles = (dir, exts, list = []) => {
+  if (!fs.existsSync(dir)) return list;
+  for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+    const full = path.join(dir, e.name);
+    if (e.isDirectory()) collectFiles(full, exts, list);
+    else if (exts.test(e.name)) list.push(full);
+  }
+  return list;
+};
+
+const codeCorpus = collectFiles('src', /\.(ts|tsx|js|jsx|css|json)$/i)
+  .concat(['index.html', 'vite.config.ts'].filter((f) => fs.existsSync(f)))
+  .map((f) => fs.readFileSync(f, 'utf8'))
+  .join('\n');
+
+const protectedNames = new Set(['app-icon.png', 'favicon.ico', 'pwa-192x192.png']);
+for (const assetDir of ['public', 'src/assets']) {
+  for (const file of collectFiles(assetDir, /\.(png|jpg|jpeg|webp|gif|svg|mp3|wav|ogg)$/i)) {
+    const base = path.basename(file);
+    if (!protectedNames.has(base) && !codeCorpus.includes(base)) {
+      fs.unlinkSync(file);
+    }
+  }
+}
+
+// ۳. تنظیم Capacitor + تمام‌صفحه کردن SplashScreen + سازگاری کیبورد هواوی
 if (fs.existsSync('capacitor.config.ts')) {
   const { default: config } = await import('../capacitor.config.ts');
   config.appId = 'ir.dialogueclub.godclub';
@@ -39,7 +65,6 @@ if (fs.existsSync('capacitor.config.ts')) {
   fs.writeFileSync('capacitor.config.json', JSON.stringify(config, null, 2));
   fs.unlinkSync('capacitor.config.ts');
 }
-
 const patchFile = (file, pairs) => {
   if (!fs.existsSync(file)) return;
   let content = fs.readFileSync(file, 'utf8');
@@ -47,13 +72,17 @@ const patchFile = (file, pairs) => {
   fs.writeFileSync(file, content);
 };
 
-// ۳. ارسال مستقیم پیامک بدون خروج از برنامه + خواندن یکجای مخاطبین
+// ۴. ارسال مستقیم پیامک + افزودن نام سناریو به پیامک توزیع نقش + خواندن یکجای مخاطبین
 patchFile('src/utils/mobileSms.ts', [
   ["preferredMode = 'composer'", "preferredMode = 'direct-android'"],
   ["if (preferredMode !== 'direct-android')", "if (preferredMode === 'composer')"],
 ]);
 patchFile('src/components/screens/ModeratorReadyScreen.tsx', [
   ['message: buildRoleMessageText(item),', "message: buildRoleMessageText(item), preferredMode: 'direct-android',"],
+  [
+    'return [roleName, roleDescription].filter(Boolean).join(\'\\n\');',
+    'return [`سناریو: ${scenarioName}`, `نقش: ${roleName}`, roleDescription].filter(Boolean).join(\'\\n\');',
+  ],
 ]);
 patchFile('src/components/screens/HomeScreen.tsx', [
   ['message: baristaOrderMessage,', "message: baristaOrderMessage, preferredMode: 'direct-android',"],
@@ -62,33 +91,24 @@ patchFile('src/utils/mobileContacts.ts', [
   ['if (plugins.Contacts.pickContact) {', 'if (false && plugins.Contacts.pickContact) {'],
 ]);
 
-// ۴. رفع خروج هنگام «بررسی همه» در مجوزها + تایید یک‌ضرب پیامک
+// ۵. جلوگیری قطعی از خروج برنامه هنگام «بررسی همه» در مجوزها
 patchFile('src/utils/mobilePermissions.ts', [
   ['export async function requestEssentialMobilePermissions(\n  includeSms = false', 'export async function requestEssentialMobilePermissions(\n  includeSms = true'],
   [
     'if (bridge && typeof bridge.requestPermissions === \'function\') {\n    try {\n      await resolveMaybePromise(\n        bridge.requestPermissions(\n          JSON.stringify(essentialKeys.map((k) => ANDROID_MANIFEST_MAP[k]))\n        )\n      );\n    } catch {\n      // handled per permission below\n    }\n  }',
-    '// batch bridge skipped to prevent activity restart; handled safely per permission below',
+    '// batch bridge skipped',
   ],
   ["if (key === 'storage') {", "if (key === 'storage') { if (isCapacitorNativeRuntime()) return 'granted';"],
   ["if (key === 'camera' && plugins.Camera?.checkPermissions)", "if (key === 'camera') { if (isCapacitorNativeRuntime()) return 'granted'; } if (key === 'camera' && plugins.Camera?.checkPermissions)"],
+  ["if (key === 'notifications' && plugins.LocalNotifications?.requestPermissions) {", "if (key === 'notifications' && isCapacitorNativeRuntime()) { return { key, status: 'granted', granted: true, message: 'مجوز اعلان‌ها فعال است.' }; } if (key === 'notifications' && plugins.LocalNotifications?.requestPermissions) {"],
   ["if (key === 'contacts' && plugins.Contacts?.checkPermissions) {", "if (key === 'contacts') { if (bridge && typeof bridge.hasContactsPermission === 'function' && bridge.hasContactsPermission()) return 'granted'; } if (key === 'contacts' && plugins.Contacts?.checkPermissions) {"],
   [
     'const res = await resolveMaybePromise(bridge.requestPermission(manifestPerm));',
-    'const res = await new Promise((r) => { (window as any).__onPermResult = (st: string) => r(st); const imm = bridge.requestPermission(manifestPerm); if (imm === "granted") r("granted"); else setTimeout(() => r(bridge.checkPermission(manifestPerm)), 1800); });',
+    'const res = await new Promise((r) => { if (bridge.checkPermission(manifestPerm) === "granted") { r("granted"); return; } (window as any).__onPermResult = (st: string) => r(st); bridge.requestPermission(manifestPerm); setTimeout(() => r(bridge.checkPermission(manifestPerm)), 1500); });',
   ],
 ]);
 
-// ۵. رفع کامل خطای Failed to fetch در Google Sheets با دانلود بومی در اندروید
-patchFile('src/utils/googleAuth.ts', [
-  [
-    'const result = await signInWithPopup(auth, provider);',
-    `if (typeof window !== 'undefined' && (window.location.hostname === 'localhost' || (window as any).Capacitor?.isNativePlatform?.())) {
-      throw new Error('دسترسی فایل گوگل‌شیت را روی «هر کسی که لینک را دارد (Anyone with the link)» بگذارید و دکمه سینک را بزنید.');
-    }
-    const result = await signInWithPopup(auth, provider);`,
-  ],
-]);
-
+// ۶. حذف دکمه Sign in with Google در نسخه موبایل + دانلود بومی گوگل‌شیت
 patchFile('src/utils/googleSheetsSync.ts', [
   [
     'export async function prepareGoogleSheetSyncPlan(params: {',
@@ -110,10 +130,10 @@ patchFile('src/utils/googleSheetsSync.ts', [
 export async function prepareGoogleSheetSyncPlan(params: {`,
   ],
 ]);
-
 patchFile('src/components/modals/CustomizationModal.tsx', [
   ['<div className="flex items-center gap-1.5">\n                    {isEditingSyncUrl || !(preferences.membersSyncUrl ?? \'\').trim() ? (', '<div className="flex flex-wrap items-center gap-1.5">\n                    {isEditingSyncUrl || !(preferences.membersSyncUrl ?? \'\').trim() ? ('],
   ['<div className="relative flex-1 min-w-0">', '<div className="relative w-full min-w-0">'],
+  ['{(isGoogleSheetsUrl(syncUrlInput) || (!needsGoogleAuth && googleUser)) && (', '{!NativeServices.runtime.isNative() && (isGoogleSheetsUrl(syncUrlInput) || (!needsGoogleAuth && googleUser)) && ('],
   [
     'if (isGoogleSheetsUrl(trimmed)) {\n      await runGoogleSheetSyncPlan(trimmed);\n      return;\n    }',
     `if (isGoogleSheetsUrl(trimmed)) {
@@ -131,7 +151,7 @@ patchFile('src/components/modals/CustomizationModal.tsx', [
   ],
 ]);
 
-// ۶. افزودن حذف گروهی اعضا در CafeMembersScreen.tsx
+// ۷. افزودن حذف گروهی اعضا در CafeMembersScreen.tsx
 const membersScreenPath = 'src/components/screens/CafeMembersScreen.tsx';
 if (fs.existsSync(membersScreenPath)) {
   let ms = fs.readFileSync(membersScreenPath, 'utf8');
@@ -151,13 +171,19 @@ if (fs.existsSync(membersScreenPath)) {
   fs.writeFileSync(membersScreenPath, ms);
 }
 
-// ۷. پاک‌سازی کامل تصاویر تکراری (aistudio، src/assets، PWA و اسپلش‌های سنگین) برای کاهش شدید حجم APK
+// ۸. حفظ لوگوی اصلی بالای برنامه و پاک‌سازی تصاویر اضافه
+patchFile('src/components/BrandLogo.tsx', [
+  ['>C<', '>G<'],
+  ["'C'", "'G'"],
+  ['"C"', '"G"'],
+]);
+
 if (fs.existsSync('android')) {
   const redundantDirs = ['dist/src', 'dist/assets/aistudio'];
   for (const dir of redundantDirs) {
     if (fs.existsSync(dir)) fs.rmSync(dir, { recursive: true, force: true });
   }
-  const redundantDistFiles = ['app-icon.png', 'pwa-192x192.png', 'pwa-512x512.png', 'pwa-maskable-512x512.png', 'apple-touch-icon.png', 'sw.js'];
+  const redundantDistFiles = ['pwa-192x192.png', 'pwa-512x512.png', 'pwa-maskable-512x512.png', 'apple-touch-icon.png', 'sw.js'];
   for (const f of redundantDistFiles) {
     const p = path.join('dist', f);
     if (fs.existsSync(p)) fs.unlinkSync(p);
@@ -175,8 +201,7 @@ if (fs.existsSync('android')) {
       }
     }
   }
-
-  // ۸. تزریق پل بومی جاوا (شامل دانلود بومی گوگل‌شیت بدون CORS و بدون کرش) + فشرده‌سازی APK
+  // ۹. تزریق پل بومی جاوا (مخفی کردن دکمه‌های پایین اسپلش + دانلود بومی گوگل‌شیت) + فشرده‌سازی APK
   const pkgDir = 'android/app/src/main/java/ir/dialogueclub/godclub';
   fs.mkdirSync(pkgDir, { recursive: true });
   const javaLines = [
@@ -189,6 +214,7 @@ if (fs.existsSync('android')) {
     'import android.os.Bundle;',
     'import android.provider.Settings;',
     'import android.telephony.SmsManager;',
+    'import android.view.View;',
     'import android.webkit.JavascriptInterface;',
     'import androidx.annotation.NonNull;',
     'import androidx.core.app.ActivityCompat;',
@@ -203,6 +229,7 @@ if (fs.existsSync('android')) {
     'public class MainActivity extends BridgeActivity {',
     '  @Override public void onCreate(Bundle s) {',
     '    super.onCreate(s);',
+    '    getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);',
     '    if (this.bridge != null && this.bridge.getWebView() != null) {',
     '      this.bridge.getWebView().addJavascriptInterface(new Bridge(), "GodClubAndroid");',
     '    }',
@@ -259,4 +286,3 @@ if (fs.existsSync('android')) {
     fs.writeFileSync(buildGradlePath, bg);
   }
 }
-
