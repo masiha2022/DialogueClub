@@ -138,7 +138,7 @@ if (fs.existsSync(membersScreenPath)) {
   );
   fs.writeFileSync(membersScreenPath, ms);
 }
-// ۶. پشتیبان و بازیابی مستقیم بدون نیاز به مجوز گوگل درایو
+// ۶. پشتیبان و بازیابی مستقیم فایل‌های مستقل روی Google Drive (از طریق انتخابگر بومی سیستم‌عامل)
 const custModalPath = 'src/components/modals/CustomizationModal.tsx';
 if (fs.existsSync(custModalPath)) {
   let cm = fs.readFileSync(custModalPath, 'utf8');
@@ -146,42 +146,47 @@ if (fs.existsSync(custModalPath)) {
   cm = cm.replace(
     'const [syncUrlInput, setSyncUrlInput] = useState(preferences.membersSyncUrl ?? \'\');',
     `const [syncUrlInput, setSyncUrlInput] = useState(preferences.membersSyncUrl ?? '');
-  const [gameSheetUrl, setGameSheetUrl] = useState(() => localStorage.getItem('godclub_game_sheet_url') || '');
-  const [sheetBusyKey, setSheetBusyKey] = useState<string | null>(null);
 
-  const downloadPublicSheetCsv = async (rawUrl: string, tabIndex: number): Promise<string> => {
-    const clean = rawUrl.trim();
-    const m = clean.match(/\\/spreadsheets\\/d\\/([a-zA-Z0-9-_]+)/);
-    if (!m?.[1]) throw new Error('لینک معتبر فایل Google Sheets وارد نشده است.');
-    const gidMatch = clean.match(/[?#&]gid=(\\d+)/);
-    const gidPart = tabIndex === 0 ? (gidMatch?.[1] ? '&gid=' + gidMatch[1] : '') : '&sheet=Menu';
-    const exportUrl = 'https://google.com' + m[1] + '/export?format=csv' + gidPart;
+  const saveBackupFileToDrive = async (fileName: string, content: string, label: string) => {
     const nb = (window as any).GodClubAndroid;
-    if (nb && typeof nb.fetchUrlAsync === 'function') {
-      return await new Promise<string>((resolve, reject) => {
-        const reqId = 'sh_' + Date.now() + '_' + Math.random().toString(36).slice(2);
-        const timer = window.setTimeout(() => { delete (window as any)[reqId]; reject(new Error('زمان اتصال تمام شد؛ اینترنت را بررسی کنید.')); }, 20000);
-        (window as any)[reqId] = (ok: boolean, payload: string) => {
-          window.clearTimeout(timer); delete (window as any)[reqId];
-          if (ok && payload && !payload.trim().startsWith('<!DOCTYPE')) resolve(payload);
-          else reject(new Error('دسترسی مشاهده لینک روی «هر کسی که لینک را دارد (Anyone with the link)» نیست.'));
-        };
-        nb.fetchUrlAsync(exportUrl, reqId);
-      });
+    if (nb && typeof nb.saveDocument === 'function') {
+      const cbId = 'save_' + Date.now();
+      (window as any)[cbId] = (ok: boolean, msg: string) => {
+        delete (window as any)[cbId];
+        if (ok) { triggerHaptic('confirm', preferences.hapticFeedbackEnabled); setAudioStatusMsg('پشتیبان «' + label + '» در Google Drive / حافظه ذخیره شد.'); }
+        else if (msg) setAudioStatusMsg(msg);
+      };
+      nb.saveDocument(fileName, content, cbId);
+      return;
     }
-    const res = await fetch(exportUrl);
-    if (!res.ok) throw new Error('خطا در دریافت فایل از گوگل‌شیت.');
-    return await res.text();
+    const blob = new Blob([content], { type: 'application/json;charset=utf-8' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = fileName;
+    a.click();
+    setAudioStatusMsg('فایل پشتیبان «' + label + '» آماده شد.');
   };
 
-  const copyTsvAndOpenSheet = async (rawUrl: string, rows: any[][], label: string) => {
-    const clean = rawUrl.trim();
-    if (!clean) { setAudioStatusMsg('ابتدا لینک فایل Google Sheets را وارد کنید.'); return; }
-    const tsv = rows.map((r) => r.map((c) => String(c ?? '').replace(/\\t/g, ' ').replace(/\\r?\\n/g, ' ')).join('\\t')).join('\\n');
-    await copyTextToClipboard(tsv);
-    triggerHaptic('confirm', preferences.hapticFeedbackEnabled);
-    setAudioStatusMsg('جدول کامل «' + label + '» کپی شد! در فایل بازشده روی خانه A1 نگه دارید و Paste بزنید.');
-    window.open(clean, '_blank', 'noopener,noreferrer');
+  const openBackupFileFromDrive = async (onLoaded: (text: string) => void) => {
+    const nb = (window as any).GodClubAndroid;
+    if (nb && typeof nb.openDocument === 'function') {
+      const cbId = 'open_' + Date.now();
+      (window as any)[cbId] = (ok: boolean, text: string) => {
+        delete (window as any)[cbId];
+        if (ok && text) onLoaded(text);
+        else if (text) setAudioStatusMsg(text);
+      };
+      nb.openDocument(cbId);
+      return;
+    }
+    const inp = document.createElement('input');
+    inp.type = 'file';
+    inp.accept = '.json,.csv,.txt';
+    inp.onchange = async () => {
+      const f = inp.files?.[0];
+      if (f) onLoaded(await f.text());
+    };
+    inp.click();
   };`
   );
 
@@ -191,181 +196,88 @@ if (fs.existsSync(custModalPath)) {
   const dEndIdx = cm.indexOf(dataEnd);
 
   if (dStartIdx !== -1 && dEndIdx !== -1 && dEndIdx > dStartIdx) {
-    const publicSheetsUi = `{/* فایل اول گوگل‌شیت: بانک اعضا (صفحه اول) و منوی کافه (تب Menu) */}
+    const fourBackupsUi = `{/* پشتیبان و بازیابی مستقل روی Google Drive برای ۴ بخش مجزا */}
               <section className="space-y-2.5">
-                <div className="rounded-xl border border-slate-200/90 dark:border-white/8 bg-slate-50/70 dark:bg-[#090B10] p-3 space-y-3">
-                  <div className="space-y-1.5">
-                    <label className="text-xs font-extrabold text-slate-900 dark:text-slate-100 flex items-center gap-1.5">
-                      <Link2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-                      <span>لینک گوگل‌شیت کافه (صفحه ۱: اعضا و مانده حساب · تب Menu: منو)</span>
-                    </label>
-                    <input
-                      type="url"
-                      dir="ltr"
-                      value={syncUrlInput}
-                      onChange={(e) => { setSyncUrlInput(e.target.value); update({ membersSyncUrl: e.target.value.trim() }); }}
-                      placeholder="https://google.com..."
-                      className="w-full min-h-10 rounded-xl border border-slate-300 dark:border-white/12 bg-white dark:bg-[#121620] px-3 text-xs text-slate-900 dark:text-slate-100 text-left focus:outline-none focus:border-amber-500"
-                    />
-                  </div>
-
-                  {/* بانک اعضا + مانده حساب */}
-                  <div className="pt-2 border-t border-slate-200 dark:border-white/8 space-y-1.5">
-                    <div className="flex items-center justify-between text-xs font-bold text-slate-800 dark:text-slate-200">
-                      <span>بانک اعضا و مانده حساب (صفحه اول)</span>
-                      <span className="text-[0.6875rem] text-slate-500 tabular-nums">{toPersianDigits(cafeMembers.length)} عضو</span>
+                {[
+                  {
+                    title: '۱. بانک اعضا و مانده حساب',
+                    count: toPersianDigits(cafeMembers.length) + ' عضو',
+                    onBackup: () => void saveBackupFileToDrive('GodClub-Members.json', JSON.stringify({ type: 'godclub-members', version: 1, members: cafeMembers }, null, 2), 'بانک اعضا و مانده حساب'),
+                    onRestore: () => void openBackupFileFromDrive((txt) => {
+                      try {
+                        const parsed = parseCafeMembersImport(txt);
+                        const summary = onImportCafeMembers(parsed, 'replace');
+                        triggerHaptic('confirm', preferences.hapticFeedbackEnabled);
+                        setAudioStatusMsg('بانک اعضا و مانده حساب بازیابی شد (' + toPersianDigits(summary.totalCount) + ' عضو).');
+                      } catch (e: any) { setAudioStatusMsg(e?.message || 'فایل اعضا معتبر نیست.'); }
+                    }),
+                  },
+                  {
+                    title: '۲. منوی کافه',
+                    count: toPersianDigits(cafeMenu.length) + ' آیتم',
+                    onBackup: () => void saveBackupFileToDrive('GodClub-CafeMenu.json', JSON.stringify({ type: 'godclub-menu', version: 1, menu: cafeMenu }, null, 2), 'منوی کافه'),
+                    onRestore: () => void openBackupFileFromDrive((txt) => {
+                      try {
+                        const obj = JSON.parse(txt);
+                        const list = Array.isArray(obj) ? obj : Array.isArray(obj?.menu) ? obj.menu : parseCafeMenuImport(txt);
+                        onUpdateCafeMenu(list);
+                        triggerHaptic('confirm', preferences.hapticFeedbackEnabled);
+                        setAudioStatusMsg('منوی کافه بازیابی شد (' + toPersianDigits(list.length) + ' آیتم).');
+                      } catch (e: any) { setAudioStatusMsg(e?.message || 'فایل منوی کافه معتبر نیست.'); }
+                    }),
+                  },
+                  {
+                    title: '۳. سناریوها',
+                    count: toPersianDigits(scenarios.length) + ' سناریو',
+                    onBackup: () => void saveBackupFileToDrive('GodClub-Scenarios.json', JSON.stringify({ type: 'godclub-scenarios', version: 1, scenarios }, null, 2), 'سناریوها'),
+                    onRestore: () => void openBackupFileFromDrive((txt) => {
+                      try {
+                        const obj = JSON.parse(txt);
+                        const list = Array.isArray(obj) ? obj : Array.isArray(obj?.scenarios) ? obj.scenarios : null;
+                        if (!list) throw new Error('فایل سناریو معتبر نیست.');
+                        onRestoreFullBackup({ scenarios: list, customBankRoles, cafeMembers, cafeOrderColumns: orderColumns, cafeMenu, homeLobbyPlayers, preferences });
+                        triggerHaptic('confirm', preferences.hapticFeedbackEnabled);
+                        setAudioStatusMsg('سناریوها بازیابی شدند (' + toPersianDigits(list.length) + ' سناریو).');
+                      } catch (e: any) { setAudioStatusMsg(e?.message || 'فایل سناریوها معتبر نیست.'); }
+                    }),
+                  },
+                  {
+                    title: '۴. بانک نقش‌ها',
+                    count: toPersianDigits(customBankRoles.length) + ' نقش',
+                    onBackup: () => void saveBackupFileToDrive('GodClub-RoleBank.json', JSON.stringify({ type: 'godclub-roles', version: 1, customBankRoles }, null, 2), 'بانک نقش‌ها'),
+                    onRestore: () => void openBackupFileFromDrive((txt) => {
+                      try {
+                        const obj = JSON.parse(txt);
+                        const list = Array.isArray(obj) ? obj : Array.isArray(obj?.customBankRoles) ? obj.customBankRoles : null;
+                        if (!list) throw new Error('فایل بانک نقش‌ها معتبر نیست.');
+                        onRestoreFullBackup({ scenarios, customBankRoles: list, cafeMembers, cafeOrderColumns: orderColumns, cafeMenu, homeLobbyPlayers, preferences });
+                        triggerHaptic('confirm', preferences.hapticFeedbackEnabled);
+                        setAudioStatusMsg('بانک نقش‌ها بازیابی شد (' + toPersianDigits(list.length) + ' نقش).');
+                      } catch (e: any) { setAudioStatusMsg(e?.message || 'فایل بانک نقش‌ها معتبر نیست.'); }
+                    }),
+                  },
+                ].map((box) => (
+                  <div key={box.title} className="rounded-xl border border-slate-200/90 dark:border-white/8 bg-slate-50/70 dark:bg-[#090B10] p-3 space-y-2">
+                    <div className="flex items-center justify-between text-xs font-extrabold text-slate-900 dark:text-slate-100">
+                      <span>{box.title}</span>
+                      <span className="text-[0.6875rem] font-bold text-slate-500 tabular-nums">{box.count}</span>
                     </div>
                     <div className="grid grid-cols-2 gap-2">
-                      <button
-                        type="button"
-                        disabled={cafeMembers.length === 0}
-                        onClick={() => {
-                          const rows = [
-                            ['Name', 'Mob', 'Gender', 'BirthDate', 'Balance', 'Transactions', 'Des', 'ID'],
-                            ...cafeMembers.map((m) => [m.name, (m.phones && m.phones.length ? m.phones.join(', ') : m.phone) || '', m.gender || '', m.birthDate || '', m.accountBalance ?? 0, m.accountTransactions && m.accountTransactions.length ? JSON.stringify(m.accountTransactions) : '', m.notes || '', m.id]),
-                          ];
-                          void copyTsvAndOpenSheet(syncUrlInput, rows, 'بانک اعضا و مانده حساب');
-                        }}
-                        className="min-h-10 px-3 rounded-xl bg-blue-600 hover:bg-blue-500 disabled:opacity-45 text-white font-extrabold text-xs inline-flex items-center justify-center gap-1.5 cursor-pointer"
-                      >
+                      <button type="button" onClick={box.onBackup} className="min-h-10 px-3 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-extrabold text-xs inline-flex items-center justify-center gap-1.5 cursor-pointer">
                         <Upload className="w-4 h-4" />
                         <span>پشتیبان</span>
                       </button>
-                      <button
-                        type="button"
-                        disabled={Boolean(sheetBusyKey)}
-                        onClick={async () => {
-                          setSheetBusyKey('members');
-                          try {
-                            const csvText = await downloadPublicSheetCsv(syncUrlInput, 0);
-                            const parsed = parseCafeMembersImport(csvText);
-                            const lines = csvText.split(/\\r?\\n/).filter((l) => l.trim());
-                            const headers = (lines[0] || '').split(',').map((h) => h.replace(/^"|"$/g, '').trim().toLowerCase());
-                            const balIdx = headers.findIndex((h) => h === 'balance' || h.includes('مانده') || h.includes('حساب'));
-                            const txIdx = headers.findIndex((h) => h === 'transactions' || h.includes('تراکنش'));
-                            const enriched = parsed.map((member, idx) => {
-                              const cols = (lines[idx + 1] || '').split(',').map((c) => c.replace(/^"|"$/g, '').trim());
-                              let nextBal = member.accountBalance;
-                              if (balIdx !== -1 && cols[balIdx] && Number.isFinite(Number(cols[balIdx]))) nextBal = Number(cols[balIdx]);
-                              let nextTxs = member.accountTransactions;
-                              if (txIdx !== -1 && cols[txIdx]) { try { const p = JSON.parse(cols[txIdx]); if (Array.isArray(p)) nextTxs = p; } catch {} }
-                              return { ...member, accountBalance: nextBal, accountTransactions: nextTxs };
-                            });
-                            const summary = onImportCafeMembers(enriched, 'replace');
-                            triggerHaptic('confirm', preferences.hapticFeedbackEnabled);
-                            setAudioStatusMsg('بازیابی اعضا و مانده حساب انجام شد (' + toPersianDigits(summary.totalCount) + ' عضو).');
-                          } catch (e: any) { setAudioStatusMsg(e?.message || 'خطا در بازیابی اعضا.'); }
-                          finally { setSheetBusyKey(null); }
-                        }}
-                        className="min-h-10 px-3 rounded-xl border border-emerald-500/45 bg-emerald-500/12 hover:bg-emerald-500/20 disabled:opacity-45 text-emerald-800 dark:text-emerald-200 font-extrabold text-xs inline-flex items-center justify-center gap-1.5 cursor-pointer"
-                      >
+                      <button type="button" onClick={box.onRestore} className="min-h-10 px-3 rounded-xl border border-emerald-500/45 bg-emerald-500/12 hover:bg-emerald-500/20 text-emerald-800 dark:text-emerald-200 font-extrabold text-xs inline-flex items-center justify-center gap-1.5 cursor-pointer">
                         <Download className="w-4 h-4" />
-                        <span>{sheetBusyKey === 'members' ? 'در حال دریافت...' : 'بازیابی'}</span>
+                        <span>بازیابی</span>
                       </button>
                     </div>
                   </div>
-                  {/* منوی کافه */}
-                  <div className="pt-2 border-t border-slate-200 dark:border-white/8 space-y-1.5">
-                    <div className="flex items-center justify-between text-xs font-bold text-slate-800 dark:text-slate-200">
-                      <span>منوی کافه (تب Menu)</span>
-                      <span className="text-[0.6875rem] text-slate-500 tabular-nums">{toPersianDigits(cafeMenu.length)} آیتم</span>
-                    </div>
-                    <div className="grid grid-cols-2 gap-2">
-                      <button
-                        type="button"
-                        disabled={cafeMenu.length === 0}
-                        onClick={() => {
-                          const rows = [['Name', 'Category', 'Price', 'ID'], ...cafeMenu.map((item) => [item.name, item.category, item.price, item.id])];
-                          void copyTsvAndOpenSheet(syncUrlInput, rows, 'منوی کافه');
-                        }}
-                        className="min-h-10 px-3 rounded-xl bg-amber-500 hover:bg-amber-400 disabled:opacity-45 text-slate-950 font-extrabold text-xs inline-flex items-center justify-center gap-1.5 cursor-pointer"
-                      >
-                        <Upload className="w-4 h-4" />
-                        <span>پشتیبان</span>
-                      </button>
-                      <button
-                        type="button"
-                        disabled={Boolean(sheetBusyKey)}
-                        onClick={async () => {
-                          setSheetBusyKey('menu');
-                          try {
-                            const csvText = await downloadPublicSheetCsv(syncUrlInput, 1);
-                            const imported = parseCafeMenuImport(csvText);
-                            onUpdateCafeMenu(imported);
-                            triggerHaptic('confirm', preferences.hapticFeedbackEnabled);
-                            setAudioStatusMsg('منوی کافه بازیابی شد (' + toPersianDigits(imported.length) + ' آیتم).');
-                          } catch (e: any) { setAudioStatusMsg(e?.message || 'خطا در بازیابی منو (نام صفحه دوم شیت را Menu بگذارید).'); }
-                          finally { setSheetBusyKey(null); }
-                        }}
-                        className="min-h-10 px-3 rounded-xl border border-emerald-500/45 bg-emerald-500/12 hover:bg-emerald-500/20 disabled:opacity-45 text-emerald-800 dark:text-emerald-200 font-extrabold text-xs inline-flex items-center justify-center gap-1.5 cursor-pointer"
-                      >
-                        <Download className="w-4 h-4" />
-                        <span>{sheetBusyKey === 'menu' ? 'در حال دریافت...' : 'بازیابی'}</span>
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              </section>
-
-              {/* فایل دوم گوگل‌شیت: سناریوها و بانک نقش‌ها */}
-              <section className="space-y-2 pt-2 border-t border-slate-200 dark:border-white/8">
-                <div className="rounded-xl border border-slate-200/90 dark:border-white/8 bg-slate-50/70 dark:bg-[#090B10] p-3 space-y-2.5">
-                  <div className="space-y-1.5">
-                    <label className="text-xs font-extrabold text-slate-900 dark:text-slate-100 flex items-center gap-1.5">
-                      <Sparkles className="w-3.5 h-3.5 text-violet-600 dark:text-violet-400" />
-                      <span>گوگل‌شیت مشترک سناریوها و بانک نقش‌ها</span>
-                    </label>
-                    <input
-                      type="url"
-                      dir="ltr"
-                      value={gameSheetUrl}
-                      onChange={(e) => { setGameSheetUrl(e.target.value); localStorage.setItem('godclub_game_sheet_url', e.target.value.trim()); }}
-                      placeholder="https://google.com..."
-                      className="w-full min-h-10 rounded-xl border border-slate-300 dark:border-white/12 bg-white dark:bg-[#121620] px-3 text-xs text-slate-900 dark:text-slate-100 text-left focus:outline-none focus:border-amber-500"
-                    />
-                  </div>
-                  <div className="grid grid-cols-2 gap-2">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const rows = [['Type', 'JSON'], ['scenarios', JSON.stringify(scenarios)], ['customBankRoles', JSON.stringify(customBankRoles)]];
-                        void copyTsvAndOpenSheet(gameSheetUrl, rows, 'سناریوها و بانک نقش‌ها');
-                      }}
-                      className="min-h-10 px-3 rounded-xl bg-violet-600 hover:bg-violet-500 text-white font-extrabold text-xs inline-flex items-center justify-center gap-1.5 cursor-pointer"
-                    >
-                      <Upload className="w-4 h-4" />
-                      <span>پشتیبان</span>
-                    </button>
-                    <button
-                      type="button"
-                      disabled={Boolean(sheetBusyKey)}
-                      onClick={async () => {
-                        setSheetBusyKey('game');
-                        try {
-                          const csvText = await downloadPublicSheetCsv(gameSheetUrl, 0);
-                          let nextScenarios = scenarios;
-                          let nextRoles = customBankRoles;
-                          for (const line of csvText.split(/\\r?\\n/)) {
-                            if (line.startsWith('scenarios,')) nextScenarios = JSON.parse(line.slice(10).replace(/^"|"$/g, '').replace(/""/g, '"'));
-                            if (line.startsWith('customBankRoles,')) nextRoles = JSON.parse(line.slice(16).replace(/^"|"$/g, '').replace(/""/g, '"'));
-                          }
-                          onRestoreFullBackup({ scenarios: nextScenarios, customBankRoles: nextRoles, cafeMembers, cafeOrderColumns: orderColumns, cafeMenu, homeLobbyPlayers, preferences });
-                          triggerHaptic('confirm', preferences.hapticFeedbackEnabled);
-                          setAudioStatusMsg('سناریوها و بانک نقش‌ها با موفقیت بازیابی شدند.');
-                        } catch (e: any) { setAudioStatusMsg(e?.message || 'خطا در بازیابی سناریوها و نقش‌ها.'); }
-                        finally { setSheetBusyKey(null); }
-                      }}
-                      className="min-h-10 px-3 rounded-xl border border-violet-500/45 bg-violet-500/12 hover:bg-violet-500/20 disabled:opacity-45 text-violet-800 dark:text-violet-200 font-extrabold text-xs inline-flex items-center justify-center gap-1.5 cursor-pointer"
-                    >
-                      <Download className="w-4 h-4" />
-                      <span>{sheetBusyKey === 'game' ? 'در حال دریافت...' : 'بازیابی'}</span>
-                    </button>
-                  </div>
-                </div>
+                ))}
               </section>
 
               `;
-    cm = cm.slice(0, dStartIdx) + publicSheetsUi + cm.slice(dEndIdx);
+    cm = cm.slice(0, dStartIdx) + fourBackupsUi + cm.slice(dEndIdx);
   }
   fs.writeFileSync(custModalPath, cm);
 }
