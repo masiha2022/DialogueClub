@@ -128,90 +128,333 @@ patchFile('src/utils/mobilePermissions.ts', [
     'const res = await new Promise((r) => { if (bridge.checkPermission(manifestPerm) === "granted") { r("granted"); return; } (window as any).__onPermResult = (st: string) => r(st); bridge.requestPermission(manifestPerm); setTimeout(() => r(bridge.checkPermission(manifestPerm)), 2000); });',
   ],
 ]);
-// ۷. همگام‌سازی مستقیم با گوگل‌شیت (بدون dynamic import و بدون سیاه شدن صفحه) + حذف دکمه‌های اضافی
-patchFile('src/utils/googleSheetsSync.ts', [
-  [
-    'export async function prepareGoogleSheetSyncPlan(params: {',
-    `export async function fetchPublicGoogleSheetCsv(rawUrl: string): Promise<string> {
-  const { spreadsheetId, gid } = parseGoogleSheetUrl(rawUrl);
-  const sub = 'docs';
-  const dom = 'google.com';
-  const exportUrl = 'https://' + sub + '.' + dom + '/spreadsheets/d/' + spreadsheetId + '/export?format=csv' + (gid !== undefined ? '&gid=' + gid : '');
-  const nb = typeof window !== 'undefined' ? (window as any).GodClubAndroid : null;
-  if (nb && typeof nb.fetchUrlAsync === 'function') {
-    return await new Promise<string>((resolve, reject) => {
-      const reqId = 'req_' + Date.now() + '_' + Math.random().toString(36).slice(2);
-      const timer = window.setTimeout(() => {
-        delete (window as any)[reqId];
-        reject(new Error('زمان اتصال به گوگل‌شیت به پایان رسید؛ اینترنت را بررسی کنید.'));
-      }, 20000);
-      (window as any)[reqId] = (ok: boolean, payload: string) => {
-        window.clearTimeout(timer);
-        delete (window as any)[reqId];
-        if (ok) resolve(payload);
-        else reject(new Error('دسترسی عمومی (Anyone with the link) فایل گوگل‌شیت فعال نیست یا اینترنت قطع است.'));
-      };
-      nb.fetchUrlAsync(exportUrl, reqId);
-    });
-  }
-  const res = await fetch(exportUrl);
-  if (!res.ok) throw new Error('دسترسی عمومی (Anyone with the link) فایل گوگل‌شیت فعال نیست.');
-  return await res.text();
-}
-export async function prepareGoogleSheetSyncPlan(params: {`,
-  ],
-]);
-
+// ۷. اتصال مستقیم به Google Sheets REST API
 const custModalPath = 'src/components/modals/CustomizationModal.tsx';
 if (fs.existsSync(custModalPath)) {
   let cm = fs.readFileSync(custModalPath, 'utf8');
 
   cm = cm.replace(
-    'prepareGoogleSheetSyncPlan,\n} from \'../../utils/googleSheetsSync\';',
-    'fetchPublicGoogleSheetCsv,\n  prepareGoogleSheetSyncPlan,\n} from \'../../utils/googleSheetsSync\';'
-  );
-  cm = cm.replace(
-    'downloadCafeMembersBackup,\n  parseCafeMembersImport,',
-    'downloadCafeMembersBackup,\n  mergeCafeMembers,\n  parseCafeMembersImport,'
-  );
+    'const [syncUrlInput, setSyncUrlInput] = useState(preferences.membersSyncUrl ?? \'\');',
+    `const [syncUrlInput, setSyncUrlInput] = useState(preferences.membersSyncUrl ?? '');
+  const [gameSheetUrl, setGameSheetUrl] = useState(() => localStorage.getItem('godclub_game_sheet_url') || '');
+  const [sheetBusyKey, setSheetBusyKey] = useState<string | null>(null);
 
-  const startMarker = '<button\n                    type="button"\n                    disabled={cafeMembers.length === 0}\n                    onClick={() => void handleCopyMembersBackup()}';
-  const endMarker = '{/* Minimal URL Sync & Google Sheets Two-Way Sync */}';
-  const sIdx = cm.indexOf(startMarker);
-  const eIdx = cm.indexOf(endMarker);
-  if (sIdx !== -1 && eIdx !== -1 && eIdx > sIdx) {
-    cm = cm.slice(0, sIdx) + '</div>\n                ' + cm.slice(eIdx);
+  const getDeviceGoogleToken = async (): Promise<string> => {
+    const existing = await getAccessToken();
+    if (existing) return existing;
+    const nb = (window as any).GodClubAndroid;
+    if (nb && typeof nb.requestGoogleToken === 'function') {
+      return await new Promise<string>((resolve, reject) => {
+        const cbId = 'gtok_' + Date.now();
+        (window as any)[cbId] = (ok: boolean, val: string) => {
+          delete (window as any)[cbId];
+          if (ok && val) resolve(val);
+          else reject(new Error(val || 'تایید دسترسی حساب گوگل انجام نشد.'));
+        };
+        nb.requestGoogleToken(cbId);
+      });
+    }
+    const res = await googleSignIn();
+    if (!res?.accessToken) throw new Error('ورود به حساب گوگل انجام نشد.');
+    return res.accessToken;
+  };
+
+  const extractSheetId = (url: string): string => {
+    const m = url.trim().match(/\\/spreadsheets\\/d\\/([a-zA-Z0-9-_]+)/);
+    if (!m?.[1]) throw new Error('لینک معتبر فایل Google Sheets وارد نشده است.');
+    return m[1];
+  };
+
+  const sheetsApiBase = 'https://googleapis.com';
+
+  const getSheetTabTitle = async (spreadsheetId: string, tabIndex: number, token: string): Promise<string> => {
+    const res = await fetch(sheetsApiBase + spreadsheetId + '?fields=sheets.properties.title', {
+      headers: { Authorization: 'Bearer ' + token },
+    });
+    if (!res.ok) throw new Error('دسترسی به فایل گوگل‌شیت برقرار نشد (' + res.status + ').');
+    const meta = await res.json();
+    const sheets = meta?.sheets || [];
+    if (sheets.length === 0) throw new Error('برگه‌ای در فایل یافت نشد.');
+    const target = sheets[tabIndex] || sheets[0];
+    return target?.properties?.title || 'Sheet1';
+  };
+
+  const writeDirectToSheet = async (url: string, tabIndex: number, rows: any[][], label: string) => {
+    if (typeof navigator !== 'undefined' && !navigator.onLine) { setAudioStatusMsg('اتصال اینترنت برقرار نیست.'); return; }
+    setSheetBusyKey(label + '_push');
+    try {
+      const spreadsheetId = extractSheetId(url);
+      const token = await getDeviceGoogleToken();
+      const title = await getSheetTabTitle(spreadsheetId, tabIndex, token);
+      const quoted = "'" + title.replace(/'/g, "''") + "'";
+      await fetch(sheetsApiBase + spreadsheetId + '/values/' + encodeURIComponent(quoted) + ':clear', {
+        method: 'POST',
+        headers: { Authorization: 'Bearer ' + token },
+      });
+      const putRes = await fetch(sheetsApiBase + spreadsheetId + '/values/' + encodeURIComponent(quoted + '!A1') + '?valueInputOption=USER_ENTERED', {
+        method: 'PUT',
+        headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ values: rows }),
+      });
+      if (!putRes.ok) throw new Error('خطا در نوشتن اطلاعات در گوگل‌شیت (' + putRes.status + ')');
+      triggerHaptic('confirm', preferences.hapticFeedbackEnabled);
+      setAudioStatusMsg('پشتیبان «' + label + '» مستقیماً در فایل گوگل‌شیت ذخیره شد.');
+    } catch (e: any) {
+      setAudioStatusMsg(e?.message || 'خطا در ذخیره اطلاعات در گوگل‌شیت.');
+    } finally {
+      setSheetBusyKey(null);
+    }
+  };
+
+  const readDirectFromSheet = async (url: string, tabIndex: number, label: string): Promise<any[][] | null> => {
+    if (typeof navigator !== 'undefined' && !navigator.onLine) { setAudioStatusMsg('اتصال اینترنت برقرار نیست.'); return null; }
+    setSheetBusyKey(label + '_pull');
+    try {
+      const spreadsheetId = extractSheetId(url);
+      const token = await getDeviceGoogleToken();
+      const title = await getSheetTabTitle(spreadsheetId, tabIndex, token);
+      const quoted = "'" + title.replace(/'/g, "''") + "'";
+      const getRes = await fetch(sheetsApiBase + spreadsheetId + '/values/' + encodeURIComponent(quoted), {
+        headers: { Authorization: 'Bearer ' + token },
+      });
+      if (!getRes.ok) throw new Error('خطا در خواندن اطلاعات از گوگل‌شیت (' + getRes.status + ')');
+      const payload = await getRes.json();
+      return Array.isArray(payload?.values) ? payload.values : [];
+    } catch (e: any) {
+      setAudioStatusMsg(e?.message || 'خطا در بازیابی از گوگل‌شیت.');
+      return null;
+    } finally {
+      setSheetBusyKey(null);
+    }
+  };`
+  );
+  const dataStart = '{/* Cafe Members Export & Import / Merge */}';
+  const dataEnd = '{/* Mobile Permissions (Minimal) */}';
+  const dStartIdx = cm.indexOf(dataStart);
+  const dEndIdx = cm.indexOf(dataEnd);
+
+  if (dStartIdx !== -1 && dEndIdx !== -1 && dEndIdx > dStartIdx) {
+    const cloudSheetsSection = `{/* فایل اول گوگل‌شیت: بانک اعضا (صفحه اول) و منوی کافه (صفحه دوم) */}
+              <section className="space-y-2.5">
+                <div className="rounded-xl border border-slate-200/90 dark:border-white/8 bg-slate-50/70 dark:bg-[#090B10] p-3 space-y-3">
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-extrabold text-slate-900 dark:text-slate-100 flex items-center gap-1.5">
+                      <Link2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                      <span>لینک گوگل‌شیت کافه (صفحه ۱: اعضا و مانده حساب · صفحه ۲: منو)</span>
+                    </label>
+                    <input
+                      type="url"
+                      dir="ltr"
+                      value={syncUrlInput}
+                      onChange={(e) => {
+                        setSyncUrlInput(e.target.value);
+                        update({ membersSyncUrl: e.target.value.trim() });
+                      }}
+                      placeholder="https://google.com..."
+                      className="w-full min-h-10 rounded-xl border border-slate-300 dark:border-white/12 bg-white dark:bg-[#121620] px-3 text-xs text-slate-900 dark:text-slate-100 text-left focus:outline-none focus:border-amber-500"
+                    />
+                  </div>
+
+                  {/* بانک اعضا + مانده حساب (صفحه اول) */}
+                  <div className="pt-2 border-t border-slate-200 dark:border-white/8 space-y-1.5">
+                    <div className="flex items-center justify-between text-xs font-bold text-slate-800 dark:text-slate-200">
+                      <span>بانک اعضا و مانده حساب (صفحه اول)</span>
+                      <span className="text-[0.6875rem] text-slate-500 tabular-nums">{toPersianDigits(cafeMembers.length)} عضو</span>
+                    </div>
+                    <div className="grid grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        disabled={Boolean(sheetBusyKey) || cafeMembers.length === 0}
+                        onClick={() => {
+                          const rows = [
+                            ['Name', 'Mob', 'Gender', 'BirthDate', 'Balance', 'Transactions', 'Des', 'ID'],
+                            ...cafeMembers.map((m) => [
+                              m.name,
+                              (m.phones && m.phones.length ? m.phones.join(', ') : m.phone) || '',
+                              m.gender || '',
+                              m.birthDate || '',
+                              m.accountBalance ?? 0,
+                              m.accountTransactions && m.accountTransactions.length ? JSON.stringify(m.accountTransactions) : '',
+                              m.notes || '',
+                              m.id,
+                            ]),
+                          ];
+                          void writeDirectToSheet(syncUrlInput, 0, rows, 'بانک اعضا');
+                        }}
+                        className="min-h-10 px-3 rounded-xl bg-blue-600 hover:bg-blue-500 disabled:opacity-45 text-white font-extrabold text-xs inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                      >
+                        <Upload className="w-4 h-4" />
+                        <span>{sheetBusyKey === 'بانک اعضا_push' ? 'در حال ذخیره...' : 'پشتیبان'}</span>
+                      </button>
+                      <button
+                        type="button"
+                        disabled={Boolean(sheetBusyKey)}
+                        onClick={async () => {
+                          const rows = await readDirectFromSheet(syncUrlInput, 0, 'بانک اعضا');
+                          if (!rows || rows.length < 2) return;
+                          const headers = rows[0].map((h) => String(h ?? '').trim().toLowerCase());
+                          const balIdx = headers.findIndex((h) => h === 'balance' || h === 'accountbalance' || h.includes('مانده') || h.includes('حساب'));
+                          const txIdx = headers.findIndex((h) => h === 'transactions' || h === 'accounttransactions' || h.includes('تراکنش'));
+                          const idIdx = headers.findIndex((h) => h === 'id');
+                          const nameIdx = headers.findIndex((h) => h === 'name' || h.includes('نام'));
+                          const mobIdx = headers.findIndex((h) => h === 'mob' || h.includes('phone') || h.includes('شماره') || h.includes('موبایل'));
+
+                          const csvText = rows.map((r) => r.map((c) => '"' + String(c ?? '').replace(/"/g, '""') + '"').join(',')).join('\\n');
+                          const parsed = parseCafeMembersImport(csvText);
+
+                          const enriched = parsed.map((member) => {
+                            const matchedRow = rows.slice(1).find((r) => {
+                              const rId = idIdx !== -1 ? String(r[idIdx] ?? '').trim() : '';
+                              if (rId && rId === member.id) return true;
+                              const rName = nameIdx !== -1 ? String(r[nameIdx] ?? '').trim().toLowerCase() : '';
+                              const rMob = mobIdx !== -1 ? String(r[mobIdx] ?? '').replace(/\\D/g, '').slice(-10) : '';
+                              const mMob = (member.phone || '').replace(/\\D/g, '').slice(-10);
+                              return (rMob && mMob && rMob === mMob) || (rName && rName === member.name.trim().toLowerCase());
+                            });
+                            if (!matchedRow) return member;
+                            let nextBal = member.accountBalance;
+                            if (balIdx !== -1 && matchedRow[balIdx] !== undefined && String(matchedRow[balIdx]).trim() !== '') {
+                              const numBal = Number(String(matchedRow[balIdx]).replace(/[^\\d.-]/g, ''));
+                              if (Number.isFinite(numBal)) nextBal = numBal;
+                            }
+                            let nextTxs = member.accountTransactions;
+                            if (txIdx !== -1 && matchedRow[txIdx]) {
+                              try {
+                                const parsedTx = JSON.parse(String(matchedRow[txIdx]));
+                                if (Array.isArray(parsedTx)) nextTxs = parsedTx;
+                              } catch {}
+                            }
+                            return { ...member, accountBalance: nextBal, accountTransactions: nextTxs };
+                          });
+
+                          const summary = onImportCafeMembers(enriched, 'replace');
+                          triggerHaptic('confirm', preferences.hapticFeedbackEnabled);
+                          setAudioStatusMsg('بازیابی اعضا و مانده حساب‌ها انجام شد (' + toPersianDigits(summary.totalCount) + ' عضو).');
+                        }}
+                        className="min-h-10 px-3 rounded-xl border border-emerald-500/45 bg-emerald-500/12 hover:bg-emerald-500/20 disabled:opacity-45 text-emerald-800 dark:text-emerald-200 font-extrabold text-xs inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                      >
+                        <Download className="w-4 h-4" />
+                        <span>{sheetBusyKey === 'بانک اعضا_pull' ? 'در حال دریافت...' : 'بازیابی'}</span>
+                      </button>
+                    </div>
+                  </div>
+                  {/* منوی کافه (صفحه دوم) */}
+                  <div className="pt-2 border-t border-slate-200 dark:border-white/8 space-y-1.5">
+                    <div className="flex items-center justify-between text-xs font-bold text-slate-800 dark:text-slate-200">
+                      <span>منوی کافه (صفحه دوم)</span>
+                      <span className="text-[0.6875rem] text-slate-500 tabular-nums">{toPersianDigits(cafeMenu.length)} آیتم</span>
+                    </div>
+                    <div className="grid grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        disabled={Boolean(sheetBusyKey) || cafeMenu.length === 0}
+                        onClick={() => {
+                          const rows = [
+                            ['Name', 'Category', 'Price', 'ID'],
+                            ...cafeMenu.map((item) => [item.name, item.category, item.price, item.id]),
+                          ];
+                          void writeDirectToSheet(syncUrlInput, 1, rows, 'منوی کافه');
+                        }}
+                        className="min-h-10 px-3 rounded-xl bg-amber-500 hover:bg-amber-400 disabled:opacity-45 text-slate-950 font-extrabold text-xs inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                      >
+                        <Upload className="w-4 h-4" />
+                        <span>{sheetBusyKey === 'منوی کافه_push' ? 'در حال ذخیره...' : 'پشتیبان'}</span>
+                      </button>
+                      <button
+                        type="button"
+                        disabled={Boolean(sheetBusyKey)}
+                        onClick={async () => {
+                          const rows = await readDirectFromSheet(syncUrlInput, 1, 'منوی کافه');
+                          if (!rows || rows.length < 2) return;
+                          const csvText = rows.map((r) => r.map((c) => '"' + String(c ?? '').replace(/"/g, '""') + '"').join(',')).join('\\n');
+                          const imported = parseCafeMenuImport(csvText);
+                          onUpdateCafeMenu(imported);
+                          triggerHaptic('confirm', preferences.hapticFeedbackEnabled);
+                          setAudioStatusMsg('منوی کافه از صفحه دوم بازیابی شد (' + toPersianDigits(imported.length) + ' آیتم).');
+                        }}
+                        className="min-h-10 px-3 rounded-xl border border-emerald-500/45 bg-emerald-500/12 hover:bg-emerald-500/20 disabled:opacity-45 text-emerald-800 dark:text-emerald-200 font-extrabold text-xs inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                      >
+                        <Download className="w-4 h-4" />
+                        <span>{sheetBusyKey === 'منوی کافه_pull' ? 'در حال دریافت...' : 'بازیابی'}</span>
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </section>
+
+              {/* فایل دوم گوگل‌شیت: سناریوها و بانک نقش‌ها (مشترک) */}
+              <section className="space-y-2 pt-2 border-t border-slate-200 dark:border-white/8">
+                <div className="rounded-xl border border-slate-200/90 dark:border-white/8 bg-slate-50/70 dark:bg-[#090B10] p-3 space-y-2.5">
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-extrabold text-slate-900 dark:text-slate-100 flex items-center gap-1.5">
+                      <Sparkles className="w-3.5 h-3.5 text-violet-600 dark:text-violet-400" />
+                      <span>گوگل‌شیت مشترک سناریوها و بانک نقش‌ها</span>
+                    </label>
+                    <input
+                      type="url"
+                      dir="ltr"
+                      value={gameSheetUrl}
+                      onChange={(e) => {
+                        setGameSheetUrl(e.target.value);
+                        localStorage.setItem('godclub_game_sheet_url', e.target.value.trim());
+                      }}
+                      placeholder="https://google.com..."
+                      className="w-full min-h-10 rounded-xl border border-slate-300 dark:border-white/12 bg-white dark:bg-[#121620] px-3 text-xs text-slate-900 dark:text-slate-100 text-left focus:outline-none focus:border-amber-500"
+                    />
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      disabled={Boolean(sheetBusyKey)}
+                      onClick={() => {
+                        const rows = [
+                          ['Type', 'JSON'],
+                          ['scenarios', JSON.stringify(scenarios)],
+                          ['customBankRoles', JSON.stringify(customBankRoles)],
+                        ];
+                        void writeDirectToSheet(gameSheetUrl, 0, rows, 'سناریوها و نقش‌ها');
+                      }}
+                      className="min-h-10 px-3 rounded-xl bg-violet-600 hover:bg-violet-500 disabled:opacity-45 text-white font-extrabold text-xs inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                    >
+                      <Upload className="w-4 h-4" />
+                      <span>{sheetBusyKey === 'سناریوها و نقش‌ها_push' ? 'در حال ذخیره...' : 'پشتیبان'}</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={Boolean(sheetBusyKey)}
+                      onClick={async () => {
+                        const rows = await readDirectFromSheet(gameSheetUrl, 0, 'سناریوها و نقش‌ها');
+                        if (!rows || rows.length < 2) return;
+                        let nextScenarios = scenarios;
+                        let nextRoles = customBankRoles;
+                        for (const r of rows) {
+                          if (r[0] === 'scenarios' && r[1]) nextScenarios = JSON.parse(String(r[1]));
+                          if (r[0] === 'customBankRoles' && r[1]) nextRoles = JSON.parse(String(r[1]));
+                        }
+                        onRestoreFullBackup({
+                          scenarios: nextScenarios,
+                          customBankRoles: nextRoles,
+                          cafeMembers,
+                          cafeOrderColumns: orderColumns,
+                          cafeMenu,
+                          homeLobbyPlayers,
+                          preferences,
+                        });
+                        triggerHaptic('confirm', preferences.hapticFeedbackEnabled);
+                        setAudioStatusMsg('سناریوها و بانک نقش‌ها با موفقیت از گوگل‌شیت بازیابی شدند.');
+                      }}
+                      className="min-h-10 px-3 rounded-xl border border-violet-500/45 bg-violet-500/12 hover:bg-violet-500/20 disabled:opacity-45 text-violet-800 dark:text-violet-200 font-extrabold text-xs inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                    >
+                      <Download className="w-4 h-4" />
+                      <span>{sheetBusyKey === 'سناریوها و نقش‌ها_pull' ? 'در حال دریافت...' : 'بازیابی'}</span>
+                    </button>
+                  </div>
+                </div>
+              </section>
+
+              `;
+    cm = cm.slice(0, dStartIdx) + cloudSheetsSection + cm.slice(dEndIdx);
   }
-
-  cm = cm.replace(
-    '<div className="flex items-center gap-1.5">\n                    {isEditingSyncUrl || !(preferences.membersSyncUrl ?? \'\').trim() ? (',
-    '<div className="flex flex-wrap items-center gap-1.5">\n                    {isEditingSyncUrl || !(preferences.membersSyncUrl ?? \'\').trim() ? ('
-  );
-  cm = cm.replace('<div className="relative flex-1 min-w-0">', '<div className="relative w-full min-w-0">');
-  cm = cm.replace(
-    '{(isGoogleSheetsUrl(syncUrlInput) || (!needsGoogleAuth && googleUser)) && (',
-    '{!NativeServices.runtime.isNative() && (isGoogleSheetsUrl(syncUrlInput) || (!needsGoogleAuth && googleUser)) && ('
-  );
-  cm = cm.replace(
-    'if (isGoogleSheetsUrl(trimmed)) {\n      await runGoogleSheetSyncPlan(trimmed);\n      return;\n    }',
-    `if (isGoogleSheetsUrl(trimmed)) {
-      const tok = await getAccessToken();
-      if (tok) { await runGoogleSheetSyncPlan(trimmed, tok); return; }
-      setIsSyncingUrl(true); setUrlSyncError(null);
-      try {
-        const csv = await fetchPublicGoogleSheetCsv(trimmed);
-        const remoteList = parseCafeMembersImport(csv);
-        const mergedRes = mergeCafeMembers(cafeMembers, remoteList);
-        onImportCafeMembers(mergedRes.members, 'replace');
-        const updatedCsv = serializeCafeMembersCsv(mergedRes.members);
-        await copyTextToClipboard(updatedCsv);
-        triggerHaptic('confirm', preferences.hapticFeedbackEnabled);
-        setAudioStatusMsg('سینک انجام شد: ' + toPersianDigits(mergedRes.addedCount) + ' عضو جدید اضافه و ' + toPersianDigits(mergedRes.updatedCount) + ' عضو به‌روز شد (جدول کامل برای الصاق در شیت کپی شد).');
-      } catch (e: any) { setUrlSyncError(e?.message || 'دسترسی مشاهده فایل گوگل‌شیت را روی عمومی (Anyone with the link) بگذارید و دکمه سینک را بزنید.'); }
-      finally { setIsSyncingUrl(false); }
-      return;
-    }`
-  );
   fs.writeFileSync(custModalPath, cm);
 }
 // ۸. افزودن حذف گروهی اعضا در CafeMembersScreen.tsx
@@ -258,12 +501,14 @@ if (fs.existsSync('android')) {
       }
     }
   }
-  // ۱۰. تزریق پل بومی جاوا (دانلود ناهمگام در Thread جداگانه برای جلوگیری از سیاه شدن صفحه)
+  // ۱۰. تزریق پل بومی جاوا (GoogleAuthUtil برای دریافت مستقیم توکن گوگل‌شیت از حساب گوشی)
   const pkgDir = 'android/app/src/main/java/ir/dialogueclub/godclub';
   fs.mkdirSync(pkgDir, { recursive: true });
   const javaLines = [
     'package ir.dialogueclub.godclub;',
     'import android.Manifest;',
+    'import android.accounts.Account;',
+    'import android.accounts.AccountManager;',
     'import android.content.Intent;',
     'import android.content.pm.PackageManager;',
     'import android.net.Uri;',
@@ -271,21 +516,20 @@ if (fs.existsSync('android')) {
     'import android.os.Bundle;',
     'import android.provider.Settings;',
     'import android.telephony.SmsManager;',
-    'import android.util.Base64;',
     'import android.view.View;',
     'import android.webkit.JavascriptInterface;',
     'import androidx.annotation.NonNull;',
     'import androidx.core.app.ActivityCompat;',
     'import androidx.core.content.ContextCompat;',
     'import com.getcapacitor.BridgeActivity;',
+    'import com.google.android.gms.auth.GoogleAuthUtil;',
+    'import com.google.android.gms.auth.UserRecoverableAuthException;',
     'import org.json.JSONArray;',
     'import org.json.JSONObject;',
-    'import java.io.ByteArrayOutputStream;',
-    'import java.io.InputStream;',
-    'import java.net.HttpURLConnection;',
-    'import java.net.URL;',
     'import java.util.ArrayList;',
     'public class MainActivity extends BridgeActivity {',
+    '  private String pendingGoogleCb = null;',
+    '  private Account pendingGoogleAcc = null;',
     '  @Override public void onCreate(Bundle s) {',
     '    super.onCreate(s);',
     '    getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);',
@@ -293,65 +537,82 @@ if (fs.existsSync('android')) {
     '      this.bridge.getWebView().addJavascriptInterface(new Bridge(), "GodClubAndroid");',
     '    }',
     '  }',
-    '  @Override public void onRequestPermissionsResult(int req, @NonNull String[] perms, @NonNull int[] res) {',
-    '    super.onRequestPermissionsResult(req, perms, res);',
-    '    boolean ok = res.length > 0 && res[0] == PackageManager.PERMISSION_GRANTED;',
-    '    String st = ok ? "granted" : "denied";',
-    '    if (bridge != null && bridge.getWebView() != null) {',
-    '      bridge.getWebView().evaluateJavascript("window.__onPermResult && window.__onPermResult(\'" + st + "\')", null);',
+    '  @Override protected void onActivityResult(int req, int res, Intent d) {',
+    '    super.onActivityResult(req, res, d);',
+    '    if (req == 201 && res == RESULT_OK && d != null) {',
+    '      String name = d.getStringExtra(AccountManager.KEY_ACCOUNT_NAME);',
+    '      if (name != null) { pendingGoogleAcc = new Account(name, "com.google"); resolveGoogleToken(); }',
+    '    } else if (req == 202 && res == RESULT_OK && pendingGoogleAcc != null) {',
+    '      resolveGoogleToken();',
+    '    } else if ((req == 201 || req == 202) && pendingGoogleCb != null) {',
+    '      final String cb = pendingGoogleCb; pendingGoogleCb = null;',
+    '      runOnUiThread(() -> bridge.getWebView().evaluateJavascript("window[\'" + cb + "\'] && window[\'" + cb + "\'](false, \'انتخاب حساب گوگل لغو شد\')", null));',
     '    }',
     '  }',
-    '  public class Bridge {',
-    '    @JavascriptInterface public void fetchUrlAsync(String urlStr, String callbackId) {',
-    '      new Thread(() -> {',
-    '        try {',
-    '          HttpURLConnection c = (HttpURLConnection) new URL(urlStr).openConnection();',
-    '          c.setInstanceFollowRedirects(true); c.setConnectTimeout(15000); c.setReadTimeout(15000);',
-    '          c.setRequestProperty("User-Agent", "Mozilla/5.0");',
-    '          int code = c.getResponseCode();',
-    '          if (code >= 400) {',
-    '            runOnUiThread(() -> bridge.getWebView().evaluateJavascript("window[\'" + callbackId + "\'] && window[\'" + callbackId + "\'](false, \'ERR:" + code + "\')", null));',
-    '            return;',
-    '          }',
-    '          InputStream is = c.getInputStream();',
-    '          ByteArrayOutputStream bos = new ByteArrayOutputStream();',
-    '          byte[] buf = new byte[4096]; int n;',
-    '          while ((n = is.read(buf)) != -1) bos.write(buf, 0, n);',
-    '          is.close();',
-    '          String b64 = Base64.encodeToString(bos.toByteArray(), Base64.NO_WRAP);',
-    '          runOnUiThread(() -> bridge.getWebView().evaluateJavascript("window[\'" + callbackId + "\'] && window[\'" + callbackId + "\'](true, new TextDecoder().decode(Uint8Array.from(atob(\'" + b64 + "\'), c => c.charCodeAt(0))))", null));',
-    '        } catch (Exception e) {',
-    '          runOnUiThread(() -> bridge.getWebView().evaluateJavascript("window[\'" + callbackId + "\'] && window[\'" + callbackId + "\'](false, \'ERR\')", null));',
-    '        }',
-    '      }).start();',
-    '    }',
-    '    @JavascriptInterface public boolean requestAllMissing(String json) {',
+    '  private void resolveGoogleToken() {',
+    '    if (pendingGoogleAcc == null || pendingGoogleCb == null) return;',
+    '    final Account acc = pendingGoogleAcc; final String cb = pendingGoogleCb;',
+    '    new Thread(() -> {',
     '      try {',
-    '        JSONArray a = new JSONArray(json); ArrayList<String> list = new ArrayList<>();',
-    '        for (int i = 0; i < a.length(); i++) { String p = a.getString(i); if (!p.contains("STORAGE") && ContextCompat.checkSelfPermission(MainActivity.this, p) != PackageManager.PERMISSION_GRANTED) list.add(p); }',
-    '        if (list.isEmpty()) return false;',
-    '        String[] arr = list.toArray(new String[0]);',
-    '        runOnUiThread(() -> ActivityCompat.requestPermissions(MainActivity.this, arr, 105));',
-    '        return true;',
-    '      } catch (Exception e) { return false; }',
-    '    }',
-    '    @JavascriptInterface public String checkPermission(String p) { try { return ContextCompat.checkSelfPermission(MainActivity.this, p) == PackageManager.PERMISSION_GRANTED ? "granted" : "prompt"; } catch (Exception e) { return "granted"; } }',
-    '    @JavascriptInterface public boolean hasSmsPermission() { return ContextCompat.checkSelfPermission(MainActivity.this, Manifest.permission.SEND_SMS) == PackageManager.PERMISSION_GRANTED; }',
-    '    @JavascriptInterface public boolean hasContactsPermission() { return ContextCompat.checkSelfPermission(MainActivity.this, Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED; }',
-    '    @JavascriptInterface public boolean hasPhonePermission() { return ContextCompat.checkSelfPermission(MainActivity.this, Manifest.permission.CALL_PHONE) == PackageManager.PERMISSION_GRANTED; }',
-    '    @JavascriptInterface public String requestPermission(String p) { try { if (ContextCompat.checkSelfPermission(MainActivity.this, p) == PackageManager.PERMISSION_GRANTED) return "granted"; runOnUiThread(() -> ActivityCompat.requestPermissions(MainActivity.this, new String[]{p}, 101)); return "prompt"; } catch (Exception e) { return "granted"; } }',
-    '    @JavascriptInterface public boolean sendSms(String ph, String m) { try { if (!hasSmsPermission()) { runOnUiThread(() -> ActivityCompat.requestPermissions(MainActivity.this, new String[]{Manifest.permission.SEND_SMS}, 103)); return false; } SmsManager sm = (Build.VERSION.SDK_INT >= 31) ? getSystemService(SmsManager.class) : SmsManager.getDefault(); sm.sendMultipartTextMessage(ph, null, sm.divideMessage(m), null, null); return true; } catch (Exception e) { return false; } }',
-    '    @JavascriptInterface public boolean sendBatchSms(String json) { try { if (!hasSmsPermission()) { runOnUiThread(() -> ActivityCompat.requestPermissions(MainActivity.this, new String[]{Manifest.permission.SEND_SMS}, 104)); return false; } JSONArray a = new JSONArray(json); SmsManager sm = (Build.VERSION.SDK_INT >= 31) ? getSystemService(SmsManager.class) : SmsManager.getDefault(); for (int i = 0; i < a.length(); i++) { JSONObject o = a.getJSONObject(i); sm.sendMultipartTextMessage(o.getString("phone"), null, sm.divideMessage(o.getString("message")), null, null); Thread.sleep(150); } return true; } catch (Exception e) { return false; } }',
-    '    @JavascriptInterface public void makeCall(String ph) { startActivity(new Intent(hasPhonePermission() ? Intent.ACTION_CALL : Intent.ACTION_DIAL, Uri.parse("tel:" + ph))); }',
-    '    @JavascriptInterface public void openAppSettings() { Intent i = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS); i.setData(Uri.fromParts("package", getPackageName(), null)); startActivity(i); }',
+    '        String scope = "oauth2:https://googleapis.com";',
+    '        String tok = GoogleAuthUtil.getToken(MainActivity.this, acc, scope);',
+    '        pendingGoogleCb = null;',
+    '        runOnUiThread(() -> bridge.getWebView().evaluateJavascript("window[\'" + cb + "\'] && window[\'" + cb + "\'](true, \'" + tok + "\')", null));',
+    '      } catch (UserRecoverableAuthException e) {',
+    '        startActivityForResult(e.getIntent(), 202);',
+    '      } catch (Exception e) {',
+    '        pendingGoogleCb = null;',
+    '        runOnUiThread(() -> bridge.getWebView().evaluateJavascript("window[\'" + cb + "\'] && window[\'" + cb + "\'](false, \'خطا در دریافت مجوز گوگل درایو\')", null));',
+    '      }',
+    '    }).start();',
     '  }',
-    '}'
-  ];
+  @Override public void onRequestPermissionsResult(int req, @NonNull String[] perms, @NonNull int[] res) {
+    super.onRequestPermissionsResult(req, perms, res);
+    boolean ok = res.length > 0 && res[0] == PackageManager.PERMISSION_GRANTED;
+    String st = ok ? "granted" : "denied";
+    if (bridge != null && bridge.getWebView() != null) {
+      bridge.getWebView().evaluateJavascript("window.__onPermResult && window.__onPermResult('" + st + "')", null);
+    }
+  }
+  public class Bridge {
+    @JavascriptInterface public void requestGoogleToken(String cbId) {
+      pendingGoogleCb = cbId;
+      runOnUiThread(() -> {
+        try {
+          Intent i = AccountManager.newChooseAccountIntent(null, null, new String[]{"com.google"}, null, null, null, null);
+          startActivityForResult(i, 201);
+        } catch (Exception e) {
+          bridge.getWebView().evaluateJavascript("window['" + cbId + "'] && window['" + cbId + "'](false, 'حساب گوگل روی گوشی یافت نشد')", null);
+        }
+      });
+    }
+    @JavascriptInterface public boolean requestAllMissing(String json) {
+      try {
+        JSONArray a = new JSONArray(json); ArrayList<String> list = new ArrayList<>();
+        for (int i = 0; i < a.length(); i++) { String p = a.getString(i); if (!p.contains("STORAGE") && ContextCompat.checkSelfPermission(MainActivity.this, p) != PackageManager.PERMISSION_GRANTED) list.add(p); }
+        if (list.isEmpty()) return false;
+        String[] arr = list.toArray(new String[0]);
+        runOnUiThread(() -> ActivityCompat.requestPermissions(MainActivity.this, arr, 105));
+        return true;
+      } catch (Exception e) { return false; }
+    }
+    @JavascriptInterface public String checkPermission(String p) { try { return ContextCompat.checkSelfPermission(MainActivity.this, p) == PackageManager.PERMISSION_GRANTED ? "granted" : "prompt"; } catch (Exception e) { return "granted"; } }
+    @JavascriptInterface public boolean hasSmsPermission() { return ContextCompat.checkSelfPermission(MainActivity.this, Manifest.permission.SEND_SMS) == PackageManager.PERMISSION_GRANTED; }
+    @JavascriptInterface public boolean hasContactsPermission() { return ContextCompat.checkSelfPermission(MainActivity.this, Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED; }
+    @JavascriptInterface public boolean hasPhonePermission() { return ContextCompat.checkSelfPermission(MainActivity.this, Manifest.permission.CALL_PHONE) == PackageManager.PERMISSION_GRANTED; }
+    @JavascriptInterface public String requestPermission(String p) { try { if (ContextCompat.checkSelfPermission(MainActivity.this, p) == PackageManager.PERMISSION_GRANTED) return "granted"; runOnUiThread(() -> ActivityCompat.requestPermissions(MainActivity.this, new String[]{p}, 101)); return "prompt"; } catch (Exception e) { return "granted"; } }
+    @JavascriptInterface public boolean sendSms(String ph, String m) { try { if (!hasSmsPermission()) { runOnUiThread(() -> ActivityCompat.requestPermissions(MainActivity.this, new String[]{Manifest.permission.SEND_SMS}, 103)); return false; } SmsManager sm = (Build.VERSION.SDK_INT >= 31) ? getSystemService(SmsManager.class) : SmsManager.getDefault(); sm.sendMultipartTextMessage(ph, null, sm.divideMessage(m), null, null); return true; } catch (Exception e) { return false; } }
+    @JavascriptInterface public boolean sendBatchSms(String json) { try { if (!hasSmsPermission()) { runOnUiThread(() -> ActivityCompat.requestPermissions(MainActivity.this, new String[]{Manifest.permission.SEND_SMS}, 104)); return false; } JSONArray a = new JSONArray(json); SmsManager sm = (Build.VERSION.SDK_INT >= 31) ? getSystemService(SmsManager.class) : SmsManager.getDefault(); for (int i = 0; i < a.length(); i++) { JSONObject o = a.getJSONObject(i); sm.sendMultipartTextMessage(o.getString("phone"), null, sm.divideMessage(o.getString("message")), null, null); Thread.sleep(150); } return true; } catch (Exception e) { return false; } }
+    @JavascriptInterface public void makeCall(String ph) { startActivity(new Intent(hasPhonePermission() ? Intent.ACTION_CALL : Intent.ACTION_DIAL, Uri.parse("tel:" + ph))); }
+    @JavascriptInterface public void openAppSettings() { Intent i = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS); i.setData(Uri.fromParts("package", getPackageName(), null)); startActivity(i); }
+  }
+}
+`.split('\n').map(l => '  ' + l));
   fs.writeFileSync(`${pkgDir}/MainActivity.java`, javaLines.join('\n'));
 
   const manifestPath = 'android/app/src/main/AndroidManifest.xml';
   let m = fs.readFileSync(manifestPath, 'utf8');
-  const perms = ['SEND_SMS', 'CALL_PHONE', 'CAMERA', 'READ_PHONE_STATE', 'READ_CONTACTS', 'WRITE_CONTACTS', 'READ_EXTERNAL_STORAGE', 'WRITE_EXTERNAL_STORAGE', 'READ_MEDIA_IMAGES', 'VIBRATE', 'POST_NOTIFICATIONS'];
+  const perms = ['SEND_SMS', 'CALL_PHONE', 'CAMERA', 'READ_PHONE_STATE', 'READ_CONTACTS', 'WRITE_CONTACTS', 'GET_ACCOUNTS', 'READ_EXTERNAL_STORAGE', 'WRITE_EXTERNAL_STORAGE', 'READ_MEDIA_IMAGES', 'VIBRATE', 'POST_NOTIFICATIONS'];
   const tags = perms.map((p) => `<uses-permission android:name="android.permission.${p}" />`).filter((t) => !m.includes(t));
   if (tags.length) m = m.replace('<application', tags.join('\n    ') + '\n\n    <application');
   m = m.replace('android:windowSoftInputMode="adjustResize"', 'android:windowSoftInputMode="adjustPan"');
@@ -370,6 +631,9 @@ if (fs.existsSync('android')) {
   if (fs.existsSync(buildGradlePath)) {
     let bg = fs.readFileSync(buildGradlePath, 'utf8');
     bg = bg.replace('minifyEnabled false', 'minifyEnabled true\n            shrinkResources true');
+    if (!bg.includes('play-services-auth')) {
+      bg = bg.replace('dependencies {', 'dependencies {\n    implementation "com.google.android.gms:play-services-auth:21.2.0"');
+    }
     fs.writeFileSync(buildGradlePath, bg);
   }
 }
