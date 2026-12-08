@@ -66,7 +66,96 @@ jobs:
 
       - name: Inject Native SMS Bridge & Android 8+ Config
         run: |
-          echo "cGFja2FnZSBpci5kaWFsb2d1ZWNsdWIuY2x1Ym1hbjsKaW1wb3J0IGFuZHJvaWQuTWFuaWZlc3Q7CmltcG9ydCBhbmRyb2lkLmNvbnRlbnQuSW50ZW50OwppbXBvcnQgYW5kcm9pZC5jb250ZW50LnBtLlBhY2thZ2VNYW5hZ2VyOwppbXBvcnQgYW5kcm9pZC5uZXQuVXJpOwppbXBvcnQgYW5kcm9pZC5vcy5CdW5kbGU7CmltcG9ydCBhbmRyb2lkLnByb3ZpZGVyLlNldHRpbmdzOwppbXBvcnQgYW5kcm9pZC50ZWxlcGhvbnkuU21zTWFuYWdlcjsKaW1wb3J0IGFuZHJvaWQud2Via2l0LkphdmFzY3JpcHRJbnRlcmZhY2U7CmltcG9ydCBhbmRyb2lkeC5jb3JlLmFwcC5BY3Rpdml0eUNvbXBhdDsKaW1wb3J0IGFuZHJvaWR4LmNvcmUuY29udGVudC5Db250ZXh0Q29tcGF0OwppbXBvcnQgY29tLmdldGNhcGFjaXRvci5CcmlkZ2VBY3Rpdml0eTsKaW1wb3J0IG9yZy5qc29uLkpTT05BcnJheTsKaW1wb3J0IG9yZy5qc29uLkpTT05PYmplY3Q7CmltcG9ydCBqYXZhLnV0aWwuQXJyYXlMaXN0OwpwdWJsaWMgY2xhc3MgTWFpbkFjdGl2aXR5IGV4dGVuZHMgQnJpZGdlQWN0aXZpdHkgewogIEBPdmVycmlkZSBwdWJsaWMgdm9pZCBvbkNyZWF0ZShCdW5kbGUgcykgewogICAgc3VwZXIub25DcmVhdGUocyk7CiAgICBpZiAodGhpcy5icmlkZ2UgIT0gbnVsbCAmJiB0aGlzLmJyaWRnZS5nZXRXZWJWaWV3KCkgIT0gbnVsbCkgewogICAgICB0aGlzLmJyaWRnZS5nZXRXZWJWaWV3KCkuYWRkSmF2YXNjcmlwdEludGVyZmFjZShuZXcgQnJpZGdlKCksICJDbHViTWFuQW5kcm9pZCIpOwogICAgfQogIH0KICBwdWJsaWMgY2xhc3MgQnJpZGdlIHsKICAgIEBKYXZhc2NyaXB0SW50ZXJmYWNlIHB1YmxpYyBTdHJpbmcgY2hlY2tQZXJtaXNzaW9uKFN0cmluZyBwKSB7CiAgICAgIHJldHVybiBDb250ZXh0Q29tcGF0LmNoZWNrU2VsZlBlcm1pc3Npb24oTWFpbkFjdGl2aXR5LnRoaXMsIHApID09IFBhY2thZ2VNYW5hZ2VyLlBFUk1JU1NJT05fR1JBTlRFRCA/ICJncmFudGVkIiA6ICJwcm9tcHQiOwogICAgfQogICAgQEphdmFzY3JpcHRJbnRlcmZhY2UgcHVibGljIGJvb2xlYW4gaGFzU21zUGVybWlzc2lvbigpIHsKICAgICAgcmV0dXJuIENvbnRleHRDb21wYXQuY2hlY2tTZWxmUGVybWlzc2lvbihNYWluQWN0aXZpdHkudGhpcywgTWFuaWZlc3QucGVybWlzc2lvbi5TRU5EX1NNUykgPT0gUGFja2FnZU1hbmFnZXIuUEVSTUlTU0lPTl9HUkFOVEVEOwogICAgfQogICAgQEphdmFzY3JpcHRJbnRlcmZhY2UgcHVibGljIFN0cmluZyByZXF1ZXN0UGVybWlzc2lvbihTdHJpbmcgcCkgewogICAgICBpZiAoaGFzU21zUGVybWlzc2lvbigpKSByZXR1cm4gImdyYW50ZWQiOwogICAgICBBY3Rpdml0eUNvbXBhdC5yZXF1ZXN0UGVybWlzc2lvbnMoTWFpbkFjdGl2aXR5LnRoaXMsIG5ldyBTdHJpbmdbe3B9LCAxMDEpOwogICAgICByZXR1cm4gInByb21wdCI7CiAgICB9CiAgICBA SmF2YXNjcmlwdEludGVyZmFjZSBwdWJsaWMgdm9pZCByZXF1ZXN0UGVybWlzc2lvbnMoU3RyaW5nIGopIHsKICAgICAgdHJ5IHsKICAgICAgICBKU09OQXJyYXkgYSA9IG5ldyBKU09OQXJyYXkoaik7CiAgICAgICAgU3RyaW5nW10gcCA9IG5ldyBTdHJpbmdbbS5sZW5ndGgoKV07CiAgICAgICAgZm9yIChpbnQgaSA9IDA7IGkgPCBwLmxlbmd0aDsgaSsrKSBwW2ldID0gYS5nZXRTdHJpbmcoaSk7CiAgICAgICAgQWN0aXZpdHlDb21wYXQucmVxdWVzdFBlcm1pc3Npb25zKE1haW5BY3Rpdml0eS50aGlzLCBwLCAxMDIpOwogICAgICB9IGNhdGNoIChFeGNlcHRpb24gZSkge30KICAgIH0KICAgIEBKYXZhc2NyaXB0SW50ZXJmYWNlIHB1YmxpYyBib29sZWFuIHNlbmRTbXMoU3RyaW5nIHBoLCBTdHJpbmcgbSkgewogICAgICB0cnkgewogICAgICAgIGlmICghaGFzU21zUGVybWlzc2lvbigpKSB7IEFjdGl2aXR5Q29tcGF0LnJlcXVlc3RQZXJtaXNzaW9ucyhNYWluQWN0aXZpdHkudGhpcywgbmV3IFN0cmluZ1tde01hbmlmZXN0LnBlcm1pc3Npb24uU0VORF9TTVN9LCAxMDMpOyByZXR1cm4gZmFsc2U7IH0KICAgICAgICBTbXNNYW5hZ2VyIHNtID0gYW5kcm9pZC5vcy5CdWlsZC5WRVJTSU9OLlNES19JTlQgPj0gMzEgPyBnZXRTeXN0ZW1TZXJ2aWNlKFNtc01hbmFnZXIuY2xhc3MpIDogU21zTWFuYWdlci5nZXREZWZhdWx0KCk7CiAgICAgICAgQXJyYXlMaXN0PFN0cmluZz4gcCA9IHNtLmRpdmlkZU1lc3NhZ2UobSk7CiAgICAgICAgc20uc2VuZE11bHRpcGFydFRleHRNZXNzYWdlKHBoLCBudWxsLCBwLCBudWxsLCBudWxsKTsKICAgICAgICByZXR1cm4gdHJ1ZTsKICAgICAgfSBjYXRjaCAoRXhjZXB0aW9uIGUpIHsgcmV0dXJuIGZhbHNlOyB9CiAgICB9CiAgICBA SmF2YXNjcmlwdEludGVyZmFjZSBwdWJsaWMgYm9vbGVhbiBzZW5kQmF0Y2hTbXMoU3RyaW5nIGopIHsKICAgICAgdHJ5IHsKICAgICAgICBpZiAoIWhhc1Ntc1Blcm1pc3Npb24oKSkgeyBBY3Rpdml0eUNvbXBhdC5yZXF1ZXN0UGVybWlzc2lvbnMoTWFpbkFjdGl2aXR5LnRoaXMsIG5ldyBTdHJpbmdbe01hbmlmZXN0LnBlcm1pc3Npb24uU0VORF9TTVN9LCAxMDQpOyByZXR1cm4gZmFsc2U7IH0KICAgICAgICBKU09OQXJyYXkgYSA9IG5ldyBKU09OQXJyYXkoaik7CiAgICAgICAgU21zTWFuYWdlciBzbSA9IGFuZHJvaWQub3MuQnVpbGQuVkVSU0lPTi5TREtfSU5UID49IDMxID8gZ2V0U3lzdGVtU2VydmljZShTbXNNYW5hZ2VyLmNsYXNzKSA6IFNtczE5TWFuYWdlci5nZXREZWZhdWx0KCk7CiAgICAgICAgZm9yIChpbnQgaSA9IDA7IGkgPCBhLmxlbmd0aCgpOyBpKyspIHsKICAgICAgICAgIEpTT05PYmplY3QgbyA9IGEuZ2V0SlNPTk9iamVjdChpKTsKICAgICAgICAgIEFycmF5TGlzdDxTdHJpbmc+IHAgPSBzbS5kaXZpZGVNZXNzYWdlKG8uZ2V0U3RyaW5nKCJtZXNzYWdlIikpOwogICAgICAgICAgc20uc2VuZE11bHRpcGFydFRleHRNZXNzYWdlKG8uZ2V0U3RyaW5nKCJwaG9uZSIpLCBudWxsLCBwLCBudWxsLCBudWxsKTsKICAgICAgICAgIFRocmVhZC5zbGVlcCgxNTApOwogICAgICAgIH0KICAgICAgICByZXR1cm4gdHJ1ZTsKICAgICAgfSBjYXRjaCAoRXhjZXB0aW9uIGUpIHsgcmV0dXJuIGZhbHNlOyB9CiAgICB9CiAgICBA SmF2YXNjcmlwdEludGVyZmFjZSBwdWJsaWMgdm9pZCBvcGVuQXBwU2V0dGluZ3MoKSB7CiAgICAgIEludGVudCBpID0gbmV3IEludGVudChTZXR0aW5ncy5BQ1RJT05fQVBQTElDQVRJT05fREVUQUlMU19TRVRUSU5HUyk7CiAgICAgIGkuc2V0RGF0YShVcmkuZnJvbVBhcnRzKCJwYWNrYWdlIiwgZ2V0UGFja2FnZU5hbWUoKSwgbnVsbCkpOwogICAgICBzdGFydEFjdGl2aXR5KGkpOwogICAgfQogIH0KfQo=" | base64 -d > android/app/src/main/java/ir/dialogueclub/clubman/MainActivity.java
+          cat << 'EOF' > android/app/src/main/java/ir/dialogueclub/clubman/MainActivity.java
+          package ir.dialogueclub.clubman;
+          import android.Manifest;
+          import android.content.Intent;
+          import android.content.pm.PackageManager;
+          import android.net.Uri;
+          import android.os.Build;
+          import android.os.Bundle;
+          import android.provider.Settings;
+          import android.telephony.SmsManager;
+          import android.webkit.JavascriptInterface;
+          import androidx.core.app.ActivityCompat;
+          import androidx.core.content.ContextCompat;
+          import com.getcapacitor.BridgeActivity;
+          import org.json.JSONArray;
+          import org.json.JSONObject;
+          import java.util.ArrayList;
+
+          public class MainActivity extends BridgeActivity {
+              @Override
+              public void onCreate(Bundle s) {
+                  super.onCreate(s);
+                  if (this.bridge != null && this.bridge.getWebView() != null) {
+                      this.bridge.getWebView().addJavascriptInterface(new Bridge(), "ClubManAndroid");
+                  }
+              }
+              public class Bridge {
+                  @JavascriptInterface
+                  public String checkPermission(String p) {
+                      return ContextCompat.checkSelfPermission(MainActivity.this, p) == PackageManager.PERMISSION_GRANTED ? "granted" : "prompt";
+                  }
+                  @JavascriptInterface
+                  public boolean hasSmsPermission() {
+                      return ContextCompat.checkSelfPermission(MainActivity.this, Manifest.permission.SEND_SMS) == PackageManager.PERMISSION_GRANTED;
+                  }
+                  @JavascriptInterface
+                  public String requestPermission(String p) {
+                      if (ContextCompat.checkSelfPermission(MainActivity.this, p) == PackageManager.PERMISSION_GRANTED) return "granted";
+                      ActivityCompat.requestPermissions(MainActivity.this, new String[]{p}, 101);
+                      return "prompt";
+                  }
+                  @JavascriptInterface
+                  public void requestPermissions(String json) {
+                      try {
+                          JSONArray arr = new JSONArray(json);
+                          String[] perms = new String[arr.length()];
+                          for (int i = 0; i < arr.length(); i++) perms[i] = arr.getString(i);
+                          ActivityCompat.requestPermissions(MainActivity.this, perms, 102);
+                      } catch (Exception ignored) {}
+                  }
+                  @JavascriptInterface
+                  public boolean sendSms(String phone, String msg) {
+                      try {
+                          if (!hasSmsPermission()) {
+                              ActivityCompat.requestPermissions(MainActivity.this, new String[]{Manifest.permission.SEND_SMS}, 103);
+                              return false;
+                          }
+                          SmsManager sm = (Build.VERSION.SDK_INT >= 31) ? MainActivity.this.getSystemService(SmsManager.class) : SmsManager.getDefault();
+                          ArrayList<String> parts = sm.divideMessage(msg);
+                          sm.sendMultipartTextMessage(phone, null, parts, null, null);
+                          return true;
+                      } catch (Exception e) { return false; }
+                  }
+                  @JavascriptInterface
+                  public boolean sendBatchSms(String itemsJson) {
+                      try {
+                          if (!hasSmsPermission()) {
+                              ActivityCompat.requestPermissions(MainActivity.this, new String[]{Manifest.permission.SEND_SMS}, 104);
+                              return false;
+                          }
+                          JSONArray arr = new JSONArray(itemsJson);
+                          SmsManager sm = (Build.VERSION.SDK_INT >= 31) ? MainActivity.this.getSystemService(SmsManager.class) : SmsManager.getDefault();
+                          for (int i = 0; i < arr.length(); i++) {
+                              JSONObject o = arr.getJSONObject(i);
+                              ArrayList<String> parts = sm.divideMessage(o.getString("message"));
+                              sm.sendMultipartTextMessage(o.getString("phone"), null, parts, null, null);
+                              Thread.sleep(150);
+                          }
+                          return true;
+                      } catch (Exception e) { return false; }
+                  }
+                  @JavascriptInterface
+                  public void openAppSettings() {
+                      Intent i = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
+                      i.setData(Uri.fromParts("package", getPackageName(), null));
+                      startActivity(i);
+                  }
+              }
+          }
+          EOF
           sed -i 's/minSdkVersion = [0-9]*/minSdkVersion = 26/' android/variables.gradle
           sed -i 's/<application/<uses-permission android:name="android.permission.SEND_SMS" \/>\n    <uses-permission android:name="android.permission.READ_PHONE_STATE" \/>\n    <uses-permission android:name="android.permission.READ_CONTACTS" \/>\n    <uses-permission android:name="android.permission.VIBRATE" \/>\n    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" \/>\n    <application/' android/app/src/main/AndroidManifest.xml
           sed -i 's/AppTheme.NoActionBarLaunch"/AppTheme.NoActionBarLaunch"><item name="android:windowBackground">#090B10<\/item>/' android/app/src/main/res/values/styles.xml
