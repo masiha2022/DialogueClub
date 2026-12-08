@@ -1,0 +1,60 @@
+import fs from 'node:fs';
+import path from 'node:path';
+
+if (fs.existsSync('android')) {
+  // پاک‌سازی تصاویر تکراری و اسپلش‌های سنگین
+  for (const dir of ['dist/src', 'dist/assets/aistudio']) {
+    if (fs.existsSync(dir)) fs.rmSync(dir, { recursive: true, force: true });
+  }
+  for (const f of ['pwa-192x192.png', 'pwa-512x512.png', 'pwa-maskable-512x512.png', 'apple-touch-icon.png', 'sw.js']) {
+    const p = path.join('dist', f);
+    if (fs.existsSync(p)) fs.unlinkSync(p);
+  }
+  if (fs.existsSync('dist')) {
+    for (const f of fs.readdirSync('dist')) {
+      if (f.startsWith('workbox-')) fs.unlinkSync(path.join('dist', f));
+    }
+  }
+  const resDir = 'android/app/src/main/res';
+  if (fs.existsSync(resDir)) {
+    for (const d of fs.readdirSync(resDir)) {
+      if (d.startsWith('drawable-land') || d === 'drawable-port-xxxhdpi' || d === 'drawable-port-xxhdpi') {
+        fs.rmSync(path.join(resDir, d), { recursive: true, force: true });
+      }
+    }
+  }
+
+  // کپی مستقیم فایل جاوا از scripts/MainActivity.java
+  const pkgDir = 'android/app/src/main/java/ir/dialogueclub/godclub';
+  fs.mkdirSync(pkgDir, { recursive: true });
+  if (fs.existsSync('scripts/MainActivity.java')) {
+    fs.copyFileSync('scripts/MainActivity.java', `${pkgDir}/MainActivity.java`);
+  }
+
+  // افزودن مجوزها و تنظیم کیبورد هواوی در AndroidManifest.xml
+  const manifestPath = 'android/app/src/main/AndroidManifest.xml';
+  let m = fs.readFileSync(manifestPath, 'utf8');
+  const perms = ['SEND_SMS', 'CALL_PHONE', 'CAMERA', 'READ_PHONE_STATE', 'READ_CONTACTS', 'WRITE_CONTACTS', 'READ_EXTERNAL_STORAGE', 'WRITE_EXTERNAL_STORAGE', 'READ_MEDIA_IMAGES', 'VIBRATE', 'POST_NOTIFICATIONS'];
+  const tags = perms.map((p) => `<uses-permission android:name="android.permission.${p}" />`).filter((t) => !m.includes(t));
+  if (tags.length) m = m.replace('<application', tags.join('\n    ') + '\n\n    <application');
+  m = m.replace('android:windowSoftInputMode="adjustResize"', 'android:windowSoftInputMode="adjustPan"');
+  fs.writeFileSync(manifestPath, m);
+
+  // تمام‌صفحه کردن اسپلش از لحظه اول
+  const stylesPath = 'android/app/src/main/res/values/styles.xml';
+  if (fs.existsSync(stylesPath)) {
+    let st = fs.readFileSync(stylesPath, 'utf8');
+    if (!st.includes('android:windowBackground')) {
+      st = st.replace(/<style name="AppTheme\.NoActionBarLaunch"[^>]*>/, '$&\n        <item name="android:windowBackground">#090B10</item>\n        <item name="android:windowFullscreen">true</item>\n        <item name="android:windowTranslucentNavigation">true</item>');
+      fs.writeFileSync(stylesPath, st);
+    }
+  }
+
+  // فعال‌سازی فشرده‌سازی R8 برای کاهش حجم APK
+  const buildGradlePath = 'android/app/build.gradle';
+  if (fs.existsSync(buildGradlePath)) {
+    let bg = fs.readFileSync(buildGradlePath, 'utf8');
+    bg = bg.replace('minifyEnabled false', 'minifyEnabled true\n            shrinkResources true');
+    fs.writeFileSync(buildGradlePath, bg);
+  }
+}
