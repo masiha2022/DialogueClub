@@ -1,4 +1,4 @@
-name: Build ClubMan Android (Direct SMS & Full Permissions)
+name: Build GodClub Android (Direct SMS & Full Permissions)
 
 on:
   push:
@@ -25,7 +25,7 @@ jobs:
           accept-android-sdk-licenses: true
           packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
 
-      - name: Install & Patch Web Code
+      - name: Install & Patch Web Code to GodClub
         run: |
           npm install --legacy-peer-deps --no-audit --no-fund
           npm install @capacitor/device@^6.0.1 capacitor-native-settings@^6.0.1 --legacy-peer-deps --no-audit --no-fund
@@ -47,19 +47,19 @@ jobs:
       - name: Sync & Build APK/AAB
         run: |
           npx cap sync android
-          cd android/app && keytool -genkey -v -keystore clubman.keystore -alias clubman -keyalg RSA -keysize 2048 -validity 10000 -storepass clubman2026 -keypass clubman2026 -dname "CN=ClubMan, O=DialogueClub, C=IR"
+          cd android/app && keytool -genkey -v -keystore godclub.keystore -alias godclub -keyalg RSA -keysize 2048 -validity 10000 -storepass godclub2026 -keypass godclub2026 -dname "CN=GodClub, O=DialogueClub, C=IR"
           cd .. && chmod +x gradlew
           ./gradlew assembleDebug --no-daemon
-          ./gradlew bundleRelease -Pandroid.injected.signing.store.file=$PWD/app/clubman.keystore -Pandroid.injected.signing.store.password=clubman2026 -Pandroid.injected.signing.key.alias=clubman -Pandroid.injected.signing.key.password=clubman2026 --no-daemon
+          ./gradlew bundleRelease -Pandroid.injected.signing.store.file=$PWD/app/godclub.keystore -Pandroid.injected.signing.store.password=godclub2026 -Pandroid.injected.signing.key.alias=godclub -Pandroid.injected.signing.key.password=godclub2026 --no-daemon
 
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: ClubMan-Android8plus-Debug-APK
+          name: GodClub-Android8plus-Debug-APK
           path: android/app/build/outputs/apk/debug/app-debug.apk
 
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: ClubMan-Android8plus-Release-AAB
+          name: GodClub-Android8plus-Release-AAB
           path: android/app/build/outputs/bundle/release/app-release.aab
