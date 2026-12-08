@@ -22,9 +22,9 @@ export default defineConfig(() => {
         ],
         manifest: {
           id: '/',
-          name: 'ClubMan — دستیار گرداننده مافیا',
-          short_name: 'ClubMan',
-          description: 'اپلیکیشن آفلاین ClubMan برای گردانندگان بازی‌های نقش‌محور و مدیریت باشگاه',
+          name: 'GodClub — دستیار گرداننده مافیا',
+          short_name: 'GodClub',
+          description: 'اپلیکیشن آفلاین GodClub برای گردانندگان بازی‌های نقش‌محور و مدیریت باشگاه',
           theme_color: '#090B10',
           background_color: '#090B10',
           display: 'standalone',
