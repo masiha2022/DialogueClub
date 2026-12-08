@@ -134,8 +134,9 @@ patchFile('src/utils/googleSheetsSync.ts', [
     'export async function prepareGoogleSheetSyncPlan(params: {',
     `export async function fetchPublicGoogleSheetCsv(rawUrl: string): Promise<string> {
   const { spreadsheetId, gid } = parseGoogleSheetUrl(rawUrl);
-  const host = 'https://google.com';
-  const exportUrl = 'https://' + host + '/spreadsheets/d/' + spreadsheetId + '/export?format=csv' + (gid !== undefined ? '&gid=' + gid : '');
+  const sub = 'docs';
+  const dom = 'google.com';
+  const exportUrl = 'https://' + sub + '.' + dom + '/spreadsheets/d/' + spreadsheetId + '/export?format=csv' + (gid !== undefined ? '&gid=' + gid : '');
   const nb = typeof window !== 'undefined' ? (window as any).GodClubAndroid : null;
   if (nb && typeof nb.fetchUrl === 'function') {
     const nativeCsv = nb.fetchUrl(exportUrl);
@@ -153,10 +154,15 @@ export async function prepareGoogleSheetSyncPlan(params: {`,
 const custModalPath = 'src/components/modals/CustomizationModal.tsx';
 if (fs.existsSync(custModalPath)) {
   let cm = fs.readFileSync(custModalPath, 'utf8');
-  cm = cm.replace(
-    /<button[\s\S]*?handleCopyMembersBackup\(\)[\s\S]*?<\/button>\s*<\/div>\s*<div className="grid grid-cols-3 gap-1\.5">[\s\S]*?<\/div>\s*\{savedExportSlug && \([\s\S]*?\)\}/,
-    '</div>'
-  );
+
+  const startMarker = '<button\n                    type="button"\n                    disabled={cafeMembers.length === 0}\n                    onClick={() => void handleCopyMembersBackup()}';
+  const endMarker = '{/* Minimal URL Sync & Google Sheets Two-Way Sync */}';
+  const sIdx = cm.indexOf(startMarker);
+  const eIdx = cm.indexOf(endMarker);
+  if (sIdx !== -1 && eIdx !== -1 && eIdx > sIdx) {
+    cm = cm.slice(0, sIdx) + '</div>\n                ' + cm.slice(eIdx);
+  }
+
   cm = cm.replace(
     '<div className="flex items-center gap-1.5">\n                    {isEditingSyncUrl || !(preferences.membersSyncUrl ?? \'\').trim() ? (',
     '<div className="flex flex-wrap items-center gap-1.5">\n                    {isEditingSyncUrl || !(preferences.membersSyncUrl ?? \'\').trim() ? ('
