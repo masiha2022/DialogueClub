@@ -1,6 +1,7 @@
 package ir.dialogueclub.godclub;
 
 import android.Manifest;
+import android.app.Activity;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.net.Uri;
@@ -19,11 +20,13 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
-import java.net.HttpURLConnection;
-import java.net.URL;
+import java.io.OutputStream;
 import java.util.ArrayList;
 
 public class MainActivity extends BridgeActivity {
+  private String pendingFileCb = null;
+  private String pendingFileContent = null;
+
   @Override
   public void onCreate(Bundle s) {
     super.onCreate(s);
@@ -41,6 +44,50 @@ public class MainActivity extends BridgeActivity {
   }
 
   @Override
+  protected void onActivityResult(int req, int res, Intent d) {
+    super.onActivityResult(req, res, d);
+    if (req == 301 && pendingFileCb != null) {
+      final String cb = pendingFileCb;
+      final String content = pendingFileContent;
+      pendingFileCb = null;
+      pendingFileContent = null;
+      if (res == Activity.RESULT_OK && d != null && d.getData() != null && content != null) {
+        Uri uri = d.getData();
+        new Thread(() -> {
+          try (OutputStream os = getContentResolver().openOutputStream(uri, "wt")) {
+            if (os != null) os.write(content.getBytes("UTF-8"));
+            runOnUiThread(() -> bridge.getWebView().evaluateJavascript("window['" + cb + "'] && window['" + cb + "'](true, 'فایل پشتیبان با موفقیت ذخیره شد.')", null));
+          } catch (Exception e) {
+            runOnUiThread(() -> bridge.getWebView().evaluateJavascript("window['" + cb + "'] && window['" + cb + "'](false, 'خطا در نوشتن فایل.')", null));
+          }
+        }).start();
+      } else {
+        runOnUiThread(() -> bridge.getWebView().evaluateJavascript("window['" + cb + "'] && window['" + cb + "'](false, '')", null));
+      }
+    } else if (req == 302 && pendingFileCb != null) {
+      final String cb = pendingFileCb;
+      pendingFileCb = null;
+      if (res == Activity.RESULT_OK && d != null && d.getData() != null) {
+        Uri uri = d.getData();
+        new Thread(() -> {
+          try (InputStream is = getContentResolver().openInputStream(uri)) {
+            ByteArrayOutputStream bos = new ByteArrayOutputStream();
+            byte[] buf = new byte[4096];
+            int n;
+            while (is != null && (n = is.read(buf)) != -1) bos.write(buf, 0, n);
+            String b64 = Base64.encodeToString(bos.toByteArray(), Base64.NO_WRAP);
+            runOnUiThread(() -> bridge.getWebView().evaluateJavascript("window['" + cb + "'] && window['" + cb + "'](true, new TextDecoder().decode(Uint8Array.from(atob('" + b64 + "'), c => c.charCodeAt(0))))", null));
+          } catch (Exception e) {
+            runOnUiThread(() -> bridge.getWebView().evaluateJavascript("window['" + cb + "'] && window['" + cb + "'](false, 'خطا در خواندن فایل.')", null));
+          }
+        }).start();
+      } else {
+        runOnUiThread(() -> bridge.getWebView().evaluateJavascript("window['" + cb + "'] && window['" + cb + "'](false, '')", null));
+      }
+    }
+  }
+
+  @Override
   public void onRequestPermissionsResult(int req, @NonNull String[] perms, @NonNull int[] res) {
     super.onRequestPermissionsResult(req, perms, res);
     boolean ok = res.length > 0 && res[0] == PackageManager.PERMISSION_GRANTED;
@@ -52,31 +99,27 @@ public class MainActivity extends BridgeActivity {
 
   public class Bridge {
     @JavascriptInterface
-    public void fetchUrlAsync(String urlStr, String callbackId) {
-      new Thread(() -> {
-        try {
-          HttpURLConnection c = (HttpURLConnection) new URL(urlStr).openConnection();
-          c.setInstanceFollowRedirects(true);
-          c.setConnectTimeout(15000);
-          c.setReadTimeout(15000);
-          c.setRequestProperty("User-Agent", "Mozilla/5.0");
-          int code = c.getResponseCode();
-          if (code >= 400) {
-            runOnUiThread(() -> bridge.getWebView().evaluateJavascript("window['" + callbackId + "'] && window['" + callbackId + "'](false, 'ERR:" + code + "')", null));
-            return;
-          }
-          InputStream is = c.getInputStream();
-          ByteArrayOutputStream bos = new ByteArrayOutputStream();
-          byte[] buf = new byte[4096];
-          int n;
-          while ((n = is.read(buf)) != -1) bos.write(buf, 0, n);
-          is.close();
-          String b64 = Base64.encodeToString(bos.toByteArray(), Base64.NO_WRAP);
-          runOnUiThread(() -> bridge.getWebView().evaluateJavascript("window['" + callbackId + "'] && window['" + callbackId + "'](true, new TextDecoder().decode(Uint8Array.from(atob('" + b64 + "'), c => c.charCodeAt(0))))", null));
-        } catch (Exception e) {
-          runOnUiThread(() -> bridge.getWebView().evaluateJavascript("window['" + callbackId + "'] && window['" + callbackId + "'](false, 'ERR')", null));
-        }
-      }).start();
+    public void saveDocument(String fileName, String content, String cbId) {
+      pendingFileCb = cbId;
+      pendingFileContent = content;
+      runOnUiThread(() -> {
+        Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+        i.addCategory(Intent.CATEGORY_OPENABLE);
+        i.setType("application/json");
+        i.putExtra(Intent.EXTRA_TITLE, fileName);
+        startActivityForResult(i, 301);
+      });
+    }
+
+    @JavascriptInterface
+    public void openDocument(String cbId) {
+      pendingFileCb = cbId;
+      runOnUiThread(() -> {
+        Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        i.addCategory(Intent.CATEGORY_OPENABLE);
+        i.setType("*/*");
+        startActivityForResult(i, 302);
+      });
     }
 
     @JavascriptInterface
