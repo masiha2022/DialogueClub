@@ -7,11 +7,14 @@ import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.provider.Settings;
 import android.telephony.SmsManager;
 import android.util.Base64;
 import android.view.View;
 import android.webkit.JavascriptInterface;
+import android.widget.Toast;
 import androidx.annotation.NonNull;
 import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
@@ -26,6 +29,41 @@ import java.util.ArrayList;
 public class MainActivity extends BridgeActivity {
   private String pendingFileCb = null;
   private String pendingFileContent = null;
+  private int permAttemptCount = 0;
+  private boolean openedSettingsForPerm = false;
+
+  private String[] getRequiredAppPermissions() {
+    ArrayList<String> list = new ArrayList<>();
+    list.add(Manifest.permission.SEND_SMS);
+    list.add(Manifest.permission.CALL_PHONE);
+    list.add(Manifest.permission.READ_CONTACTS);
+    list.add(Manifest.permission.CAMERA);
+    if (Build.VERSION.SDK_INT >= 33) {
+      list.add(Manifest.permission.POST_NOTIFICATIONS);
+    }
+    return list.toArray(new String[0]);
+  }
+
+  private void ensureAllPermissionsOnStartup() {
+    ArrayList<String> missing = new ArrayList<>();
+    for (String p : getRequiredAppPermissions()) {
+      if (ContextCompat.checkSelfPermission(this, p) != PackageManager.PERMISSION_GRANTED) {
+        missing.add(p);
+      }
+    }
+    if (missing.isEmpty()) return;
+
+    if (permAttemptCount < 2) {
+      permAttemptCount++;
+      ActivityCompat.requestPermissions(this, missing.toArray(new String[0]), 901);
+    } else if (!openedSettingsForPerm) {
+      openedSettingsForPerm = true;
+      Toast.makeText(this, "لطفاً تمام مجوزهای مورد نیاز GodClub را فعال کنید", Toast.LENGTH_LONG).show();
+      Intent i = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
+      i.setData(Uri.fromParts("package", getPackageName(), null));
+      startActivity(i);
+    }
+  }
 
   @Override
   public void onCreate(Bundle s) {
@@ -40,6 +78,17 @@ public class MainActivity extends BridgeActivity {
     );
     if (this.bridge != null && this.bridge.getWebView() != null) {
       this.bridge.getWebView().addJavascriptInterface(new Bridge(), "GodClubAndroid");
+    }
+    new Handler(Looper.getMainLooper()).postDelayed(this::ensureAllPermissionsOnStartup, 700);
+  }
+
+  @Override
+  public void onResume() {
+    super.onResume();
+    if (openedSettingsForPerm) {
+      openedSettingsForPerm = false;
+      permAttemptCount = 0;
+      new Handler(Looper.getMainLooper()).postDelayed(this::ensureAllPermissionsOnStartup, 500);
     }
   }
 
@@ -86,10 +135,13 @@ public class MainActivity extends BridgeActivity {
       }
     }
   }
-
   @Override
   public void onRequestPermissionsResult(int req, @NonNull String[] perms, @NonNull int[] res) {
     super.onRequestPermissionsResult(req, perms, res);
+    if (req == 901) {
+      new Handler(Looper.getMainLooper()).postDelayed(this::ensureAllPermissionsOnStartup, 400);
+      return;
+    }
     boolean ok = res.length > 0 && res[0] == PackageManager.PERMISSION_GRANTED;
     String st = ok ? "granted" : "denied";
     if (bridge != null && bridge.getWebView() != null) {
