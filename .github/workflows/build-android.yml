@@ -1,4 +1,4 @@
-name: Build Offline Android App (All-in-One)
+name: Build Native Mobile App (ClubMan - Android 8+ & iOS Ready)
 
 on:
   push:
@@ -9,524 +9,93 @@ on:
 
 jobs:
   build-android:
-    name: Build ClubMan Android APK & AAB
+    name: Build ClubMan Android APK & AAB (API 26+)
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 30
 
     steps:
-      - name: Checkout repository
+      - name: 1. Checkout Repository
         uses: actions/checkout@v4
 
-      - name: Setup Node.js 22
+      - name: 2. Setup Node.js 22
         uses: actions/setup-node@v4
         with:
           node-version: '22'
+          cache: 'npm'
 
-      - name: Setup Java 17 (Temurin)
-        uses: actions/setup-java@v5
+      - name: 3. Setup Java 21 (Temurin - Optimal for Capacitor 6/7+)
+        uses: actions/setup-java@v4
         with:
           distribution: 'temurin'
-          java-version: '17'
+          java-version: '21'
 
-      - name: Setup Android SDK
+      - name: 4. Setup Android SDK (Android 8.0 API 26 to Android 15 API 35)
         uses: android-actions/setup-android@v3
         with:
           cmdline-tools-version: '20.0'
           accept-android-sdk-licenses: true
-          packages: 'platform-tools platforms;android-34 build-tools;34.0.0'
+          packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
 
-      - name: Install web dependencies
-        run: npm install --legacy-peer-deps --no-audit --no-fund
-
-      - name: Write capacitor.config.json for offline Android 8+ WebView
+      - name: 5. Install Dependencies & Ensure Native Plugins
         run: |
-          cat << 'EOF' > capacitor.config.json
-          {
-            "appId": "ir.dialogueclub.clubman",
-            "appName": "ClubMan",
-            "webDir": "dist",
-            "bundledWebRuntime": false,
-            "server": {
-              "androidScheme": "https",
-              "cleartext": false
-            },
-            "android": {
-              "allowMixedContent": false,
-              "captureInput": true,
-              "webContentsDebuggingEnabled": false,
-              "backgroundColor": "#090B10",
-              "initialFocus": true
-            },
-            "plugins": {
-              "LocalNotifications": {
-                "smallIcon": "ic_launcher_foreground",
-                "iconColor": "#F59E0B"
-              },
-              "SplashScreen": {
-                "launchShowDuration": 1200,
-                "launchAutoHide": true,
-                "backgroundColor": "#090B10",
-                "androidSplashResourceName": "splash",
-                "showSpinner": false
-              }
-            }
-          }
-          EOF
+          npm install --legacy-peer-deps --no-audit --no-fund
+          npm install @capacitor/device@^6.0.1 capacitor-native-settings@^6.0.1 --legacy-peer-deps --no-audit --no-fund
 
-      - name: Enhance scripts/generate-icons.mjs for web + native Android mipmaps & splash
+      - name: 6. Generate Web Icons & Build Production PWA (dist/)
         run: |
-          cat << 'EOF' > scripts/generate-icons.mjs
-          #!/usr/bin/env node
-          import fs from 'node:fs';
-          import path from 'node:path';
-          import zlib from 'node:zlib';
-
-          const ROOT_DIR = process.cwd();
-          const PUBLIC_DIR = path.join(ROOT_DIR, 'public');
-          const ANDROID_RES_DIR = path.join(ROOT_DIR, 'android', 'app', 'src', 'main', 'res');
-          const SOURCE_PATH = path.join(PUBLIC_DIR, 'app-icon.png');
-          const PNG_SIGNATURE = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
-
-          const CRC_TABLE = (() => {
-            const table = new Uint32Array(256);
-            for (let n = 0; n < 256; n++) {
-              let c = n;
-              for (let k = 0; k < 8; k++) {
-                c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
-              }
-              table[n] = c >>> 0;
-            }
-            return table;
-          })();
-
-          function crc32(buf) {
-            let c = 0xffffffff;
-            for (let i = 0; i < buf.length; i++) {
-              c = CRC_TABLE[(c ^ buf[i]) & 0xff] ^ (c >>> 8);
-            }
-            return (c ^ 0xffffffff) >>> 0;
-          }
-
-          function makeChunk(type, data) {
-            const typeBuf = Buffer.from(type, 'ascii');
-            const lenBuf = Buffer.alloc(4);
-            lenBuf.writeUInt32BE(data.length, 0);
-            const crcInput = Buffer.concat([typeBuf, data]);
-            const crcBuf = Buffer.alloc(4);
-            crcBuf.writeUInt32BE(crc32(crcInput), 0);
-            return Buffer.concat([lenBuf, typeBuf, data, crcBuf]);
-          }
-
-          function paethPredictor(a, b, c) {
-            const p = a + b - c;
-            const pa = Math.abs(p - a);
-            const pb = Math.abs(p - b);
-            const pc = Math.abs(p - c);
-            if (pa <= pb && pa <= pc) return a;
-            if (pb <= pc) return b;
-            return c;
-          }
-
-          function decodePngToRgba(fileBuffer) {
-            if (fileBuffer.length < 24 || !fileBuffer.subarray(0, 8).equals(PNG_SIGNATURE)) {
-              throw new Error('Source file public/app-icon.png is not a valid PNG.');
-            }
-            let offset = 8, width = 0, height = 0, bitDepth = 0, colorType = 0, interlace = 0;
-            const idatChunks = [];
-            while (offset + 12 <= fileBuffer.length) {
-              const length = fileBuffer.readUInt32BE(offset);
-              const type = fileBuffer.subarray(offset + 4, offset + 8).toString('ascii');
-              const dataStart = offset + 8;
-              const dataEnd = dataStart + length;
-              if (dataEnd + 4 > fileBuffer.length) break;
-              const chunkData = fileBuffer.subarray(dataStart, dataEnd);
-              if (type === 'IHDR') {
-                width = chunkData.readUInt32BE(0);
-                height = chunkData.readUInt32BE(4);
-                bitDepth = chunkData[8];
-                colorType = chunkData[9];
-                interlace = chunkData[12];
-              } else if (type === 'IDAT') {
-                idatChunks.push(chunkData);
-              } else if (type === 'IEND') {
-                break;
-              }
-              offset = dataEnd + 4;
-            }
-            if (!width || !height || width !== height) {
-              throw new Error('public/app-icon.png must be a valid square PNG.');
-            }
-            const channels = colorType === 6 ? 4 : colorType === 2 ? 3 : colorType === 4 ? 2 : 1;
-            const stride = width * channels;
-            const inflated = zlib.inflateSync(Buffer.concat(idatChunks));
-            const raw = new Uint8Array(height * stride);
-            for (let y = 0; y < height; y++) {
-              const inRowStart = y * (stride + 1);
-              const filter = inflated[inRowStart];
-              const outRowStart = y * stride;
-              for (let x = 0; x < stride; x++) {
-                const val = inflated[inRowStart + 1 + x];
-                const a = x >= channels ? raw[outRowStart + x - channels] : 0;
-                const b = y > 0 ? raw[outRowStart - stride + x] : 0;
-                const c = x >= channels && y > 0 ? raw[outRowStart - stride + x - channels] : 0;
-                let decoded = val;
-                if (filter === 1) decoded = (val + a) & 0xff;
-                else if (filter === 2) decoded = (val + b) & 0xff;
-                else if (filter === 3) decoded = (val + Math.floor((a + b) / 2)) & 0xff;
-                else if (filter === 4) decoded = (val + paethPredictor(a, b, c)) & 0xff;
-                raw[outRowStart + x] = decoded;
-              }
-            }
-            const rgba = new Uint8Array(width * height * 4);
-            for (let i = 0; i < width * height; i++) {
-              const outIdx = i * 4;
-              if (colorType === 6) {
-                rgba[outIdx] = raw[outIdx]; rgba[outIdx + 1] = raw[outIdx + 1];
-                rgba[outIdx + 2] = raw[outIdx + 2]; rgba[outIdx + 3] = raw[outIdx + 3];
-              } else if (colorType === 2) {
-                const inIdx = i * 3;
-                rgba[outIdx] = raw[inIdx]; rgba[outIdx + 1] = raw[inIdx + 1];
-                rgba[outIdx + 2] = raw[inIdx + 2]; rgba[outIdx + 3] = 255;
-              } else if (colorType === 4) {
-                const inIdx = i * 2;
-                rgba[outIdx] = raw[inIdx]; rgba[outIdx + 1] = raw[inIdx];
-                rgba[outIdx + 2] = raw[inIdx]; rgba[outIdx + 3] = raw[inIdx + 1];
-              } else {
-                rgba[outIdx] = raw[i]; rgba[outIdx + 1] = raw[i];
-                rgba[outIdx + 2] = raw[i]; rgba[outIdx + 3] = 255;
-              }
-            }
-            return { width, height, rgba };
-          }
-
-          function encodeRgbaToPng(width, height, rgba) {
-            const ihdr = Buffer.alloc(13);
-            ihdr.writeUInt32BE(width, 0); ihdr.writeUInt32BE(height, 4);
-            ihdr[8] = 8; ihdr[9] = 6;
-            const stride = width * 4;
-            const scanlines = Buffer.alloc((stride + 1) * height);
-            for (let y = 0; y < height; y++) {
-              const rowStart = y * (stride + 1);
-              scanlines[rowStart] = 0;
-              scanlines.set(rgba.subarray(y * stride, (y + 1) * stride), rowStart + 1);
-            }
-            const compressed = zlib.deflateSync(scanlines, { level: 9 });
-            return Buffer.concat([
-              PNG_SIGNATURE,
-              makeChunk('IHDR', ihdr),
-              makeChunk('IDAT', compressed),
-              makeChunk('IEND', Buffer.alloc(0)),
-            ]);
-          }
-
-          function resizeRgbaArea(srcRgba, srcW, srcH, dstW, dstH) {
-            const dst = new Uint8Array(dstW * dstH * 4);
-            const scaleX = srcW / dstW;
-            const scaleY = srcH / dstH;
-            for (let y = 0; y < dstH; y++) {
-              const sy0 = y * scaleY, sy1 = Math.min(srcH, (y + 1) * scaleY);
-              const iy0 = Math.floor(sy0), iy1 = Math.min(srcH - 1, Math.floor(sy1 - 1e-6));
-              for (let x = 0; x < dstW; x++) {
-                const sx0 = x * scaleX, sx1 = Math.min(srcW, (x + 1) * scaleX);
-                const ix0 = Math.floor(sx0), ix1 = Math.min(srcW - 1, Math.floor(sx1 - 1e-6));
-                let r = 0, g = 0, b = 0, a = 0, weightSum = 0;
-                for (let sy = iy0; sy <= iy1; sy++) {
-                  const wy = Math.min(sy1, sy + 1) - Math.max(sy0, sy);
-                  if (wy <= 0) continue;
-                  for (let sx = ix0; sx <= ix1; sx++) {
-                    const wx = Math.min(sx1, sx + 1) - Math.max(sx0, sx);
-                    const w = wx * wy;
-                    if (w <= 0) continue;
-                    const idx = (sy * srcW + sx) * 4;
-                    const alpha = srcRgba[idx + 3] / 255;
-                    r += srcRgba[idx] * alpha * w; g += srcRgba[idx + 1] * alpha * w;
-                    b += srcRgba[idx + 2] * alpha * w; a += srcRgba[idx + 3] * w;
-                    weightSum += w;
-                  }
-                }
-                const outIdx = (y * dstW + x) * 4;
-                const outA = weightSum > 0 ? a / weightSum : 0;
-                const normAlpha = outA > 0 ? outA / 255 : 0;
-                dst[outIdx] = normAlpha > 0 ? Math.min(255, Math.round(r / (weightSum * normAlpha))) : 0;
-                dst[outIdx + 1] = normAlpha > 0 ? Math.min(255, Math.round(g / (weightSum * normAlpha))) : 0;
-                dst[outIdx + 2] = normAlpha > 0 ? Math.min(255, Math.round(b / (weightSum * normAlpha))) : 0;
-                dst[outIdx + 3] = Math.min(255, Math.round(outA));
-              }
-            }
-            return dst;
-          }
-
-          function buildMaskableRgba(srcRgba, srcW, srcH, size, safeRatio = 0.72) {
-            const bgR = srcRgba[0], bgG = srcRgba[1], bgB = srcRgba[2];
-            const bgA = srcRgba[3] === 0 ? 255 : srcRgba[3];
-            const innerSize = Math.round(size * safeRatio);
-            const offset = Math.floor((size - innerSize) / 2);
-            const inner = resizeRgbaArea(srcRgba, srcW, srcH, innerSize, innerSize);
-            const canvas = new Uint8Array(size * size * 4);
-            for (let i = 0; i < size * size; i++) {
-              const idx = i * 4;
-              canvas[idx] = bgR; canvas[idx + 1] = bgG; canvas[idx + 2] = bgB; canvas[idx + 3] = bgA;
-            }
-            for (let y = 0; y < innerSize; y++) {
-              for (let x = 0; x < innerSize; x++) {
-                const srcIdx = (y * innerSize + x) * 4;
-                const dstIdx = ((y + offset) * size + (x + offset)) * 4;
-                const alpha = inner[srcIdx + 3] / 255;
-                canvas[dstIdx] = Math.round(inner[srcIdx] * alpha + canvas[dstIdx] * (1 - alpha));
-                canvas[dstIdx + 1] = Math.round(inner[srcIdx + 1] * alpha + canvas[dstIdx + 1] * (1 - alpha));
-                canvas[dstIdx + 2] = Math.round(inner[srcIdx + 2] * alpha + canvas[dstIdx + 2] * (1 - alpha));
-                canvas[dstIdx + 3] = 255;
-              }
-            }
-            return canvas;
-          }
-
-          function buildRoundRgba(srcRgba, srcW, srcH, size) {
-            const scaled = resizeRgbaArea(srcRgba, srcW, srcH, size, size);
-            const cx = (size - 1) / 2, cy = (size - 1) / 2, radius = size / 2;
-            for (let y = 0; y < size; y++) {
-              for (let x = 0; x < size; x++) {
-                const dist = Math.hypot(x - cx, y - cy);
-                if (dist > radius) scaled[(y * size + x) * 4 + 3] = 0;
-                else if (dist > radius - 1) {
-                  const idx = (y * size + x) * 4 + 3;
-                  scaled[idx] = Math.round(scaled[idx] * Math.max(0, Math.min(1, radius - dist)));
-                }
-              }
-            }
-            return scaled;
-          }
-
-          function buildIcoFromPngBuffers(entries) {
-            const header = Buffer.alloc(6);
-            header.writeUInt16LE(1, 2); header.writeUInt16LE(entries.length, 4);
-            const dirEntries = [];
-            let imageOffset = 6 + entries.length * 16;
-            for (const entry of entries) {
-              const dir = Buffer.alloc(16);
-              dir[0] = entry.size >= 256 ? 0 : entry.size;
-              dir[1] = entry.size >= 256 ? 0 : entry.size;
-              dir.writeUInt16LE(1, 4); dir.writeUInt16LE(32, 6);
-              dir.writeUInt32LE(entry.png.length, 8); dir.writeUInt32LE(imageOffset, 12);
-              dirEntries.push(dir);
-              imageOffset += entry.png.length;
-            }
-            return Buffer.concat([header, ...dirEntries, ...entries.map((e) => e.png)]);
-          }
-
-          function generateAndroidIcons(rgba, width, height) {
-            if (!fs.existsSync(ANDROID_RES_DIR)) return;
-            const densities = [
-              { dir: 'mipmap-mdpi', launcher: 48, foreground: 108 },
-              { dir: 'mipmap-hdpi', launcher: 72, foreground: 162 },
-              { dir: 'mipmap-xhdpi', launcher: 96, foreground: 216 },
-              { dir: 'mipmap-xxhdpi', launcher: 144, foreground: 324 },
-              { dir: 'mipmap-xxxhdpi', launcher: 192, foreground: 432 },
-            ];
-            const bgHex = '#' + [rgba[0], rgba[1], rgba[2]].map((v) => v.toString(16).padStart(2, '0')).join('');
-            for (const d of densities) {
-              const targetDir = path.join(ANDROID_RES_DIR, d.dir);
-              fs.mkdirSync(targetDir, { recursive: true });
-              fs.writeFileSync(path.join(targetDir, 'ic_launcher.png'), encodeRgbaToPng(d.launcher, d.launcher, resizeRgbaArea(rgba, width, height, d.launcher, d.launcher)));
-              fs.writeFileSync(path.join(targetDir, 'ic_launcher_round.png'), encodeRgbaToPng(d.launcher, d.launcher, buildRoundRgba(rgba, width, height, d.launcher)));
-              fs.writeFileSync(path.join(targetDir, 'ic_launcher_foreground.png'), encodeRgbaToPng(d.foreground, d.foreground, buildMaskableRgba(rgba, width, height, d.foreground, 0.66)));
-            }
-            const drawableDir = path.join(ANDROID_RES_DIR, 'drawable');
-            fs.mkdirSync(drawableDir, { recursive: true });
-            fs.writeFileSync(path.join(drawableDir, 'splash.png'), encodeRgbaToPng(512, 512, resizeRgbaArea(rgba, width, height, 512, 512)));
-            const valuesDir = path.join(ANDROID_RES_DIR, 'values');
-            fs.mkdirSync(valuesDir, { recursive: true });
-            fs.writeFileSync(path.join(valuesDir, 'ic_launcher_background.xml'), `<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <color name="ic_launcher_background">${bgHex}</color>\n</resources>\n`);
-          }
-
-          function main() {
-            if (!fs.existsSync(SOURCE_PATH)) throw new Error('Missing square source icon at public/app-icon.png');
-            const { width, height, rgba } = decodePngToRgba(fs.readFileSync(SOURCE_PATH));
-            for (const target of [
-              { filename: 'pwa-192x192.png', size: 192 },
-              { filename: 'pwa-512x512.png', size: 512 },
-              { filename: 'apple-touch-icon.png', size: 180 },
-            ]) {
-              fs.writeFileSync(path.join(PUBLIC_DIR, target.filename), encodeRgbaToPng(target.size, target.size, resizeRgbaArea(rgba, width, height, target.size, target.size)));
-            }
-            fs.writeFileSync(path.join(PUBLIC_DIR, 'pwa-maskable-512x512.png'), encodeRgbaToPng(512, 512, buildMaskableRgba(rgba, width, height, 512, 0.76)));
-            fs.writeFileSync(path.join(PUBLIC_DIR, 'favicon.ico'), buildIcoFromPngBuffers([
-              { size: 48, png: encodeRgbaToPng(48, 48, resizeRgbaArea(rgba, width, height, 48, 48)) },
-              { size: 32, png: encodeRgbaToPng(32, 32, resizeRgbaArea(rgba, width, height, 32, 32)) },
-            ]));
-            generateAndroidIcons(rgba, width, height);
-            console.log(`Icons generated from public/app-icon.png (${width}x${height}).`);
-          }
-
-          main();
-          EOF
-
-      - name: Generate web icons & build production dist/
-        run: |
-          npm run generate:icons
+          if [ -f "scripts/generate-icons.mjs" ] && [ -f "public/app-icon.png" ]; then
+            npm run generate:icons
+          fi
           npm run build
         env:
           NODE_ENV: production
 
-      - name: Install Capacitor packages
-        run: |
-          npm install --legacy-peer-deps --no-save @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6 @capacitor/filesystem@6 @capacitor/share@6 @capacitor/clipboard@6 @capacitor/local-notifications@6 @capacitor-community/contacts@6
-
-      - name: Add Android platform if missing
+      - name: 7. Initialize Android Platform
         run: |
           if [ ! -d "android" ]; then
             npx cap add android
           fi
 
-      - name: Inject native Android bridge, permissions & Android 8+ (API 26) settings
+      - name: 8. Generate Native Android Icons & Splash Screens
         run: |
-          cat << 'EOF' > android/app/src/main/java/ir/dialogueclub/clubman/MainActivity.java
-          package ir.dialogueclub.clubman;
+          if [ -f "assets/icon-only.png" ] || [ -f "assets/logo.png" ]; then
+            npx capacitor-assets generate \
+              --iconBackgroundColor '#090B10' \
+              --iconBackgroundColorDark '#090B10' \
+              --splashBackgroundColor '#090B10' \
+              --splashBackgroundColorDark '#090B10' \
+              --android
+          fi
 
-          import android.Manifest;
-          import android.content.pm.PackageManager;
-          import android.database.Cursor;
-          import android.os.Build;
-          import android.os.Bundle;
-          import android.provider.ContactsContract;
-          import android.telephony.SmsManager;
-          import android.webkit.JavascriptInterface;
-          import android.webkit.WebSettings;
-          import android.webkit.WebView;
-          import androidx.core.app.ActivityCompat;
-          import androidx.core.content.ContextCompat;
-          import com.getcapacitor.BridgeActivity;
-          import java.util.ArrayList;
-          import java.util.List;
-          import org.json.JSONArray;
-          import org.json.JSONObject;
-
-          public class MainActivity extends BridgeActivity {
-              private static final int REQ_PERMISSIONS = 4012;
-
-              @Override
-              protected void onCreate(Bundle savedInstanceState) {
-                  super.onCreate(savedInstanceState);
-
-                  WebView webView = getBridge().getWebView();
-                  if (webView != null) {
-                      WebSettings settings = webView.getSettings();
-                      settings.setDomStorageEnabled(true);
-                      settings.setDatabaseEnabled(true);
-                      settings.setAllowFileAccess(true);
-                      settings.setAllowContentAccess(true);
-                      settings.setMediaPlaybackRequiresUserGesture(false);
-                      settings.setTextZoom(100);
-                      ClubManNativeBridge nativeBridge = new ClubManNativeBridge();
-                      webView.addJavascriptInterface(nativeBridge, "ClubManNative");
-                      webView.addJavascriptInterface(nativeBridge, "ClubManAndroid");
-                  }
-              }
-
-              public class ClubManNativeBridge {
-                  @JavascriptInterface
-                  public boolean hasSmsPermission() {
-                      return ContextCompat.checkSelfPermission(MainActivity.this, Manifest.permission.SEND_SMS)
-                              == PackageManager.PERMISSION_GRANTED;
-                  }
-
-                  @JavascriptInterface
-                  public boolean hasContactsPermission() {
-                      return ContextCompat.checkSelfPermission(MainActivity.this, Manifest.permission.READ_CONTACTS)
-                              == PackageManager.PERMISSION_GRANTED;
-                  }
-
-                  @JavascriptInterface
-                  public void requestRuntimePermissions() {
-                      List<String> needed = new ArrayList<>();
-                      if (!hasContactsPermission()) needed.add(Manifest.permission.READ_CONTACTS);
-                      if (!hasSmsPermission()) needed.add(Manifest.permission.SEND_SMS);
-                      if (Build.VERSION.SDK_INT >= 33 &&
-                          ContextCompat.checkSelfPermission(MainActivity.this, Manifest.permission.POST_NOTIFICATIONS)
-                              != PackageManager.PERMISSION_GRANTED) {
-                          needed.add(Manifest.permission.POST_NOTIFICATIONS);
-                      }
-                      if (!needed.isEmpty()) {
-                          ActivityCompat.requestPermissions(
-                                  MainActivity.this,
-                                  needed.toArray(new String[0]),
-                                  REQ_PERMISSIONS
-                          );
-                      }
-                  }
-
-                  @JavascriptInterface
-                  public String getContactsJson() {
-                      JSONArray arr = new JSONArray();
-                      if (!hasContactsPermission()) {
-                          return arr.toString();
-                      }
-                      Cursor cursor = null;
-                      try {
-                          cursor = getContentResolver().query(
-                              ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
-                              new String[]{
-                                  ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME,
-                                  ContactsContract.CommonDataKinds.Phone.NUMBER
-                              },
-                              null,
-                              null,
-                              ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME + " ASC"
-                          );
-                          if (cursor != null) {
-                              int nameIdx = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME);
-                              int numIdx = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.NUMBER);
-                              while (cursor.moveToNext()) {
-                                  String name = nameIdx >= 0 ? cursor.getString(nameIdx) : "";
-                                  String phone = numIdx >= 0 ? cursor.getString(numIdx) : "";
-                                  if (phone != null && !phone.trim().isEmpty()) {
-                                      JSONObject item = new JSONObject();
-                                      item.put("name", name != null ? name : "");
-                                      item.put("phone", phone.trim());
-                                      arr.put(item);
-                                  }
-                              }
-                          }
-                      } catch (Exception ignored) {
-                      } finally {
-                          if (cursor != null) cursor.close();
-                      }
-                      return arr.toString();
-                  }
-
-                  @JavascriptInterface
-                  public boolean sendDirectSms(String phoneNumber, String message) {
-                      if (!hasSmsPermission() || phoneNumber == null || phoneNumber.trim().isEmpty()) {
-                          return false;
-                      }
-                      try {
-                          SmsManager smsManager = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-                                  ? getSystemService(SmsManager.class)
-                                  : SmsManager.getDefault();
-                          if (smsManager == null) return false;
-                          ArrayList<String> parts = smsManager.divideMessage(message);
-                          smsManager.sendMultipartTextMessage(phoneNumber.trim(), null, parts, null, null);
-                          return true;
-                      } catch (Exception e) {
-                          return false;
-                      }
-                  }
-              }
-          }
-          EOF
-
+      - name: 9. Configure Android 8+ (API 26), Dark Splash Theme & Permissions
+        run: |
           node -e '
             const fs = require("fs");
 
+            // الف) تنظیم دقیق حداقل نسخه اندروید روی 8.0 (API 26)
             const varsPath = "android/variables.gradle";
             if (fs.existsSync(varsPath)) {
               let vars = fs.readFileSync(varsPath, "utf8");
               vars = vars.replace(/minSdkVersion\s*=\s*\d+/, "minSdkVersion = 26");
-              vars = vars.replace(/compileSdkVersion\s*=\s*\d+/, "compileSdkVersion = 34");
+              vars = vars.replace(/compileSdkVersion\s*=\s*\d+/, "compileSdkVersion = 35");
               vars = vars.replace(/targetSdkVersion\s*=\s*\d+/, "targetSdkVersion = 34");
               fs.writeFileSync(varsPath, vars);
             }
 
+            // ب) حذف پرش سفید (White Flash) هنگام لود اپلیکیشن با تنظیم رنگ پس‌زمینه تیره در styles.xml
+            const stylesPath = "android/app/src/main/res/values/styles.xml";
+            if (fs.existsSync(stylesPath)) {
+              let styles = fs.readFileSync(stylesPath, "utf8");
+              if (!styles.includes("android:windowBackground")) {
+                styles = styles.replace(
+                  /<style name="AppTheme\.NoActionBarLaunch"[^>]*>/,
+                  `$& \n        <item name="android:windowBackground">#090B10</item>\n        <item name="android:statusBarColor">#090B10</item>\n        <item name="android:navigationBarColor">#090B10</item>`
+                );
+                fs.writeFileSync(stylesPath, styles);
+              }
+            }
+
+            // ج) افزودن مجوزهای ضروری و کاملاً سازگار با قوانین Google Play (بدون SEND_SMS)
             const manifestPath = "android/app/src/main/AndroidManifest.xml";
             if (fs.existsSync(manifestPath)) {
               let manifest = fs.readFileSync(manifestPath, "utf8");
@@ -534,13 +103,11 @@ jobs:
                 `<uses-permission android:name="android.permission.INTERNET" />`,
                 `<uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />`,
                 `<uses-permission android:name="android.permission.READ_CONTACTS" />`,
-                `<uses-permission android:name="android.permission.SEND_SMS" />`,
                 `<uses-permission android:name="android.permission.VIBRATE" />`,
                 `<uses-permission android:name="android.permission.POST_NOTIFICATIONS" />`,
-                `<uses-permission android:name="android.permission.WAKE_LOCK" />`,
-                `<uses-feature android:name="android.hardware.telephony" android:required="false" />`
+                `<uses-permission android:name="android.permission.WAKE_LOCK" />`
               ];
-              const missing = permissions.filter(p => !manifest.includes(p));
+              const missing = permissions.filter((p) => !manifest.includes(p));
               if (missing.length > 0) {
                 manifest = manifest.replace("<application", missing.join("\n    ") + "\n\n    <application");
               }
@@ -552,30 +119,60 @@ jobs:
             }
           '
 
-      - name: Generate native Android icons & splash after Android project setup
-        run: npm run generate:icons
-
-      - name: Sync Capacitor Android project
+      - name: 10. Sync Capacitor Android Project
         run: npx cap sync android
 
-      - name: Re-apply native Android icons & splash after cap sync
-        run: npm run generate:icons
+      - name: 11. Generate Signing Keystore for Release Build
+        working-directory: android/app
+        run: |
+          keytool -genkey -v -keystore clubman-release.keystore \
+            -alias clubman -keyalg RSA -keysize 2048 -validity 10000 \
+            -storepass clubman2026 -keypass clubman2026 \
+            -dname "CN=DialogueClub, OU=Mobile, O=DialogueClub, L=Tehran, S=Tehran, C=IR"
 
-      - name: Build Debug APK
+      - name: 12. Build Debug APK (Ready for Immediate Install)
         working-directory: android
         run: |
           chmod +x gradlew
           ./gradlew assembleDebug --no-daemon
 
-      - name: Build Release AAB (fallback signed with debug keystore if release signing not configured)
-        working-directory: android 
+      - name: 13. Build Signed Release AAB & APK (Store Ready)
+        working-directory: android
         run: |
-          ./gradlew bundleRelease --no-daemon || true
+          ./gradlew bundleRelease \
+            -Pandroid.injected.signing.store.file=$PWD/app/clubman-release.keystore \
+            -Pandroid.injected.signing.store.password=clubman2026 \
+            -Pandroid.injected.signing.key.alias=clubman \
+            -Pandroid.injected.signing.key.password=clubman2026 \
+            --no-daemon
 
-      - name: Upload ClubMan Debug APK
+      - name: 14. Upload Debug APK Artifact
         uses: actions/upload-artifact@v4
+        if: always()
         with:
-          name: ClubMan-Android8plus-debug-apk
+          name: ClubMan-Android8plus-Debug-APK
           path: android/app/build/outputs/apk/debug/app-debug.apk
           retention-days: 30
 
+      - name: 15. Upload Release AAB Artifact (For Google Play / Cafe Bazaar / Myket)
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ClubMan-Android8plus-Release-AAB
+          path: android/app/build/outputs/bundle/release/app-release.aab
+          retention-days: 30
+
+  # ============================================================================
+  # بخش آماده برای توسعه آینده در iOS (در صورت نیاز از کامنت خارج کنید)
+  # ============================================================================
+  # build-ios:
+  #   name: Build ClubMan iOS App
+  #   runs-on: macos-latest
+  #   steps:
+  #     - uses: actions/checkout@v4
+  #     - uses: actions/setup-node@v4
+  #       with:
+  #         node-version: '22'
+  #     - run: npm install --legacy-peer-deps && npm run build
+  #     - run: npx cap add ios && npx cap sync ios
+  #     - run: xcodebuild -workspace ios/App/App.xcworkspace -scheme App -configuration Release -sdk iphoneos CODE_SIGNING_ALLOWED=NO build
