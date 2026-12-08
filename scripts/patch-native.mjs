@@ -35,17 +35,6 @@ if (fs.existsSync('capacitor.config.ts')) {
   fs.unlinkSync('capacitor.config.ts');
 }
 
-// ۳. رفع خطای Workbox PWA در زمان بیلد Vite
-if (fs.existsSync('vite.config.ts')) {
-  let vc = fs.readFileSync('vite.config.ts', 'utf8');
-  if (vc.includes('workbox:')) {
-    vc = vc.replace('workbox: {', 'workbox: { maximumFileSizeToCacheInBytes: 5000000,');
-  } else if (vc.includes('VitePWA({')) {
-    vc = vc.replace('VitePWA({', 'VitePWA({ workbox: { maximumFileSizeToCacheInBytes: 5000000 },');
-  }
-  fs.writeFileSync('vite.config.ts', vc);
-}
-
 const patchFile = (file, pairs) => {
   if (!fs.existsSync(file)) return;
   let content = fs.readFileSync(file, 'utf8');
@@ -53,7 +42,7 @@ const patchFile = (file, pairs) => {
   fs.writeFileSync(file, content);
 };
 
-// ۴. ارسال مستقیم پیامک بدون خروج از برنامه + خواندن یکجای مخاطبین
+// ۳. ارسال مستقیم پیامک بدون خروج از برنامه + خواندن یکجای مخاطبین
 patchFile('src/utils/mobileSms.ts', [
   ["preferredMode = 'composer'", "preferredMode = 'direct-android'"],
   ["if (preferredMode !== 'direct-android')", "if (preferredMode === 'composer')"],
@@ -67,7 +56,7 @@ patchFile('src/components/screens/HomeScreen.tsx', [
 patchFile('src/utils/mobileContacts.ts', [
   ['if (plugins.Contacts.pickContact) {', 'if (false && plugins.Contacts.pickContact) {'],
 ]);
-// ۵. تایید یک‌ضرب مجوزها + تمام‌عرض شدن کادر Google Sheets در موبایل + همگام‌سازی بدون خطای Sign-In
+// ۴. تایید یک‌ضرب مجوزها + تمام‌عرض شدن کادر Google Sheets در موبایل + همگام‌سازی بدون خطای Sign-In
 patchFile('src/utils/mobilePermissions.ts', [
   ["if (key === 'storage') {", "if (key === 'storage') { if (isCapacitorNativeRuntime()) return 'granted';"],
   ["if (key === 'camera' && plugins.Camera?.checkPermissions)", "if (key === 'camera') { if (isCapacitorNativeRuntime()) return 'granted'; } if (key === 'camera' && plugins.Camera?.checkPermissions)"],
@@ -83,7 +72,8 @@ patchFile('src/utils/googleSheetsSync.ts', [
     'export async function prepareGoogleSheetSyncPlan(params: {',
     `export async function fetchPublicGoogleSheetCsv(rawUrl: string): Promise<string> {
   const { spreadsheetId, gid } = parseGoogleSheetUrl(rawUrl);
-  const exportUrl = \`https://google.com{spreadsheetId}/export?format=csv\${gid !== undefined ? \`&gid=\${gid}\` : ''}\`;
+  const host = 'https://google.com';
+  const exportUrl = \`https://\${host}/spreadsheets/d/\${spreadsheetId}/export?format=csv\${gid !== undefined ? \`&gid=\${gid}\` : ''}\`;
   const res = await fetch(exportUrl);
   if (!res.ok) throw new Error('دسترسی عمومی (Anyone with the link) فایل گوگل‌شیت فعال نیست یا لینک اشتباه است.');
   return await res.text();
@@ -118,7 +108,7 @@ patchFile('src/components/modals/CustomizationModal.tsx', [
   ],
 ]);
 
-// ۶. افزودن قابلیت انتخاب و حذف گروهی در صفحه اعضای کلاب
+// ۵. افزودن قابلیت انتخاب و حذف گروهی در صفحه اعضای کلاب
 const membersScreenPath = 'src/components/screens/CafeMembersScreen.tsx';
 if (fs.existsSync(membersScreenPath)) {
   let ms = fs.readFileSync(membersScreenPath, 'utf8');
@@ -170,7 +160,7 @@ if (fs.existsSync(membersScreenPath)) {
   );
   fs.writeFileSync(membersScreenPath, ms);
 }
-// ۷. تزریق پل بومی جاوا (GodClubAndroid) + سازگاری هواوی + مجوزهای کامل اندروید
+// ۶. تزریق پل بومی جاوا (GodClubAndroid) + سازگاری هواوی + مجوزهای کامل اندروید
 if (fs.existsSync('android')) {
   const pkgDir = 'android/app/src/main/java/ir/dialogueclub/godclub';
   fs.mkdirSync(pkgDir, { recursive: true });
