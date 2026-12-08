@@ -1,7 +1,7 @@
 import type { CapacitorConfig } from '@capacitor/cli';
 
 /**
- * Capacitor configuration for ClubMan (React 19 + Vite SPA).
+ * Capacitor configuration for ClubMan (Android-only, Android 8+ / API 26 compatible).
  */
 const config: CapacitorConfig = {
   appId: 'ir.dialogueclub.clubman',
@@ -10,7 +10,6 @@ const config: CapacitorConfig = {
   bundledWebRuntime: false,
   server: {
     androidScheme: 'https',
-    iosScheme: 'capacitor',
     cleartext: false,
   },
   android: {
@@ -20,11 +19,6 @@ const config: CapacitorConfig = {
     backgroundColor: '#090B10',
     initialFocus: true,
   },
-  ios: {
-    contentInset: 'always',
-    backgroundColor: '#090B10',
-    limitsNavigationsToAppBoundDomains: false,
-  },
   plugins: {
     SplashScreen: {
       launchShowDuration: 2000,
@@ -33,18 +27,8 @@ const config: CapacitorConfig = {
       androidSplashResourceName: 'splash',
       androidScaleType: 'CENTER_CROP',
       showSpinner: false,
-      splashFullScreen: true,
-      splashImmersive: true,
-    },
-    StatusBar: {
-      overlaysWebView: false,
-      style: 'DARK',
-      backgroundColor: '#090B10',
-    },
-    Keyboard: {
-      resize: 'body',
-      style: 'DARK',
-      resizeOnFullScreen: true,
+      splashFullScreen: false,
+      splashImmersive: false,
     },
     LocalNotifications: {
       smallIcon: 'ic_launcher_foreground',
