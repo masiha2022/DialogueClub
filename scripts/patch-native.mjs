@@ -7,7 +7,7 @@ if (fs.existsSync('capacitor.config.ts')) {
   fs.unlinkSync('capacitor.config.ts');
 }
 
-// ۲. فعال‌سازی ارسال مستقیم پیامک بدون خروج از برنامه
+// ۲. فعال‌سازی ارسال مستقیم پیامک و همگام‌سازی کامل مجوزها با تنظیمات اندروید
 const patchFile = (file, pairs) => {
   if (!fs.existsSync(file)) return;
   let content = fs.readFileSync(file, 'utf8');
@@ -31,6 +31,10 @@ patchFile('src/components/screens/HomeScreen.tsx', [
 patchFile('src/utils/mobilePermissions.ts', [
   ["if (key === 'storage') {", "if (key === 'storage') { if (isCapacitorNativeRuntime()) return 'granted';"],
   ["if (key === 'camera' && plugins.Camera?.checkPermissions)", "if (key === 'camera') { if (isCapacitorNativeRuntime()) return 'granted'; } if (key === 'camera' && plugins.Camera?.checkPermissions)"],
+  [
+    "if (key === 'contacts' && plugins.Contacts?.checkPermissions) {",
+    "if (key === 'contacts') { if (bridge && typeof bridge.hasContactsPermission === 'function' && bridge.hasContactsPermission()) return 'granted'; } if (key === 'contacts' && plugins.Contacts?.checkPermissions) {",
+  ],
 ]);
 
 // ۳. تزریق پل بومی جاوا و مجوزهای کامل اندروید (پس از ساخت پوشه android)
@@ -121,7 +125,19 @@ public class MainActivity extends BridgeActivity {
 
   const manifestPath = 'android/app/src/main/AndroidManifest.xml';
   let m = fs.readFileSync(manifestPath, 'utf8');
-  const perms = ['SEND_SMS', 'CALL_PHONE', 'CAMERA', 'READ_PHONE_STATE', 'READ_CONTACTS', 'READ_EXTERNAL_STORAGE', 'WRITE_EXTERNAL_STORAGE', 'READ_MEDIA_IMAGES', 'VIBRATE', 'POST_NOTIFICATIONS'];
+  const perms = [
+    'SEND_SMS',
+    'CALL_PHONE',
+    'CAMERA',
+    'READ_PHONE_STATE',
+    'READ_CONTACTS',
+    'WRITE_CONTACTS',
+    'READ_EXTERNAL_STORAGE',
+    'WRITE_EXTERNAL_STORAGE',
+    'READ_MEDIA_IMAGES',
+    'VIBRATE',
+    'POST_NOTIFICATIONS',
+  ];
   const tags = perms.map((p) => `<uses-permission android:name="android.permission.${p}" />`).filter((t) => !m.includes(t));
   if (tags.length) m = m.replace('<application', tags.join('\n    ') + '\n\n    <application');
   fs.writeFileSync(manifestPath, m);
