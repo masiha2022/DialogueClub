@@ -35,21 +35,10 @@ jobs:
           accept-android-sdk-licenses: true
           packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
 
-      - name: Install Dependencies & Finalize Source Code
+      - name: Install Dependencies
         run: |
           npm install --legacy-peer-deps --no-audit --no-fund
           npm install @capacitor/device@^6.0.1 capacitor-native-settings@^6.0.1 --legacy-peer-deps --no-audit --no-fund
-          if [ -f "scripts/finalize-source.mjs" ]; then
-            npx tsx scripts/finalize-source.mjs
-            rm -f scripts/finalize-source.mjs scripts/patch-native.mjs
-            git config user.name "github-actions[bot]"
-            git config user.email "github-actions[bot]@https://github.com"
-            git add -A
-            if ! git diff --cached --quiet; then
-              git commit -m "chore: permanently apply GodClub changes to source files"
-              git push
-            fi
-          fi
 
       - name: Build PWA & Android Assets
         run: |
@@ -65,10 +54,21 @@ jobs:
           NODE_ENV: production
 
       - name: Sync & Build Signed Release APK & AAB
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
         run: |
           npx cap sync android
-          cd android/app && keytool -genkey -v -keystore godclub.keystore -alias godclub -keyalg RSA -keysize 2048 -validity 10000 -storepass godclub2026 -keypass godclub2026 -dname "CN=GodClub, O=DialogueClub, C=IR"
-          cd .. && chmod +x gradlew
+          mkdir -p android/app
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > android/app/godclub.keystore
+          else
+            keytool -genkey -v -keystore android/app/godclub.keystore -alias godclub -keyalg RSA -keysize 2048 -validity 10000 -storepass godclub2026 -keypass godclub2026 -dname "CN=GodClub, O=DialogueClub, C=IR"
+            echo "=== COPY THIS BASE64 TO GITHUB SECRET: ANDROID_KEYSTORE_BASE64 ==="
+            base64 -w 0 android/app/godclub.keystore
+            echo ""
+            echo "================================================================="
+          fi
+          cd android && chmod +x gradlew
           ./gradlew assembleRelease \
             -Pandroid.injected.signing.store.file=$PWD/app/godclub.keystore \
             -Pandroid.injected.signing.store.password=godclub2026 \
