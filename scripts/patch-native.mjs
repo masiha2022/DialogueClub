@@ -40,7 +40,7 @@ patchFile('src/utils/mobileContacts.ts', [
 patchFile('src/utils/googleAuth.ts', [
   [
     'const result = await signInWithPopup(auth, provider);',
-    `const nativeBridge = (window as any).ClubManAndroid;
+    `const nativeBridge = (window as any).godclubAndroid;
     if (nativeBridge && typeof nativeBridge.requestGoogleSheetsToken === 'function') {
       const nativeToken = await new Promise<string>((resolve, reject) => {
         (window as any).__onGoogleNativeToken = (tok: string, err?: string) => {
@@ -57,7 +57,7 @@ patchFile('src/utils/googleAuth.ts', [
 ]);
 if (fs.existsSync('android')) {
   const javaLines = [
-    'package ir.dialogueclub.clubman;',
+    'package ir.dialogueclub.godclub;',
     'import android.Manifest;',
     'import android.accounts.Account;',
     'import android.accounts.AccountManager;',
@@ -80,7 +80,7 @@ if (fs.existsSync('android')) {
     '  @Override public void onCreate(Bundle s) {',
     '    super.onCreate(s);',
     '    if (this.bridge != null && this.bridge.getWebView() != null) {',
-    '      this.bridge.getWebView().addJavascriptInterface(new Bridge(), "ClubManAndroid");',
+    '      this.bridge.getWebView().addJavascriptInterface(new Bridge(), "godclubAndroid");',
     '    }',
     '  }',
     '  @Override protected void onActivityResult(int req, int res, Intent d) {',
@@ -128,7 +128,7 @@ if (fs.existsSync('android')) {
     '  }',
     '}'
   ];
-  fs.writeFileSync('android/app/src/main/java/ir/dialogueclub/clubman/MainActivity.java', javaLines.join('\n'));
+  fs.writeFileSync('android/app/src/main/java/ir/dialogueclub/godclub/MainActivity.java', javaLines.join('\n'));
 
   const manifestPath = 'android/app/src/main/AndroidManifest.xml';
   let m = fs.readFileSync(manifestPath, 'utf8');
