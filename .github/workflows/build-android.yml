@@ -36,10 +36,21 @@ jobs:
           accept-android-sdk-licenses: true
           packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
 
-      - name: Install Dependencies
+      - name: Install Dependencies & Apply Cleanup
         run: |
           npm install --legacy-peer-deps --no-audit --no-fund
           npm install @capacitor/device@^6.0.1 capacitor-native-settings@^6.0.1 --legacy-peer-deps --no-audit --no-fund
+          if [ -f "scripts/apply-drive-cleanup.mjs" ]; then
+            npx tsx scripts/apply-drive-cleanup.mjs
+            rm -f scripts/apply-drive-cleanup.mjs
+            git config user.name "github-actions[bot]"
+            git config user.email "github-actions[bot]@https://github.com"
+            git add -A
+            if ! git diff --cached --quiet; then
+              git commit -m "fix: direct Google Drive save, full role bank count, and remove duplicate share buttons"
+              git push
+            fi
+          fi
 
       - name: Build PWA & Android Assets
         run: |
