@@ -1,100 +1,15 @@
-name: Build GodClub Android (Compact Release APK & AAB)
-
-on:
-  push:
-    branches:
-      - main
-      - master
-  workflow_dispatch:
-
-permissions:
-  contents: write
-
-jobs:
-  build-android:
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-          token: ${{ secrets.GITHUB_TOKEN }}
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-
-      - uses: actions/setup-java@v5
-        with:
-          distribution: 'temurin'
-          java-version: '21'
-
-      - uses: android-actions/setup-android@v3
-        with:
-          cmdline-tools-version: '20.0'
-          accept-android-sdk-licenses: true
-          packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
-
-      - name: Restore CustomizationModal & Add Copy Button
-        run: |
-          npm install --legacy-peer-deps --no-audit --no-fund
-          npm install @capacitor/device@^6.0.1 capacitor-native-settings@^6.0.1 --legacy-peer-deps --no-audit --no-fund
-          for c in $(git rev-list --all -- src/components/modals/CustomizationModal.tsx); do
-            if git show "$c:src/components/modals/CustomizationModal.tsx" | grep -q "CustomizationModal"; then
-              git checkout "$c" -- src/components/modals/CustomizationModal.tsx
-              break
-            fi
-          done
-          node -e '
-            const fs = require("fs");
-            const p = "src/components/modals/CustomizationModal.tsx";
-            let c = fs.readFileSync(p, "utf8");
-            if (!c.includes("حافظه کپی شد")) {
-              c = c
-                .replace("onBackup: () => saveCsvToGoogleDrive(\x27GodClub-Members.csv\x27, [", "rows: [")
-                .replace("], \x27بانک اعضا و مانده حساب\x27),", "], fileName: \x27GodClub-Members.csv\x27, label: \x27بانک اعضا و مانده حساب\x27,")
-                .replace("onBackup: () => saveCsvToGoogleDrive(\x27GodClub-CafeMenu.csv\x27, [", "rows: [")
-                .replace("], \x27منوی کافه\x27),", "], fileName: \x27GodClub-CafeMenu.csv\x27, label: \x27منوی کافه\x27,")
-                .replace("onBackup: () => saveCsvToGoogleDrive(\x27GodClub-Scenarios.csv\x27, [", "rows: [")
-                .replace("], \x27سناریوها\x27),", "], fileName: \x27GodClub-Scenarios.csv\x27, label: \x27سناریوها\x27,")
-                .replace("onBackup: () => saveCsvToGoogleDrive(\x27GodClub-RoleBank.csv\x27, [", "rows: [")
-                .replace("], \x27بانک نقش‌ها\x27),", "], fileName: \x27GodClub-RoleBank.csv\x27, label: \x27بانک نقش‌ها\x27,")
-                .replace("<div className=\"grid grid-cols-2 gap-2\">\n                      <button type=\"button\" onClick={box.onBackup}", "<div className=\"grid grid-cols-3 gap-1.5\">\n                      <button type=\"button\" onClick={() => saveCsvToGoogleDrive(box.fileName, box.rows, box.label)}")
-                .replace("<span>بازیابی</span>\n                      </button>\n                    </div>", "<span>بازیابی</span>\n                      </button>\n                      <button type=\"button\" onClick={async () => { await copyTextToClipboard(toCsvString(box.rows)); triggerHaptic(\x27confirm\x27, preferences.hapticFeedbackEnabled); setAudioStatusMsg(\x27اطلاعات «\x27 + box.label + \x27» در حافظه کپی شد؛ آماده ارسال است.\x27); }} className=\"min-h-10 px-2 rounded-xl border border-slate-300 dark:border-white/15 bg-white dark:bg-[#121620] text-slate-800 dark:text-slate-200 font-extrabold text-xs inline-flex items-center justify-center gap-1 cursor-pointer\"><Copy className=\"w-3.5 h-3.5 shrink-0\" /><span>کپی</span></button>\n                    </div>");
-              fs.writeFileSync(p, c);
-            }
-          '
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@https://github.com"
-          git add src/components/modals/CustomizationModal.tsx
-          if ! git diff --cached --quiet; then
-            git commit -m "fix: restore CustomizationModal and add clipboard copy buttons"
-            git push
-          fi
-
-      - name: Build PWA & Android Assets
-        run: |
-          [ -f "scripts/generate-icons.mjs" ] && [ -f "public/app-icon.png" ] && npm run generate:icons
-          npm run build
-          [ ! -d "android" ] && npx cap add android
-          mkdir -p assets
-          [ ! -f "assets/icon-only.png" ] && [ -f "public/app-icon.png" ] && cp public/app-icon.png assets/icon-only.png
-          [ ! -f "assets/splash.png" ] && [ -f "public/app-icon.png" ] && cp public/app-icon.png assets/splash.png
-          [ -f "assets/icon-only.png" ] && npx capacitor-assets generate --iconBackgroundColor '#090B10' --iconBackgroundColorDark '#090B10' --splashBackgroundColor '#090B10' --splashBackgroundColorDark '#090B10' --android
-          [ -f "scripts/patch-android.mjs" ] && npx tsx scripts/patch-android.mjs
-        env:
-          NODE_ENV: production
-
       - name: Sync & Build Signed Release APK & AAB
         env:
           KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
         run: |
           npx cap sync android
           mkdir -p android/app
+          rm -f android/app/godclub.keystore
           if [ -n "$KEYSTORE_B64" ]; then
-            echo "$KEYSTORE_B64" | base64 -d > android/app/godclub.keystore
-          else
+            echo "$KEYSTORE_B64" | tr -d ' \n\r' | base64 -d > android/app/godclub.keystore 2>/dev/null || true
+          fi
+          if ! keytool -list -keystore android/app/godclub.keystore -storepass godclub2026 -alias godclub >/dev/null 2>&1; then
+            rm -f android/app/godclub.keystore
             keytool -genkey -v -keystore android/app/godclub.keystore -alias godclub -keyalg RSA -keysize 2048 -validity 10000 -storepass godclub2026 -keypass godclub2026 -dname "CN=GodClub, O=DialogueClub, C=IR"
             echo "=== COPY THIS BASE64 TO GITHUB SECRET: ANDROID_KEYSTORE_BASE64 ==="
             base64 -w 0 android/app/godclub.keystore
@@ -114,15 +29,3 @@ jobs:
             -Pandroid.injected.signing.key.alias=godclub \
             -Pandroid.injected.signing.key.password=godclub2026 \
             --no-daemon
-
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: GodClub-Android8plus-Release-APK
-          path: android/app/build/outputs/apk/release/app-release.apk
-
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: GodClub-Android8plus-Release-AAB
-          path: android/app/build/outputs/bundle/release/app-release.aab
