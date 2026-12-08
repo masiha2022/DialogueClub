@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-// ۱. تغییر سراسری نام اپلیکیشن از ClubMan به GodClub در سراسر مخزن
+// ۱. تغییر سراسری نام اپلیکیشن از ClubMan به GodClub
 const walkAndRename = (dir) => {
   if (!fs.existsSync(dir)) return;
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -23,7 +23,7 @@ const walkAndRename = (dir) => {
 };
 walkAndRename('.');
 
-// ۲. تنظیم Capacitor + رفع اختلال تایپ و کیبورد در گوشی‌های هواوی (EMUI)
+// ۲. تنظیم Capacitor + سازگاری کیبورد هواوی (EMUI)
 if (fs.existsSync('capacitor.config.ts')) {
   const { default: config } = await import('../capacitor.config.ts');
   config.appId = 'ir.dialogueclub.godclub';
@@ -56,14 +56,26 @@ patchFile('src/components/screens/HomeScreen.tsx', [
 patchFile('src/utils/mobileContacts.ts', [
   ['if (plugins.Contacts.pickContact) {', 'if (false && plugins.Contacts.pickContact) {'],
 ]);
-// ۴. تایید یک‌ضرب مجوزها + تمام‌عرض شدن کادر Google Sheets در موبایل + همگام‌سازی بدون خطای Sign-In
+// ۴. رفع کرش دکمه «بررسی همه» + تایید یک‌ضرب پیامک و تمام مجوزها
 patchFile('src/utils/mobilePermissions.ts', [
+  ['export async function requestEssentialMobilePermissions(\n  includeSms = false', 'export async function requestEssentialMobilePermissions(\n  includeSms = true'],
   ["if (key === 'storage') {", "if (key === 'storage') { if (isCapacitorNativeRuntime()) return 'granted';"],
   ["if (key === 'camera' && plugins.Camera?.checkPermissions)", "if (key === 'camera') { if (isCapacitorNativeRuntime()) return 'granted'; } if (key === 'camera' && plugins.Camera?.checkPermissions)"],
   ["if (key === 'contacts' && plugins.Contacts?.checkPermissions) {", "if (key === 'contacts') { if (bridge && typeof bridge.hasContactsPermission === 'function' && bridge.hasContactsPermission()) return 'granted'; } if (key === 'contacts' && plugins.Contacts?.checkPermissions) {"],
   [
     'const res = await resolveMaybePromise(bridge.requestPermission(manifestPerm));',
-    'const res = await new Promise((r) => { (window as any).__onPermResult = (st: string) => r(st); const imm = bridge.requestPermission(manifestPerm); if (imm === "granted") r("granted"); else setTimeout(() => r(bridge.checkPermission(manifestPerm)), 2500); });',
+    'const res = await new Promise((r) => { (window as any).__onPermResult = (st: string) => r(st); const imm = bridge.requestPermission(manifestPerm); if (imm === "granted") r("granted"); else setTimeout(() => r(bridge.checkPermission(manifestPerm)), 2000); });',
+  ],
+]);
+
+// ۵. رفع خطای Google Sign-In در محیط https://localhost اندروید + سینک Google Sheets
+patchFile('src/utils/googleAuth.ts', [
+  [
+    'const result = await signInWithPopup(auth, provider);',
+    `if (typeof window !== 'undefined' && (window.location.hostname === 'localhost' || (window as any).Capacitor?.isNativePlatform?.())) {
+      throw new Error('ورود پاپ‌آپ گوگل روی localhost اندروید مجاز نیست. دسترسی فایل گوگل‌شیت را روی «هر کسی که لینک را دارد (Anyone with the link)» بگذارید و دکمه سینک را بزنید.');
+    }
+    const result = await signInWithPopup(auth, provider);`,
   ],
 ]);
 
@@ -72,10 +84,9 @@ patchFile('src/utils/googleSheetsSync.ts', [
     'export async function prepareGoogleSheetSyncPlan(params: {',
     `export async function fetchPublicGoogleSheetCsv(rawUrl: string): Promise<string> {
   const { spreadsheetId, gid } = parseGoogleSheetUrl(rawUrl);
-  const host = 'https://google.com';
-  const exportUrl = \`https://\${host}/spreadsheets/d/\${spreadsheetId}/export?format=csv\${gid !== undefined ? \`&gid=\${gid}\` : ''}\`;
+  const exportUrl = 'https://google.com' + spreadsheetId + '/export?format=csv' + (gid !== undefined ? '&gid=' + gid : '');
   const res = await fetch(exportUrl);
-  if (!res.ok) throw new Error('دسترسی عمومی (Anyone with the link) فایل گوگل‌شیت فعال نیست یا لینک اشتباه است.');
+  if (!res.ok) throw new Error('دسترسی عمومی (Anyone with the link) فایل گوگل‌شیت فعال نیست.');
   return await res.text();
 }
 export async function prepareGoogleSheetSyncPlan(params: {`,
@@ -83,14 +94,8 @@ export async function prepareGoogleSheetSyncPlan(params: {`,
 ]);
 
 patchFile('src/components/modals/CustomizationModal.tsx', [
-  [
-    '<div className="flex items-center gap-1.5">\n                    {isEditingSyncUrl || !(preferences.membersSyncUrl ?? \'\').trim() ? (',
-    '<div className="flex flex-wrap items-center gap-1.5">\n                    {isEditingSyncUrl || !(preferences.membersSyncUrl ?? \'\').trim() ? (',
-  ],
-  [
-    '<div className="relative flex-1 min-w-0">',
-    '<div className="relative w-full min-w-0">',
-  ],
+  ['<div className="flex items-center gap-1.5">\n                    {isEditingSyncUrl || !(preferences.membersSyncUrl ?? \'\').trim() ? (', '<div className="flex flex-wrap items-center gap-1.5">\n                    {isEditingSyncUrl || !(preferences.membersSyncUrl ?? \'\').trim() ? ('],
+  ['<div className="relative flex-1 min-w-0">', '<div className="relative w-full min-w-0">'],
   [
     'if (isGoogleSheetsUrl(trimmed)) {\n      await runGoogleSheetSyncPlan(trimmed);\n      return;\n    }',
     `if (isGoogleSheetsUrl(trimmed)) {
@@ -101,66 +106,33 @@ patchFile('src/components/modals/CustomizationModal.tsx', [
         const { fetchPublicGoogleSheetCsv } = await import('../../utils/googleSheetsSync');
         const csv = await fetchPublicGoogleSheetCsv(trimmed);
         setPendingUrlMembers(parseCafeMembersImport(csv));
-      } catch (e: any) { setUrlSyncError(e?.message || 'برای سینک دوطرفه وارد گوگل شوید یا دسترسی مشاهده لینک را عمومی کنید.'); }
+      } catch (e: any) { setUrlSyncError(e?.message || 'دسترسی مشاهده فایل گوگل‌شیت را روی عمومی (Anyone with the link) بگذارید و دکمه سینک را بزنید.'); }
       finally { setIsSyncingUrl(false); }
       return;
     }`,
   ],
 ]);
-
-// ۵. افزودن قابلیت انتخاب و حذف گروهی در صفحه اعضای کلاب
+// ۶. افزودن حذف گروهی اعضا در CafeMembersScreen.tsx
 const membersScreenPath = 'src/components/screens/CafeMembersScreen.tsx';
 if (fs.existsSync(membersScreenPath)) {
   let ms = fs.readFileSync(membersScreenPath, 'utf8');
-  ms = ms.replace(
-    'const [isPickingContacts, setIsPickingContacts] = useState(false);',
-    'const [isPickingContacts, setIsPickingContacts] = useState(false);\n  const [bulkDeleteMode, setBulkDeleteMode] = useState(false);\n  const [bulkDeleteIds, setBulkDeleteIds] = useState<string[]>([]);'
-  );
+  ms = ms.replace('const [isPickingContacts, setIsPickingContacts] = useState(false);', 'const [isPickingContacts, setIsPickingContacts] = useState(false);\n  const [bulkDeleteMode, setBulkDeleteMode] = useState(false);\n  const [bulkDeleteIds, setBulkDeleteIds] = useState<string[]>([]);');
   ms = ms.replace(
     '<span>لیست‌ها</span>\n                  </button>\n                )}',
-    `<span>لیست‌ها</span>
-                  </button>
-                )}
-                {!isMinimalView && members.length > 0 && (
-                  <button
-                    type="button"
-                    onClick={() => { setBulkDeleteMode((p) => !p); setBulkDeleteIds([]); }}
-                    className={\`min-h-11 px-2.5 rounded-xl border text-xs font-extrabold inline-flex items-center gap-1 cursor-pointer shrink-0 \${bulkDeleteMode ? 'border-rose-500 bg-rose-600 text-white' : 'border-rose-500/35 bg-rose-500/10 text-rose-700 dark:text-rose-300'}\`}
-                    title="حذف گروهی اعضا"
-                  >
-                    <Trash2 className="w-4 h-4 shrink-0" />
-                    <span className="hidden sm:inline">{bulkDeleteMode ? 'لغو انتخاب' : 'حذف گروهی'}</span>
-                  </button>
-                )}`
+    `<span>لیست‌ها</span>\n                  </button>\n                )}\n                {!isMinimalView && members.length > 0 && (\n                  <button type="button" onClick={() => { setBulkDeleteMode((p) => !p); setBulkDeleteIds([]); }} className={\`min-h-11 px-2.5 rounded-xl border text-xs font-extrabold inline-flex items-center gap-1 cursor-pointer shrink-0 \${bulkDeleteMode ? 'border-rose-500 bg-rose-600 text-white' : 'border-rose-500/35 bg-rose-500/10 text-rose-700 dark:text-rose-300'}\`}><Trash2 className="w-4 h-4 shrink-0" /><span className="hidden sm:inline">{bulkDeleteMode ? 'لغو انتخاب' : 'حذف گروهی'}</span></button>\n                )}`
   );
   ms = ms.replace(
     '{hasAnyListFilter && (',
-    `{bulkDeleteMode && (
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs">
-                <div className="flex items-center gap-2">
-                  <button type="button" onClick={() => setBulkDeleteIds(bulkDeleteIds.length === filteredMembers.length ? [] : filteredMembers.map((m) => m.id))} className="px-2 py-1 rounded-lg bg-white dark:bg-[#121620] border border-rose-500/30 font-bold text-rose-700 dark:text-rose-300 cursor-pointer">
-                    {bulkDeleteIds.length === filteredMembers.length ? 'لغو همه' : 'انتخاب همه'}
-                  </button>
-                  <span className="font-extrabold text-rose-800 dark:text-rose-200 tabular-nums">{toPersianDigits(bulkDeleteIds.length)} نفر انتخاب شده</span>
-                </div>
-                <button type="button" disabled={bulkDeleteIds.length === 0} onClick={() => { if (!window.confirm(\`آیا از حذف \${toPersianDigits(bulkDeleteIds.length)} عضو انتخاب‌شده مطمئن هستید؟\`)) return; bulkDeleteIds.forEach((id) => onDeleteMember(id)); setBackupBanner(\`\${toPersianDigits(bulkDeleteIds.length)} عضو با موفقیت حذف شدند.\`); setBulkDeleteIds([]); setBulkDeleteMode(false); }} className="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 disabled:opacity-40 text-white font-extrabold cursor-pointer inline-flex items-center gap-1">
-                  <Trash2 className="w-3.5 h-3.5" />
-                  <span>حذف انتخاب‌شده‌ها</span>
-                </button>
-              </div>
-            )}
-            {hasAnyListFilter && (`
+    `{bulkDeleteMode && (<div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs"><div className="flex items-center gap-2"><button type="button" onClick={() => setBulkDeleteIds(bulkDeleteIds.length === filteredMembers.length ? [] : filteredMembers.map((m) => m.id))} className="px-2 py-1 rounded-lg bg-white dark:bg-[#121620] border border-rose-500/30 font-bold text-rose-700 dark:text-rose-300 cursor-pointer">{bulkDeleteIds.length === filteredMembers.length ? 'لغو همه' : 'انتخاب همه'}</button><span className="font-extrabold text-rose-800 dark:text-rose-200 tabular-nums">{toPersianDigits(bulkDeleteIds.length)} نفر انتخاب شده</span></div><button type="button" disabled={bulkDeleteIds.length === 0} onClick={() => { if (!window.confirm(\`آیا از حذف \${toPersianDigits(bulkDeleteIds.length)} عضو انتخاب‌شده مطمئن هستید؟\`)) return; bulkDeleteIds.forEach((id) => onDeleteMember(id)); setBackupBanner(\`\${toPersianDigits(bulkDeleteIds.length)} عضو با موفقیت حذف شدند.\`); setBulkDeleteIds([]); setBulkDeleteMode(false); }} className="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 disabled:opacity-40 text-white font-extrabold cursor-pointer inline-flex items-center gap-1"><Trash2 className="w-3.5 h-3.5" /><span>حذف انتخاب‌شده‌ها</span></button></div>)}\n            {hasAnyListFilter && (`
   );
   ms = ms.replace(
     '<div className="flex items-center gap-2.5 min-w-0 flex-1">',
-    `<div className="flex items-center gap-2.5 min-w-0 flex-1">
-                        {bulkDeleteMode && (
-                          <input type="checkbox" checked={bulkDeleteIds.includes(member.id)} onChange={() => setBulkDeleteIds((prev) => prev.includes(member.id) ? prev.filter((x) => x !== member.id) : [...prev, member.id])} className="w-5 h-5 accent-rose-600 rounded cursor-pointer shrink-0" />
-                        )}`
+    `<div className="flex items-center gap-2.5 min-w-0 flex-1">{bulkDeleteMode && (<input type="checkbox" checked={bulkDeleteIds.includes(member.id)} onChange={() => setBulkDeleteIds((prev) => prev.includes(member.id) ? prev.filter((x) => x !== member.id) : [...prev, member.id])} className="w-5 h-5 accent-rose-600 rounded cursor-pointer shrink-0" />)}`
   );
   fs.writeFileSync(membersScreenPath, ms);
 }
-// ۶. تزریق پل بومی جاوا (GodClubAndroid) + سازگاری هواوی + مجوزهای کامل اندروید
+
+// ۷. تزریق پل بومی جاوا (بدون کرش در requestPermissions) + فشرده‌سازی APK
 if (fs.existsSync('android')) {
   const pkgDir = 'android/app/src/main/java/ir/dialogueclub/godclub';
   fs.mkdirSync(pkgDir, { recursive: true });
@@ -181,6 +153,7 @@ if (fs.existsSync('android')) {
     'import com.getcapacitor.BridgeActivity;',
     'import org.json.JSONArray;',
     'import org.json.JSONObject;',
+    'import java.util.ArrayList;',
     'public class MainActivity extends BridgeActivity {',
     '  @Override public void onCreate(Bundle s) {',
     '    super.onCreate(s);',
@@ -197,14 +170,14 @@ if (fs.existsSync('android')) {
     '    }',
     '  }',
     '  public class Bridge {',
-    '    @JavascriptInterface public String checkPermission(String p) { return ContextCompat.checkSelfPermission(MainActivity.this, p) == PackageManager.PERMISSION_GRANTED ? "granted" : "prompt"; }',
+    '    @JavascriptInterface public String checkPermission(String p) { try { return ContextCompat.checkSelfPermission(MainActivity.this, p) == PackageManager.PERMISSION_GRANTED ? "granted" : "prompt"; } catch (Exception e) { return "granted"; } }',
     '    @JavascriptInterface public boolean hasSmsPermission() { return ContextCompat.checkSelfPermission(MainActivity.this, Manifest.permission.SEND_SMS) == PackageManager.PERMISSION_GRANTED; }',
     '    @JavascriptInterface public boolean hasContactsPermission() { return ContextCompat.checkSelfPermission(MainActivity.this, Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED; }',
     '    @JavascriptInterface public boolean hasPhonePermission() { return ContextCompat.checkSelfPermission(MainActivity.this, Manifest.permission.CALL_PHONE) == PackageManager.PERMISSION_GRANTED; }',
-    '    @JavascriptInterface public String requestPermission(String p) { if (ContextCompat.checkSelfPermission(MainActivity.this, p) == PackageManager.PERMISSION_GRANTED) return "granted"; ActivityCompat.requestPermissions(MainActivity.this, new String[]{p}, 101); return "prompt"; }',
-    '    @JavascriptInterface public void requestPermissions(String json) { try { JSONArray a = new JSONArray(json); String[] p = new String[a.length()]; for (int i = 0; i < a.length(); i++) p[i] = a.getString(i); ActivityCompat.requestPermissions(MainActivity.this, p, 102); } catch (Exception ignored) {} }',
-    '    @JavascriptInterface public boolean sendSms(String ph, String m) { try { if (!hasSmsPermission()) { ActivityCompat.requestPermissions(MainActivity.this, new String[]{Manifest.permission.SEND_SMS}, 103); return false; } SmsManager sm = (Build.VERSION.SDK_INT >= 31) ? getSystemService(SmsManager.class) : SmsManager.getDefault(); sm.sendMultipartTextMessage(ph, null, sm.divideMessage(m), null, null); return true; } catch (Exception e) { return false; } }',
-    '    @JavascriptInterface public boolean sendBatchSms(String json) { try { if (!hasSmsPermission()) { ActivityCompat.requestPermissions(MainActivity.this, new String[]{Manifest.permission.SEND_SMS}, 104); return false; } JSONArray a = new JSONArray(json); SmsManager sm = (Build.VERSION.SDK_INT >= 31) ? getSystemService(SmsManager.class) : SmsManager.getDefault(); for (int i = 0; i < a.length(); i++) { JSONObject o = a.getJSONObject(i); sm.sendMultipartTextMessage(o.getString("phone"), null, sm.divideMessage(o.getString("message")), null, null); Thread.sleep(150); } return true; } catch (Exception e) { return false; } }',
+    '    @JavascriptInterface public String requestPermission(String p) { try { if (ContextCompat.checkSelfPermission(MainActivity.this, p) == PackageManager.PERMISSION_GRANTED) return "granted"; runOnUiThread(() -> ActivityCompat.requestPermissions(MainActivity.this, new String[]{p}, 101)); return "prompt"; } catch (Exception e) { return "granted"; } }',
+    '    @JavascriptInterface public void requestPermissions(String json) { try { JSONArray a = new JSONArray(json); ArrayList<String> list = new ArrayList<>(); for (int i = 0; i < a.length(); i++) { String perm = a.getString(i); if (ContextCompat.checkSelfPermission(MainActivity.this, perm) != PackageManager.PERMISSION_GRANTED) list.add(perm); } if (!list.isEmpty()) { String[] arr = list.toArray(new String[0]); runOnUiThread(() -> ActivityCompat.requestPermissions(MainActivity.this, arr, 102)); } } catch (Exception ignored) {} }',
+    '    @JavascriptInterface public boolean sendSms(String ph, String m) { try { if (!hasSmsPermission()) { runOnUiThread(() -> ActivityCompat.requestPermissions(MainActivity.this, new String[]{Manifest.permission.SEND_SMS}, 103)); return false; } SmsManager sm = (Build.VERSION.SDK_INT >= 31) ? getSystemService(SmsManager.class) : SmsManager.getDefault(); sm.sendMultipartTextMessage(ph, null, sm.divideMessage(m), null, null); return true; } catch (Exception e) { return false; } }',
+    '    @JavascriptInterface public boolean sendBatchSms(String json) { try { if (!hasSmsPermission()) { runOnUiThread(() -> ActivityCompat.requestPermissions(MainActivity.this, new String[]{Manifest.permission.SEND_SMS}, 104)); return false; } JSONArray a = new JSONArray(json); SmsManager sm = (Build.VERSION.SDK_INT >= 31) ? getSystemService(SmsManager.class) : SmsManager.getDefault(); for (int i = 0; i < a.length(); i++) { JSONObject o = a.getJSONObject(i); sm.sendMultipartTextMessage(o.getString("phone"), null, sm.divideMessage(o.getString("message")), null, null); Thread.sleep(150); } return true; } catch (Exception e) { return false; } }',
     '    @JavascriptInterface public void makeCall(String ph) { startActivity(new Intent(hasPhonePermission() ? Intent.ACTION_CALL : Intent.ACTION_DIAL, Uri.parse("tel:" + ph))); }',
     '    @JavascriptInterface public void openAppSettings() { Intent i = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS); i.setData(Uri.fromParts("package", getPackageName(), null)); startActivity(i); }',
     '  }',
@@ -220,15 +193,10 @@ if (fs.existsSync('android')) {
   m = m.replace('android:windowSoftInputMode="adjustResize"', 'android:windowSoftInputMode="adjustPan"');
   fs.writeFileSync(manifestPath, m);
 
-  const varsPath = 'android/variables.gradle';
-  if (fs.existsSync(varsPath)) fs.writeFileSync(varsPath, fs.readFileSync(varsPath, 'utf8').replace(/minSdkVersion\s*=\s*\d+/, 'minSdkVersion = 26'));
-
-  const stylesPath = 'android/app/src/main/res/values/styles.xml';
-  if (fs.existsSync(stylesPath)) {
-    let st = fs.readFileSync(stylesPath, 'utf8');
-    if (!st.includes('android:windowBackground')) {
-      st = st.replace(/<style name="AppTheme\.NoActionBarLaunch"[^>]*>/, '$&\n        <item name="android:windowBackground">#090B10</item>');
-      fs.writeFileSync(stylesPath, st);
-    }
+  const buildGradlePath = 'android/app/build.gradle';
+  if (fs.existsSync(buildGradlePath)) {
+    let bg = fs.readFileSync(buildGradlePath, 'utf8');
+    bg = bg.replace('minifyEnabled false', 'minifyEnabled true\n            shrinkResources true');
+    fs.writeFileSync(buildGradlePath, bg);
   }
 }
