@@ -9,6 +9,7 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.provider.DocumentsContract;
 import android.provider.Settings;
 import android.telephony.SmsManager;
 import android.util.Base64;
@@ -104,10 +105,13 @@ public class MainActivity extends BridgeActivity {
         Uri uri = d.getData();
         new Thread(() -> {
           try (OutputStream os = getContentResolver().openOutputStream(uri, "wt")) {
-            if (os != null) os.write(content.getBytes("UTF-8"));
-            runOnUiThread(() -> bridge.getWebView().evaluateJavascript("window['" + cb + "'] && window['" + cb + "'](true, 'فایل پشتیبان با موفقیت ذخیره شد.')", null));
+            if (os != null) {
+              os.write(new byte[]{(byte) 0xEF, (byte) 0xBB, (byte) 0xBF});
+              os.write(content.getBytes("UTF-8"));
+            }
+            runOnUiThread(() -> bridge.getWebView().evaluateJavascript("window['" + cb + "'] && window['" + cb + "'](true, 'فایل پشتیبان با موفقیت در Google Drive ذخیره شد.')", null));
           } catch (Exception e) {
-            runOnUiThread(() -> bridge.getWebView().evaluateJavascript("window['" + cb + "'] && window['" + cb + "'](false, 'خطا در نوشتن فایل.')", null));
+            runOnUiThread(() -> bridge.getWebView().evaluateJavascript("window['" + cb + "'] && window['" + cb + "'](false, 'خطا در نوشتن فایل در Google Drive.')", null));
           }
         }).start();
       } else {
@@ -125,9 +129,9 @@ public class MainActivity extends BridgeActivity {
             int n;
             while (is != null && (n = is.read(buf)) != -1) bos.write(buf, 0, n);
             String b64 = Base64.encodeToString(bos.toByteArray(), Base64.NO_WRAP);
-            runOnUiThread(() -> bridge.getWebView().evaluateJavascript("window['" + cb + "'] && window['" + cb + "'](true, new TextDecoder().decode(Uint8Array.from(atob('" + b64 + "'), c => c.charCodeAt(0))))", null));
+            runOnUiThread(() -> bridge.getWebView().evaluateJavascript("window['" + cb + "'] && window['" + cb + "'](true, new TextDecoder().decode(Uint8Array.from(atob('" + b64 + "'), c => c.charCodeAt(0))).replace(/^\\uFEFF/, ''))", null));
           } catch (Exception e) {
-            runOnUiThread(() -> bridge.getWebView().evaluateJavascript("window['" + cb + "'] && window['" + cb + "'](false, 'خطا در خواندن فایل.')", null));
+            runOnUiThread(() -> bridge.getWebView().evaluateJavascript("window['" + cb + "'] && window['" + cb + "'](false, 'خطا در خواندن فایل از Google Drive.')", null));
           }
         }).start();
       } else {
@@ -157,8 +161,11 @@ public class MainActivity extends BridgeActivity {
       runOnUiThread(() -> {
         Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT);
         i.addCategory(Intent.CATEGORY_OPENABLE);
-        i.setType("application/json");
+        i.setType("text/csv");
         i.putExtra(Intent.EXTRA_TITLE, fileName);
+        if (Build.VERSION.SDK_INT >= 26) {
+          i.putExtra(DocumentsContract.EXTRA_INITIAL_URI, Uri.parse("content://com.google.android.apps.docs.storage/document/acc%3D1%3Bdoc%3Droot"));
+        }
         startActivityForResult(i, 301);
       });
     }
@@ -170,6 +177,9 @@ public class MainActivity extends BridgeActivity {
         Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
         i.addCategory(Intent.CATEGORY_OPENABLE);
         i.setType("*/*");
+        if (Build.VERSION.SDK_INT >= 26) {
+          i.putExtra(DocumentsContract.EXTRA_INITIAL_URI, Uri.parse("content://com.google.android.apps.docs.storage/document/acc%3D1%3Bdoc%3Droot"));
+        }
         startActivityForResult(i, 302);
       });
     }
