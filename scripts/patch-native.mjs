@@ -128,7 +128,7 @@ patchFile('src/utils/mobilePermissions.ts', [
     'const res = await new Promise((r) => { if (bridge.checkPermission(manifestPerm) === "granted") { r("granted"); return; } (window as any).__onPermResult = (st: string) => r(st); bridge.requestPermission(manifestPerm); setTimeout(() => r(bridge.checkPermission(manifestPerm)), 2000); });',
   ],
 ]);
-// ۷. حذف دکمه‌های اضافی بانک اعضا در تنظیمات + همگام‌سازی یکسان‌ساز (Two-Way Merge) با گوگل‌شیت
+// ۷. همگام‌سازی ناهمگام (بدون سیاه شدن صفحه) با گوگل‌شیت + حذف دکمه‌های اضافی بانک اعضا
 patchFile('src/utils/googleSheetsSync.ts', [
   [
     'export async function prepareGoogleSheetSyncPlan(params: {',
@@ -138,10 +138,21 @@ patchFile('src/utils/googleSheetsSync.ts', [
   const dom = 'google.com';
   const exportUrl = 'https://' + sub + '.' + dom + '/spreadsheets/d/' + spreadsheetId + '/export?format=csv' + (gid !== undefined ? '&gid=' + gid : '');
   const nb = typeof window !== 'undefined' ? (window as any).GodClubAndroid : null;
-  if (nb && typeof nb.fetchUrl === 'function') {
-    const nativeCsv = nb.fetchUrl(exportUrl);
-    if (nativeCsv && !String(nativeCsv).startsWith('ERR:')) return String(nativeCsv);
-    throw new Error('دسترسی عمومی (Anyone with the link) فایل گوگل‌شیت فعال نیست یا اینترنت قطع است.');
+  if (nb && typeof nb.fetchUrlAsync === 'function') {
+    return await new Promise<string>((resolve, reject) => {
+      const reqId = 'req_' + Date.now() + '_' + Math.random().toString(36).slice(2);
+      const timer = window.setTimeout(() => {
+        delete (window as any)[reqId];
+        reject(new Error('زمان اتصال به گوگل‌شیت به پایان رسید؛ اینترنت را بررسی کنید.'));
+      }, 20000);
+      (window as any)[reqId] = (ok: boolean, payload: string) => {
+        window.clearTimeout(timer);
+        delete (window as any)[reqId];
+        if (ok) resolve(payload);
+        else reject(new Error('دسترسی عمومی (Anyone with the link) فایل گوگل‌شیت فعال نیست یا اینترنت قطع است.'));
+      };
+      nb.fetchUrlAsync(exportUrl, reqId);
+    });
   }
   const res = await fetch(exportUrl);
   if (!res.ok) throw new Error('دسترسی عمومی (Anyone with the link) فایل گوگل‌شیت فعال نیست.');
@@ -196,7 +207,6 @@ if (fs.existsSync(custModalPath)) {
   );
   fs.writeFileSync(custModalPath, cm);
 }
-
 // ۸. افزودن حذف گروهی اعضا در CafeMembersScreen.tsx
 const membersScreenPath = 'src/components/screens/CafeMembersScreen.tsx';
 if (fs.existsSync(membersScreenPath)) {
@@ -216,6 +226,7 @@ if (fs.existsSync(membersScreenPath)) {
   );
   fs.writeFileSync(membersScreenPath, ms);
 }
+
 // ۹. پاک‌سازی کامل تصاویر تکراری در dist و اسپلش‌های سنگین در res
 if (fs.existsSync('android')) {
   const redundantDirs = ['dist/src', 'dist/assets/aistudio'];
@@ -240,8 +251,7 @@ if (fs.existsSync('android')) {
       }
     }
   }
-
-  // ۱۰. تزریق پل بومی جاوا
+  // ۱۰. تزریق پل بومی جاوا (دانلود ناهمگام در Thread جداگانه برای جلوگیری از سیاه شدن صفحه)
   const pkgDir = 'android/app/src/main/java/ir/dialogueclub/godclub';
   fs.mkdirSync(pkgDir, { recursive: true });
   const javaLines = [
@@ -254,6 +264,7 @@ if (fs.existsSync('android')) {
     'import android.os.Bundle;',
     'import android.provider.Settings;',
     'import android.telephony.SmsManager;',
+    'import android.util.Base64;',
     'import android.view.View;',
     'import android.webkit.JavascriptInterface;',
     'import androidx.annotation.NonNull;',
@@ -262,8 +273,8 @@ if (fs.existsSync('android')) {
     'import com.getcapacitor.BridgeActivity;',
     'import org.json.JSONArray;',
     'import org.json.JSONObject;',
-    'import java.io.BufferedReader;',
-    'import java.io.InputStreamReader;',
+    'import java.io.ByteArrayOutputStream;',
+    'import java.io.InputStream;',
     'import java.net.HttpURLConnection;',
     'import java.net.URL;',
     'import java.util.ArrayList;',
@@ -284,17 +295,28 @@ if (fs.existsSync('android')) {
     '    }',
     '  }',
     '  public class Bridge {',
-    '    @JavascriptInterface public String fetchUrl(String urlStr) {',
-    '      try {',
-    '        HttpURLConnection c = (HttpURLConnection) new URL(urlStr).openConnection();',
-    '        c.setInstanceFollowRedirects(true); c.setConnectTimeout(15000); c.setReadTimeout(15000);',
-    '        c.setRequestProperty("User-Agent", "Mozilla/5.0");',
-    '        if (c.getResponseCode() >= 400) return "ERR:" + c.getResponseCode();',
-    '        BufferedReader r = new BufferedReader(new InputStreamReader(c.getInputStream(), "UTF-8"));',
-    '        StringBuilder sb = new StringBuilder(); String line;',
-    '        while ((line = r.readLine()) != null) sb.append(line).append("\\n");',
-    '        r.close(); return sb.toString();',
-    '      } catch (Exception e) { return "ERR:" + e.getMessage(); }',
+    '    @JavascriptInterface public void fetchUrlAsync(String urlStr, String callbackId) {',
+    '      new Thread(() -> {',
+    '        try {',
+    '          HttpURLConnection c = (HttpURLConnection) new URL(urlStr).openConnection();',
+    '          c.setInstanceFollowRedirects(true); c.setConnectTimeout(15000); c.setReadTimeout(15000);',
+    '          c.setRequestProperty("User-Agent", "Mozilla/5.0");',
+    '          int code = c.getResponseCode();',
+    '          if (code >= 400) {',
+    '            runOnUiThread(() -> bridge.getWebView().evaluateJavascript("window[\'" + callbackId + "\'] && window[\'" + callbackId + "\'](false, \'ERR:" + code + "\')", null));',
+    '            return;',
+    '          }',
+    '          InputStream is = c.getInputStream();',
+    '          ByteArrayOutputStream bos = new ByteArrayOutputStream();',
+    '          byte[] buf = new byte[4096]; int n;',
+    '          while ((n = is.read(buf)) != -1) bos.write(buf, 0, n);',
+    '          is.close();',
+    '          String b64 = Base64.encodeToString(bos.toByteArray(), Base64.NO_WRAP);',
+    '          runOnUiThread(() -> bridge.getWebView().evaluateJavascript("window[\'" + callbackId + "\'] && window[\'" + callbackId + "\'](true, new TextDecoder().decode(Uint8Array.from(atob(\'" + b64 + "\'), c => c.charCodeAt(0))))", null));',
+    '        } catch (Exception e) {',
+    '          runOnUiThread(() -> bridge.getWebView().evaluateJavascript("window[\'" + callbackId + "\'] && window[\'" + callbackId + "\'](false, \'ERR\')", null));',
+    '        }',
+    '      }).start();',
     '    }',
     '    @JavascriptInterface public boolean requestAllMissing(String json) {',
     '      try {',
