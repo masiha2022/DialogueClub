@@ -7,6 +7,9 @@ on:
       - master
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build-android:
     runs-on: ubuntu-latest
@@ -14,6 +17,8 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
 
       - uses: actions/setup-node@v4
         with:
@@ -30,11 +35,22 @@ jobs:
           accept-android-sdk-licenses: true
           packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
 
-      - name: Install & Patch Web Code to GodClub
+      - name: Install Dependencies & Finalize Source Code
         run: |
           npm install --legacy-peer-deps --no-audit --no-fund
           npm install @capacitor/device@^6.0.1 capacitor-native-settings@^6.0.1 --legacy-peer-deps --no-audit --no-fund
-          npx tsx scripts/patch-native.mjs
+          if [ -f "scripts/finalize-source.mjs" ]; then
+            npx tsx scripts/finalize-source.mjs
+            rm -f scripts/finalize-source.mjs scripts/patch-native.mjs
+            git config user.name "github-actions[bot]"
+            git config user.email "github-actions[bot]@https://github.com"
+            git add -A
+            if ! git diff --cached --quiet; then
+              git commit -m "chore: permanently apply GodClub changes to source files"
+              git push
+            fi
+          fi
+
       - name: Build PWA & Android Assets
         run: |
           [ -f "scripts/generate-icons.mjs" ] && [ -f "public/app-icon.png" ] && npm run generate:icons
@@ -44,7 +60,7 @@ jobs:
           [ ! -f "assets/icon-only.png" ] && [ -f "public/app-icon.png" ] && cp public/app-icon.png assets/icon-only.png
           [ ! -f "assets/splash.png" ] && [ -f "public/app-icon.png" ] && cp public/app-icon.png assets/splash.png
           [ -f "assets/icon-only.png" ] && npx capacitor-assets generate --iconBackgroundColor '#090B10' --iconBackgroundColorDark '#090B10' --splashBackgroundColor '#090B10' --splashBackgroundColorDark '#090B10' --android
-          npx tsx scripts/patch-android.mjs
+          [ -f "scripts/patch-android.mjs" ] && npx tsx scripts/patch-android.mjs
         env:
           NODE_ENV: production
 
