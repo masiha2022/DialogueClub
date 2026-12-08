@@ -1,3 +1,4 @@
+import { ROLE_COLOR_PALETTE } from '../../data/defaultScenarios';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { User } from 'firebase/auth';
 import {
@@ -2728,96 +2729,52 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
 
           {activeTab === 'data' && (
             <>
-              {/* مرکز یکپارچه پشتیبان و بازیابی CSV روی Google Drive */}
+              {/* مرکز یکپارچه پشتیبان، بازیابی، کپی و پیست CSV */}
               <section className="space-y-2.5">
                 {[
                   {
+                    kind: 'members' as const,
                     title: '۱. بانک اعضا و مانده حساب',
                     count: toPersianDigits(cafeMembers.length) + ' عضو',
+                    fileName: 'GodClub-Members.csv',
+                    label: 'بانک اعضا و مانده حساب',
                     rows: [
                       ['Name', 'Mob', 'Gender', 'BirthDate', 'Balance', 'Des', 'ID'],
                       ...cafeMembers.map((m) => [m.name, (m.phones && m.phones.length ? m.phones.join(', ') : m.phone) || '', m.gender || '', m.birthDate || '', m.accountBalance ?? 0, m.notes || '', m.id]),
-                    ], fileName: 'GodClub-Members.csv', label: 'بانک اعضا و مانده حساب',
-                    onRestore: () => openCsvFromGoogleDrive((txt) => {
-                      try {
-                        const rows = parseCsvRows(txt);
-                        const parsed = parseCafeMembersImport(txt);
-                        if (rows.length > 1) {
-                          const headers = rows[0].map((h) => h.trim().toLowerCase());
-                          const balIdx = headers.findIndex((h) => h === 'balance' || h.includes('مانده') || h.includes('حساب'));
-                          const enriched = parsed.map((member, idx) => {
-                            const cols = rows[idx + 1] || [];
-                            const rawBal = balIdx !== -1 ? Number(String(cols[balIdx] ?? '').replace(/[^\d.-]/g, '')) : NaN;
-                            return Number.isFinite(rawBal) ? { ...member, accountBalance: rawBal } : member;
-                          });
-                          const summary = onImportCafeMembers(enriched, 'replace');
-                          triggerHaptic('confirm', preferences.hapticFeedbackEnabled);
-                          setAudioStatusMsg('بانک اعضا و مانده حساب از Google Drive بازیابی شد (' + toPersianDigits(summary.totalCount) + ' عضو).');
-                        }
-                      } catch (e: any) { setAudioStatusMsg(e?.message || 'فایل اعضا معتبر نیست.'); }
-                    }),
+                    ],
                   },
                   {
+                    kind: 'menu' as const,
                     title: '۲. منوی کافه',
                     count: toPersianDigits(cafeMenu.length) + ' آیتم',
+                    fileName: 'GodClub-CafeMenu.csv',
+                    label: 'منوی کافه',
                     rows: [
                       ['Name', 'Category', 'Price', 'ID'],
                       ...cafeMenu.map((item) => [item.name, item.category, item.price, item.id]),
-                    ], fileName: 'GodClub-CafeMenu.csv', label: 'منوی کافه',
-                    onRestore: () => openCsvFromGoogleDrive((txt) => {
-                      try {
-                        const list = parseCafeMenuImport(txt);
-                        onUpdateCafeMenu(list);
-                        triggerHaptic('confirm', preferences.hapticFeedbackEnabled);
-                        setAudioStatusMsg('منوی کافه از Google Drive بازیابی شد (' + toPersianDigits(list.length) + ' آیتم).');
-                      } catch (e: any) { setAudioStatusMsg(e?.message || 'فایل منوی کافه معتبر نیست.'); }
-                    }),
+                    ],
                   },
                   {
+                    kind: 'scenarios' as const,
                     title: '۳. سناریوها',
                     count: toPersianDigits(scenarios.length) + ' سناریو',
+                    fileName: 'GodClub-Scenarios.csv',
+                    label: 'سناریوها',
                     rows: [
                       ['ID', 'Name', 'Description', 'RolesJSON'],
                       ...scenarios.map((s) => [s.id, s.name, s.description || '', JSON.stringify(s.roles || [])]),
-                    ], fileName: 'GodClub-Scenarios.csv', label: 'سناریوها',
-                    onRestore: () => openCsvFromGoogleDrive((txt) => {
-                      try {
-                        const rows = parseCsvRows(txt);
-                        if (rows.length < 2) throw new Error('فایل سناریوها خالی است.');
-                        const nextScenarios = rows.slice(1).filter((r) => r[1]).map((r, i) => ({
-                          id: r[0] || ('sc-' + Date.now() + '-' + i),
-                          name: r[1].trim(),
-                          description: r[2] || '',
-                          roles: r[3] ? JSON.parse(r[3]) : [],
-                        }));
-                        onRestoreFullBackup({ scenarios: nextScenarios, customBankRoles, cafeMembers, cafeOrderColumns: orderColumns, cafeMenu, homeLobbyPlayers, preferences });
-                        triggerHaptic('confirm', preferences.hapticFeedbackEnabled);
-                        setAudioStatusMsg('سناریوها از Google Drive بازیابی شدند (' + toPersianDigits(nextScenarios.length) + ' سناریو).');
-                      } catch (e: any) { setAudioStatusMsg(e?.message || 'فایل سناریوها معتبر نیست.'); }
-                    }),
+                    ],
                   },
                   {
+                    kind: 'roles' as const,
                     title: '۴. بانک نقش‌ها',
-                    count: toPersianDigits((customBankRoles).length) + ' نقش',
+                    count: toPersianDigits(([...(Array.isArray(ROLE_COLOR_PALETTE) ? ROLE_COLOR_PALETTE : []), ...customBankRoles.filter((c) => !(Array.isArray(ROLE_COLOR_PALETTE) ? ROLE_COLOR_PALETTE : []).some((d: any) => d.id === c.id || d.name === c.name))]).length) + ' نقش',
+                    fileName: 'GodClub-RoleBank.csv',
+                    label: 'بانک نقش‌ها',
                     rows: [
                       ['ID', 'Name', 'Team', 'Description'],
-                      ...(customBankRoles).map((r) => [r.id, r.name, r.team, r.description || '']),
-                    ], fileName: 'GodClub-RoleBank.csv', label: 'بانک نقش‌ها',
-                    onRestore: () => openCsvFromGoogleDrive((txt) => {
-                      try {
-                        const rows = parseCsvRows(txt);
-                        if (rows.length < 2) throw new Error('فایل بانک نقش‌ها خالی است.');
-                        const nextRoles = rows.slice(1).filter((r) => r[1]).map((r, i) => ({
-                          id: r[0] || ('role-' + Date.now() + '-' + i),
-                          name: r[1].trim(),
-                          team: (r[2] === 'mafia' || r[2] === 'independent' ? r[2] : 'citizen') as 'citizen' | 'mafia' | 'independent',
-                          description: r[3] || '',
-                        }));
-                        onRestoreFullBackup({ scenarios, customBankRoles: nextRoles, cafeMembers, cafeOrderColumns: orderColumns, cafeMenu, homeLobbyPlayers, preferences });
-                        triggerHaptic('confirm', preferences.hapticFeedbackEnabled);
-                        setAudioStatusMsg('بانک نقش‌ها از Google Drive بازیابی شد (' + toPersianDigits(nextRoles.length) + ' نقش).');
-                      } catch (e: any) { setAudioStatusMsg(e?.message || 'فایل بانک نقش‌ها معتبر نیست.'); }
-                    }),
+                      ...([...(Array.isArray(ROLE_COLOR_PALETTE) ? ROLE_COLOR_PALETTE : []), ...customBankRoles.filter((c) => !(Array.isArray(ROLE_COLOR_PALETTE) ? ROLE_COLOR_PALETTE : []).some((d: any) => d.id === c.id || d.name === c.name))]).map((r: any) => [r.id, r.name, r.team, r.description || '']),
+                    ],
                   },
                 ].map((box) => (
                   <div key={box.title} className="rounded-xl border border-slate-200/90 dark:border-white/8 bg-slate-50/70 dark:bg-[#090B10] p-3 space-y-2">
@@ -2825,16 +2782,54 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
                       <span>{box.title}</span>
                       <span className="text-[0.6875rem] font-bold text-slate-500 tabular-nums">{box.count}</span>
                     </div>
-                    <div className="grid grid-cols-3 gap-1.5">
-                      <button type="button" onClick={() => saveCsvToGoogleDrive(box.fileName, box.rows, box.label)} className="min-h-10 px-3 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-extrabold text-xs inline-flex items-center justify-center gap-1.5 cursor-pointer">
-                        <Upload className="w-4 h-4" />
+                    <div className="grid grid-cols-4 gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => saveCsvToGoogleDrive(box.fileName, box.rows, box.label)}
+                        className="min-h-10 px-1.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-extrabold text-[0.6875rem] inline-flex items-center justify-center gap-1 cursor-pointer"
+                      >
+                        <Upload className="w-3.5 h-3.5 shrink-0" />
                         <span>پشتیبان</span>
                       </button>
-                      <button type="button" onClick={box.onRestore} className="min-h-10 px-3 rounded-xl border border-emerald-500/45 bg-emerald-500/12 hover:bg-emerald-500/20 text-emerald-800 dark:text-emerald-200 font-extrabold text-xs inline-flex items-center justify-center gap-1.5 cursor-pointer">
-                        <Download className="w-4 h-4" />
+                      <button
+                        type="button"
+                        onClick={() => openCsvFromGoogleDrive((txt) => {
+                          try { applyImportedCsvByKind(box.kind, txt); }
+                          catch (e: any) { setAudioStatusMsg(e?.message || 'فایل انتخاب‌شده معتبر نیست.'); }
+                        })}
+                        className="min-h-10 px-1.5 rounded-xl border border-emerald-500/45 bg-emerald-500/12 hover:bg-emerald-500/20 text-emerald-800 dark:text-emerald-200 font-extrabold text-[0.6875rem] inline-flex items-center justify-center gap-1 cursor-pointer"
+                      >
+                        <Download className="w-3.5 h-3.5 shrink-0" />
                         <span>بازیابی</span>
                       </button>
-                      <button type="button" onClick={async () => { await copyTextToClipboard(toCsvString(box.rows)); triggerHaptic('confirm', preferences.hapticFeedbackEnabled); setAudioStatusMsg('اطلاعات «' + box.label + '» در حافظه کپی شد؛ آماده ارسال است.'); }} className="min-h-10 px-2 rounded-xl border border-slate-300 dark:border-white/15 bg-white dark:bg-[#121620] text-slate-800 dark:text-slate-200 font-extrabold text-xs inline-flex items-center justify-center gap-1 cursor-pointer"><Copy className="w-3.5 h-3.5 shrink-0" /><span>کپی</span></button>
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          await copyTextToClipboard(toCsvString(box.rows));
+                          triggerHaptic('confirm', preferences.hapticFeedbackEnabled);
+                          setAudioStatusMsg('اطلاعات «' + box.label + '» در حافظه کپی شد؛ آماده ارسال است.');
+                        }}
+                        className="min-h-10 px-1.5 rounded-xl border border-slate-300 dark:border-white/15 bg-white dark:bg-[#121620] hover:bg-slate-100 dark:hover:bg-white/10 text-slate-800 dark:text-slate-200 font-extrabold text-[0.6875rem] inline-flex items-center justify-center gap-1 cursor-pointer"
+                      >
+                        <Copy className="w-3.5 h-3.5 shrink-0" />
+                        <span>کپی</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          try {
+                            const clipText = await navigator.clipboard.readText();
+                            if (!clipText || !clipText.trim()) { setAudioStatusMsg('حافظه کلیپ‌بورد خالی است.'); return; }
+                            applyImportedCsvByKind(box.kind, clipText.replace(/^\uFEFF/, ''));
+                          } catch (e: any) {
+                            setAudioStatusMsg(e?.message || 'متن کپی‌شده در حافظه معتبر نیست یا دسترسی کلیپ‌بورد داده نشد.');
+                          }
+                        }}
+                        className="min-h-10 px-1.5 rounded-xl border border-amber-500/45 bg-amber-500/12 hover:bg-amber-500/20 text-amber-800 dark:text-amber-200 font-extrabold text-[0.6875rem] inline-flex items-center justify-center gap-1 cursor-pointer"
+                      >
+                        <ClipboardPaste className="w-3.5 h-3.5 shrink-0" />
+                        <span>پیست</span>
+                      </button>
                     </div>
                   </div>
                 ))}
