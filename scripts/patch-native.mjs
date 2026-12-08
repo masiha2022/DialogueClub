@@ -134,7 +134,8 @@ patchFile('src/utils/googleSheetsSync.ts', [
     'export async function prepareGoogleSheetSyncPlan(params: {',
     `export async function fetchPublicGoogleSheetCsv(rawUrl: string): Promise<string> {
   const { spreadsheetId, gid } = parseGoogleSheetUrl(rawUrl);
-  const exportUrl = 'https://google.com' + spreadsheetId + '/export?format=csv' + (gid !== undefined ? '&gid=' + gid : '');
+  const host = 'https://google.com';
+  const exportUrl = 'https://' + host + '/spreadsheets/d/' + spreadsheetId + '/export?format=csv' + (gid !== undefined ? '&gid=' + gid : '');
   const nb = typeof window !== 'undefined' ? (window as any).GodClubAndroid : null;
   if (nb && typeof nb.fetchUrl === 'function') {
     const nativeCsv = nb.fetchUrl(exportUrl);
@@ -152,7 +153,6 @@ export async function prepareGoogleSheetSyncPlan(params: {`,
 const custModalPath = 'src/components/modals/CustomizationModal.tsx';
 if (fs.existsSync(custModalPath)) {
   let cm = fs.readFileSync(custModalPath, 'utf8');
-  // حذف دکمه‌های اضافی کپی JSON، اکسپورت، لینک اکسپورت و ایمپورت از بخش بانک اعضا در تنظیمات
   cm = cm.replace(
     /<button[\s\S]*?handleCopyMembersBackup\(\)[\s\S]*?<\/button>\s*<\/div>\s*<div className="grid grid-cols-3 gap-1\.5">[\s\S]*?<\/div>\s*\{savedExportSlug && \([\s\S]*?\)\}/,
     '</div>'
@@ -166,7 +166,6 @@ if (fs.existsSync(custModalPath)) {
     '{(isGoogleSheetsUrl(syncUrlInput) || (!needsGoogleAuth && googleUser)) && (',
     '{!NativeServices.runtime.isNative() && (isGoogleSheetsUrl(syncUrlInput) || (!needsGoogleAuth && googleUser)) && ('
   );
-  // یکسان‌سازی خودکار (ادغام دوطرفه و کپی جدول به‌روزشده برای قرارگیری در گوگل‌شیت)
   cm = cm.replace(
     'if (isGoogleSheetsUrl(trimmed)) {\n      await runGoogleSheetSyncPlan(trimmed);\n      return;\n    }',
     `if (isGoogleSheetsUrl(trimmed)) {
@@ -188,30 +187,6 @@ if (fs.existsSync(custModalPath)) {
       finally { setIsSyncingUrl(false); }
       return;
     }`
-  );
-  // پشتیبانی از Apps Script Web App برای همگام‌سازی خودکار دوطرفه واقعی در سرور گوگل
-  cm = cm.replace(
-    'if (!endpoint) {\n        // Direct fetch fallback inside Capacitor native when no backend server URL is configured\n        const directRes = await fetch(trimmed);',
-    `if (!endpoint) {
-        const nb = (window as any).GodClubAndroid;
-        const { mergeCafeMembers } = await import('../../utils/cafeMembersBackup');
-        if (nb && typeof nb.postJson === 'function' && trimmed.includes('https://google.com')) {
-          const pushRes = nb.postJson(trimmed, JSON.stringify({ action: 'sync', members: cafeMembers }));
-          if (pushRes && !String(pushRes).startsWith('ERR:')) {
-            const parsedRemote = parseCafeMembersImport(String(pushRes));
-            const mergedRes = mergeCafeMembers(cafeMembers, parsedRemote);
-            onImportCafeMembers(mergedRes.members, 'replace');
-            setAudioStatusMsg('همگام‌سازی کامل دوطرفه با گوگل‌شیت انجام شد (' + toPersianDigits(mergedRes.members.length) + ' عضو یکسان شدند).');
-            return;
-          }
-        }
-        const directText = nb && typeof nb.fetchUrl === 'function' ? nb.fetchUrl(trimmed) : await (await fetch(trimmed)).text();
-        if (!directText || String(directText).startsWith('ERR:')) throw new Error('خطا در دریافت اطلاعات از لینک.');
-        const mergedRes = mergeCafeMembers(cafeMembers, parseCafeMembersImport(String(directText)));
-        onImportCafeMembers(mergedRes.members, 'replace');
-        setAudioStatusMsg('همگام‌سازی انجام شد: ' + toPersianDigits(mergedRes.addedCount) + ' عضو جدید و ' + toPersianDigits(mergedRes.updatedCount) + ' به‌روزرسانی.');
-        return;
-        const directRes = { ok: false, text: async () => '' };`
   );
   fs.writeFileSync(custModalPath, cm);
 }
@@ -260,7 +235,7 @@ if (fs.existsSync('android')) {
     }
   }
 
-  // ۱۰. تزریق پل بومی جاوا (شامل GET و POST بومی برای همگام‌سازی کامل گوگل‌شیت)
+  // ۱۰. تزریق پل بومی جاوا
   const pkgDir = 'android/app/src/main/java/ir/dialogueclub/godclub';
   fs.mkdirSync(pkgDir, { recursive: true });
   const javaLines = [
@@ -283,9 +258,9 @@ if (fs.existsSync('android')) {
     'import org.json.JSONObject;',
     'import java.io.BufferedReader;',
     'import java.io.InputStreamReader;',
-    'import java.io.OutputStream;',
     'import java.net.HttpURLConnection;',
     'import java.net.URL;',
+    'import java.util.ArrayList;',
     'public class MainActivity extends BridgeActivity {',
     '  @Override public void onCreate(Bundle s) {',
     '    super.onCreate(s);',
@@ -308,20 +283,6 @@ if (fs.existsSync('android')) {
     '        HttpURLConnection c = (HttpURLConnection) new URL(urlStr).openConnection();',
     '        c.setInstanceFollowRedirects(true); c.setConnectTimeout(15000); c.setReadTimeout(15000);',
     '        c.setRequestProperty("User-Agent", "Mozilla/5.0");',
-    '        if (c.getResponseCode() >= 400) return "ERR:" + c.getResponseCode();',
-    '        BufferedReader r = new BufferedReader(new InputStreamReader(c.getInputStream(), "UTF-8"));',
-    '        StringBuilder sb = new StringBuilder(); String line;',
-    '        while ((line = r.readLine()) != null) sb.append(line).append("\\n");',
-    '        r.close(); return sb.toString();',
-    '      } catch (Exception e) { return "ERR:" + e.getMessage(); }',
-    '    }',
-    '    @JavascriptInterface public String postJson(String urlStr, String jsonBody) {',
-    '      try {',
-    '        HttpURLConnection c = (HttpURLConnection) new URL(urlStr).openConnection();',
-    '        c.setRequestMethod("POST"); c.setDoOutput(true); c.setInstanceFollowRedirects(true);',
-    '        c.setConnectTimeout(15000); c.setReadTimeout(15000);',
-    '        c.setRequestProperty("Content-Type", "application/json; charset=UTF-8");',
-    '        try (OutputStream os = c.getOutputStream()) { os.write(jsonBody.getBytes("UTF-8")); }',
     '        if (c.getResponseCode() >= 400) return "ERR:" + c.getResponseCode();',
     '        BufferedReader r = new BufferedReader(new InputStreamReader(c.getInputStream(), "UTF-8"));',
     '        StringBuilder sb = new StringBuilder(); String line;',
@@ -368,3 +329,12 @@ if (fs.existsSync('android')) {
       st = st.replace(/<style name="AppTheme\.NoActionBarLaunch"[^>]*>/, '$&\n        <item name="android:windowBackground">#090B10</item>\n        <item name="android:windowFullscreen">true</item>\n        <item name="android:windowTranslucentNavigation">true</item>');
       fs.writeFileSync(stylesPath, st);
     }
+  }
+
+  const buildGradlePath = 'android/app/build.gradle';
+  if (fs.existsSync(buildGradlePath)) {
+    let bg = fs.readFileSync(buildGradlePath, 'utf8');
+    bg = bg.replace('minifyEnabled false', 'minifyEnabled true\n            shrinkResources true');
+    fs.writeFileSync(buildGradlePath, bg);
+  }
+}
