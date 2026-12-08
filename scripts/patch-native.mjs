@@ -1,4 +1,4 @@
-پimport fs from 'node:fs';
+import fs from 'node:fs';
 import path from 'node:path';
 
 // ۱. تغییر سراسری نام اپلیکیشن از ClubMan به GodClub
