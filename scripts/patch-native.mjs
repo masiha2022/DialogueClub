@@ -61,6 +61,7 @@ patchFile('src/components/screens/HomeScreen.tsx', [
 patchFile('src/utils/mobileContacts.ts', [
   ['if (plugins.Contacts.pickContact) {', 'if (false && plugins.Contacts.pickContact) {'],
 ]);
+
 // ۴. رفع خروج هنگام «بررسی همه» در مجوزها + تایید یک‌ضرب پیامک
 patchFile('src/utils/mobilePermissions.ts', [
   ['export async function requestEssentialMobilePermissions(\n  includeSms = false', 'export async function requestEssentialMobilePermissions(\n  includeSms = true'],
@@ -129,6 +130,7 @@ patchFile('src/components/modals/CustomizationModal.tsx', [
     }`,
   ],
 ]);
+
 // ۶. افزودن حذف گروهی اعضا در CafeMembersScreen.tsx
 const membersScreenPath = 'src/components/screens/CafeMembersScreen.tsx';
 if (fs.existsSync(membersScreenPath)) {
@@ -149,19 +151,31 @@ if (fs.existsSync(membersScreenPath)) {
   fs.writeFileSync(membersScreenPath, ms);
 }
 
-// ۷. پاک‌سازی تصاویر تکراری و اسپلش‌های افقی برای کاهش حجم APK
+// ۷. پاک‌سازی کامل تصاویر تکراری (aistudio، src/assets، PWA و اسپلش‌های سنگین) برای کاهش شدید حجم APK
 if (fs.existsSync('android')) {
-  const redundantDistFiles = ['app-icon.png', 'pwa-512x512.png', 'pwa-maskable-512x512.png', 'apple-touch-icon.png', 'sw.js'];
+  const redundantDirs = ['dist/src', 'dist/assets/aistudio'];
+  for (const dir of redundantDirs) {
+    if (fs.existsSync(dir)) fs.rmSync(dir, { recursive: true, force: true });
+  }
+  const redundantDistFiles = ['app-icon.png', 'pwa-192x192.png', 'pwa-512x512.png', 'pwa-maskable-512x512.png', 'apple-touch-icon.png', 'sw.js'];
   for (const f of redundantDistFiles) {
     const p = path.join('dist', f);
     if (fs.existsSync(p)) fs.unlinkSync(p);
   }
+  if (fs.existsSync('dist')) {
+    for (const f of fs.readdirSync('dist')) {
+      if (f.startsWith('workbox-')) fs.unlinkSync(path.join('dist', f));
+    }
+  }
   const resDir = 'android/app/src/main/res';
   if (fs.existsSync(resDir)) {
     for (const d of fs.readdirSync(resDir)) {
-      if (d.startsWith('drawable-land')) fs.rmSync(path.join(resDir, d), { recursive: true, force: true });
+      if (d.startsWith('drawable-land') || d === 'drawable-port-xxxhdpi' || d === 'drawable-port-xxhdpi') {
+        fs.rmSync(path.join(resDir, d), { recursive: true, force: true });
+      }
     }
   }
+
   // ۸. تزریق پل بومی جاوا (شامل دانلود بومی گوگل‌شیت بدون CORS و بدون کرش) + فشرده‌سازی APK
   const pkgDir = 'android/app/src/main/java/ir/dialogueclub/godclub';
   fs.mkdirSync(pkgDir, { recursive: true });
@@ -245,3 +259,4 @@ if (fs.existsSync('android')) {
     fs.writeFileSync(buildGradlePath, bg);
   }
 }
+
