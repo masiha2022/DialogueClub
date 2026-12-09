@@ -1315,9 +1315,13 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
           </button>
         </div>
 
-        {/* Compact Category Tabs */}
-        <div className="px-3.5 py-2 border-b border-slate-200 dark:border-white/8 bg-slate-50/90 dark:bg-[#0D1119] shrink-0">
-          <div className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-slate-200/60 dark:bg-[#151A26]">
+        {/* Category tabs — visually attached to the active panel (folder-tab style) */}
+        <div className="px-3.5 pt-2 shrink-0 bg-slate-100/90 dark:bg-[#0B0E14]">
+          <div
+            className="grid grid-cols-3 gap-0"
+            role="tablist"
+            aria-label="دسته‌بندی تنظیمات"
+          >
             {(
               [
                 { id: 'cafe' as SettingsTab, label: 'کافه' },
@@ -1330,25 +1334,36 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
                 <button
                   key={tab.id}
                   type="button"
+                  role="tab"
+                  aria-selected={selected}
                   onClick={() => {
                     triggerHaptic('tap', preferences.hapticFeedbackEnabled);
                     setActiveTab(tab.id);
                   }}
-                  className={`min-h-8 px-1.5 rounded-lg text-[0.6875rem] sm:text-xs font-extrabold whitespace-nowrap transition-all cursor-pointer ${
+                  className={`relative min-h-10 px-1.5 text-[0.6875rem] sm:text-xs font-extrabold whitespace-nowrap transition-colors cursor-pointer rounded-t-xl border ${
                     selected
-                      ? 'bg-amber-500 text-slate-950 shadow-xs'
-                      : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+                      ? 'z-[1] -mb-px border-slate-200 dark:border-white/12 border-b-white dark:border-b-[#121620] bg-white dark:bg-[#121620] text-amber-700 dark:text-amber-300'
+                      : 'border-transparent text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 hover:bg-slate-200/50 dark:hover:bg-white/5'
                   }`}
                 >
                   {tab.label}
+                  {selected && (
+                    <span
+                      className="pointer-events-none absolute inset-x-3 -bottom-px h-0.5 rounded-full bg-amber-500"
+                      aria-hidden
+                    />
+                  )}
                 </button>
               );
             })}
           </div>
         </div>
 
-        {/* Body */}
-        <div className="flex-1 overflow-y-auto p-3.5 sm:p-4 space-y-3.5">
+        {/* Body — same surface as active tab so it reads as one connected sheet */}
+        <div
+          className="flex-1 overflow-y-auto p-3.5 sm:p-4 space-y-3.5 border-t border-slate-200 dark:border-white/12 bg-white dark:bg-[#121620]"
+          role="tabpanel"
+        >
           {audioStatusMsg && (
             <div className="rounded-xl border border-emerald-500/35 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-800 dark:text-emerald-200 flex items-center justify-between gap-2">
               <span>{audioStatusMsg}</span>
