@@ -57,4 +57,17 @@ if (fs.existsSync('android')) {
     bg = bg.replace('minifyEnabled false', 'minifyEnabled true\n            shrinkResources true');
     fs.writeFileSync(buildGradlePath, bg);
   }
+ // افزودن مخزن آینه رسمی گوگل برای جلوگیری از خطای 429 سرور Maven Central
+  for (const gFile of ['android/build.gradle', 'android/settings.gradle']) {
+    if (fs.existsSync(gFile)) {
+      let gTxt = fs.readFileSync(gFile, 'utf8');
+      if (!gTxt.includes('https://googleapis.com')) {
+        gTxt = gTxt.replace(
+          /mavenCentral\(\)/g,
+          'maven { url "https://googleapis.com" }\n        mavenCentral()'
+        );
+        fs.writeFileSync(gFile, gTxt);
+      }
+    }
+  }
 }
