@@ -315,36 +315,21 @@ public class MainActivity extends BridgeActivity {
     public boolean sendSms(String ph, String m) {
       try {
         if (!hasSmsPermission()) {
-          runOnUiThread(() -> {
-            Toast.makeText(MainActivity.this, "مجوز ارسال پیامک فعال نیست؛ در حال درخواست...", Toast.LENGTH_SHORT).show();
-            ActivityCompat.requestPermissions(MainActivity.this, new String[]{Manifest.permission.SEND_SMS}, 103);
-          });
+          runOnUiThread(() -> ActivityCompat.requestPermissions(MainActivity.this, new String[]{Manifest.permission.SEND_SMS}, 103));
           return false;
         }
         String cleanPh = ph.trim().replaceAll("[\\s-]", "");
-        SmsManager sm;
-        if (Build.VERSION.SDK_INT >= 31) {
-          SmsManager sysSm = getSystemService(SmsManager.class);
-          int subId = SmsManager.getDefaultSmsSubscriptionId();
-          sm = (sysSm != null && subId != android.telephony.SubscriptionManager.INVALID_SUBSCRIPTION_ID)
-            ? sysSm.createForSubscriptionId(subId)
-            : (sysSm != null ? sysSm : SmsManager.getDefault());
-        } else {
-          sm = SmsManager.getDefault();
-        }
+        SmsManager sm = SmsManager.getDefault();
         ArrayList<String> parts = sm.divideMessage(m);
-        if (parts != null && parts.size() > 1) {
-          sm.sendMultipartTextMessage(cleanPh, null, parts, null, null);
-        } else {
-          sm.sendTextMessage(cleanPh, null, m, null, null);
-        }
+        sm.sendMultipartTextMessage(cleanPh, null, parts, null, null);
         return true;
       } catch (Exception e) {
-        final String err = e.getMessage() != null ? e.getMessage() : "خطا در ارسال پیامک";
-        runOnUiThread(() -> Toast.makeText(MainActivity.this, "خطا در ارسال پیامک: " + err, Toast.LENGTH_LONG).show());
+        final String err = e.getMessage() != null ? e.getMessage() : "خطای سیم‌کارت";
+        runOnUiThread(() -> Toast.makeText(MainActivity.this, "خطا: " + err, Toast.LENGTH_LONG).show());
         return false;
       }
     }
+
 
     @JavascriptInterface
     public boolean sendBatchSms(String json) {
