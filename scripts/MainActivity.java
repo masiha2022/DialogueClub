@@ -344,14 +344,28 @@ public class MainActivity extends BridgeActivity {
       return SmsManager.getDefault();
     }
 
-    private String cleanPhoneNumber(String ph) {
-      if (ph == null) return "";
-      String cleaned = ph.trim()
-        .replaceAll("[\\s\\-()]", "")
-        .replaceAll("[۰-۹]", m -> String.valueOf(m.charAt(0) - '۰'))
-        .replaceAll("[٠-٩]", m -> String.valueOf(m.charAt(0) - '٠'));
-      return cleaned;
+private String cleanPhoneNumber(String ph) {
+  if (ph == null) return "";
+
+  // حذف فاصله، خط تیره و پرانتز
+  String cleaned = ph.trim().replaceAll("[\\s\\-()]", "");
+
+  // تبدیل اعداد فارسی و عربی به انگلیسی
+  StringBuilder sb = new StringBuilder(cleaned.length());
+  for (int i = 0; i < cleaned.length(); i++) {
+    char c = cleaned.charAt(i);
+
+    if (c >= '۰' && c <= '۹') {          // اعداد فارسی
+      sb.append((char) (c - '۰' + '0'));
+    } else if (c >= '٠' && c <= '٩') {   // اعداد عربی
+      sb.append((char) (c - '٠' + '0'));
+    } else {
+      sb.append(c);
     }
+  }
+
+  return sb.toString();
+}
 
     @JavascriptInterface
     public boolean sendSms(String ph, String m) {
