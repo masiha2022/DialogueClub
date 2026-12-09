@@ -3,6 +3,9 @@ package ir.dialogueclub.godclub;
 import android.Manifest;
 import android.app.Activity;
 import android.content.ActivityNotFoundException;
+import android.content.ClipData;
+import android.content.ClipboardManager;
+import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.net.Uri;
@@ -10,7 +13,6 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
-import android.provider.DocumentsContract;
 import android.provider.Settings;
 import android.telephony.SmsManager;
 import android.util.Base64;
@@ -28,14 +30,12 @@ import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.InputStream;
-import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.util.ArrayList;
 
 public class MainActivity extends BridgeActivity {
   private String pendingFileCb = null;
-  private String pendingFileContent = null;
   private int permAttemptCount = 0;
   private boolean openedSettingsForPerm = false;
 
@@ -102,28 +102,7 @@ public class MainActivity extends BridgeActivity {
   @Override
   protected void onActivityResult(int req, int res, Intent d) {
     super.onActivityResult(req, res, d);
-    if (req == 301 && pendingFileCb != null) {
-      final String cb = pendingFileCb;
-      final String content = pendingFileContent;
-      pendingFileCb = null;
-      pendingFileContent = null;
-      if (res == Activity.RESULT_OK && d != null && d.getData() != null && content != null) {
-        Uri uri = d.getData();
-        new Thread(() -> {
-          try (OutputStream os = getContentResolver().openOutputStream(uri, "wt")) {
-            if (os != null) {
-              os.write(new byte[]{(byte) 0xEF, (byte) 0xBB, (byte) 0xBF});
-              os.write(content.getBytes("UTF-8"));
-            }
-            runOnUiThread(() -> bridge.getWebView().evaluateJavascript("window['" + cb + "'] && window['" + cb + "'](true, 'فایل پشتیبان با موفقیت در Google Drive ذخیره شد.')", null));
-          } catch (Exception e) {
-            runOnUiThread(() -> bridge.getWebView().evaluateJavascript("window['" + cb + "'] && window['" + cb + "'](false, 'خطا در نوشتن فایل.')", null));
-          }
-        }).start();
-      } else {
-        runOnUiThread(() -> bridge.getWebView().evaluateJavascript("window['" + cb + "'] && window['" + cb + "'](false, '')", null));
-      }
-    } else if (req == 302 && pendingFileCb != null) {
+    if (req == 302 && pendingFileCb != null) {
       final String cb = pendingFileCb;
       pendingFileCb = null;
       if (res == Activity.RESULT_OK && d != null && d.getData() != null) {
@@ -137,7 +116,7 @@ public class MainActivity extends BridgeActivity {
             String b64 = Base64.encodeToString(bos.toByteArray(), Base64.NO_WRAP);
             runOnUiThread(() -> bridge.getWebView().evaluateJavascript("window['" + cb + "'] && window['" + cb + "'](true, new TextDecoder().decode(Uint8Array.from(atob('" + b64 + "'), c => c.charCodeAt(0))).replace(/^\\uFEFF/, ''))", null));
           } catch (Exception e) {
-            runOnUiThread(() -> bridge.getWebView().evaluateJavascript("window['" + cb + "'] && window['" + cb + "'](false, 'خطا در خواندن فایل.')", null));
+            runOnUiThread(() -> bridge.getWebView().evaluateJavascript("window['" + cb + "'] && window['" + cb + "'](false, 'خطا در خواندن فایل از Google Drive.')", null));
           }
         }).start();
       } else {
@@ -160,6 +139,19 @@ public class MainActivity extends BridgeActivity {
   }
 
   public class Bridge {
+    @JavascriptInterface
+    public String readClipboardText() {
+      try {
+        ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+        if (cm != null && cm.hasPrimaryClip() && cm.getPrimaryClip() != null && cm.getPrimaryClip().getItemCount() > 0) {
+          ClipData.Item item = cm.getPrimaryClip().getItemAt(0);
+          CharSequence txt = item.coerceToText(MainActivity.this);
+          return txt != null ? txt.toString() : "";
+        }
+      } catch (Exception ignored) {}
+      return "";
+    }
+
     @JavascriptInterface
     public void downloadDirectUrl(String startUrl, String cbId) {
       new Thread(() -> {
@@ -217,19 +209,8 @@ public class MainActivity extends BridgeActivity {
           driveIntent.setPackage("com.google.android.apps.docs");
           startActivity(driveIntent);
           bridge.getWebView().evaluateJavascript("window['" + cbId + "'] && window['" + cbId + "'](true, 'پنجره ذخیره در Google Drive باز شد.')", null);
-        } catch (ActivityNotFoundException anf) {
-          pendingFileCb = cbId;
-          pendingFileContent = content;
-          Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT);
-          i.addCategory(Intent.CATEGORY_OPENABLE);
-          i.setType("text/csv");
-          i.putExtra(Intent.EXTRA_TITLE, fileName);
-          if (Build.VERSION.SDK_INT >= 26) {
-            i.putExtra(DocumentsContract.EXTRA_INITIAL_URI, Uri.parse("content://com.google.android.apps.docs.storage/document/acc%3D0%3Bdoc%3Droot"));
-          }
-          startActivityForResult(i, 301);
         } catch (Exception e) {
-          bridge.getWebView().evaluateJavascript("window['" + cbId + "'] && window['" + cbId + "'](false, 'خطا در آماده‌سازی فایل.')", null);
+          bridge.getWebView().evaluateJavascript("window['" + cbId + "'] && window['" + cbId + "'](false, 'اپلیکیشن Google Drive روی گوشی یافت نشد.')", null);
         }
       });
     }
@@ -238,13 +219,18 @@ public class MainActivity extends BridgeActivity {
     public void openDocument(String cbId) {
       pendingFileCb = cbId;
       runOnUiThread(() -> {
-        Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
-        i.addCategory(Intent.CATEGORY_OPENABLE);
-        i.setType("*/*");
-        if (Build.VERSION.SDK_INT >= 26) {
-          i.putExtra(DocumentsContract.EXTRA_INITIAL_URI, Uri.parse("content://com.google.android.apps.docs.storage/document/acc%3D0%3Bdoc%3Droot"));
+        try {
+          Intent drivePick = new Intent(Intent.ACTION_GET_CONTENT);
+          drivePick.addCategory(Intent.CATEGORY_OPENABLE);
+          drivePick.setType("*/*");
+          drivePick.setPackage("com.google.android.apps.docs");
+          startActivityForResult(drivePick, 302);
+        } catch (ActivityNotFoundException anf) {
+          Intent fallback = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+          fallback.addCategory(Intent.CATEGORY_OPENABLE);
+          fallback.setType("*/*");
+          startActivityForResult(fallback, 302);
         }
-        startActivityForResult(i, 302);
       });
     }
 
