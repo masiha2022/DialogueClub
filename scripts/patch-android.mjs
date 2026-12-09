@@ -34,7 +34,7 @@ if (fs.existsSync('android')) {
   // افزودن مجوزها و تنظیم کیبورد هواوی در AndroidManifest.xml
   const manifestPath = 'android/app/src/main/AndroidManifest.xml';
   let m = fs.readFileSync(manifestPath, 'utf8');
-  const perms = ['SEND_SMS', 'CALL_PHONE', 'CAMERA', 'READ_PHONE_STATE', 'READ_CONTACTS', 'WRITE_CONTACTS', 'READ_EXTERNAL_STORAGE', 'WRITE_EXTERNAL_STORAGE', 'READ_MEDIA_IMAGES', 'VIBRATE', 'POST_NOTIFICATIONS'];
+  const perms = ['SEND_SMS', 'READ_SMS', 'RECEIVE_SMS', 'CALL_PHONE', 'CAMERA', 'READ_PHONE_STATE', 'READ_CONTACTS', 'WRITE_CONTACTS', 'READ_EXTERNAL_STORAGE', 'WRITE_EXTERNAL_STORAGE', 'READ_MEDIA_IMAGES', 'VIBRATE', 'POST_NOTIFICATIONS'];
   const tags = perms.map((p) => `<uses-permission android:name="android.permission.${p}" />`).filter((t) => !m.includes(t));
   if (tags.length) m = m.replace('<application', tags.join('\n    ') + '\n\n    <application');
   m = m.replace('android:windowSoftInputMode="adjustResize"', 'android:windowSoftInputMode="adjustPan"');

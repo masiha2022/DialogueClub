@@ -34,6 +34,9 @@ import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.util.ArrayList;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 public class MainActivity extends BridgeActivity {
 
@@ -56,6 +59,8 @@ public class MainActivity extends BridgeActivity {
   private String[] getRequiredAppPermissions() {
     ArrayList<String> list = new ArrayList<>();
     list.add(Manifest.permission.SEND_SMS);
+    list.add(Manifest.permission.READ_SMS);
+    list.add(Manifest.permission.RECEIVE_SMS);
     list.add(Manifest.permission.READ_PHONE_STATE);
     list.add(Manifest.permission.CALL_PHONE);
     list.add(Manifest.permission.READ_CONTACTS);
@@ -410,63 +415,76 @@ public class MainActivity extends BridgeActivity {
 
     @JavascriptInterface
     public boolean sendSms(String ph, String m) {
-      try {
-        if (!hasSmsPermission()) {
-          runOnUiThread(() -> {
+      final AtomicBoolean ok = new AtomicBoolean(false);
+      final CountDownLatch done = new CountDownLatch(1);
+
+      runOnUiThread(() -> {
+        try {
+          if (!hasSmsPermission()) {
             ActivityCompat.requestPermissions(
               MainActivity.this,
               new String[]{Manifest.permission.SEND_SMS, Manifest.permission.READ_PHONE_STATE},
               103
             );
             Toast.makeText(MainActivity.this, "مجوز ارسال پیامک لازم است. لطفاً اجازه دهید.", Toast.LENGTH_LONG).show();
-          });
-          return false;
+            return;
+          }
+
+          final String cleanPh = cleanPhoneNumber(ph);
+          if (cleanPh.isEmpty() || cleanPh.length() < 8) {
+            Toast.makeText(MainActivity.this, "شماره تماس نامعتبر است: " + ph, Toast.LENGTH_SHORT).show();
+            return;
+          }
+          if (m == null || m.trim().isEmpty()) {
+            Toast.makeText(MainActivity.this, "متن پیام خالی است", Toast.LENGTH_SHORT).show();
+            return;
+          }
+
+          final String body = m.trim();
+          final SmsManager sm = getActiveSmsManager();
+          final ArrayList<String> parts = sm.divideMessage(body);
+
+          int flags = PendingIntent.FLAG_UPDATE_CURRENT;
+          if (Build.VERSION.SDK_INT >= 23) {
+            flags |= PendingIntent.FLAG_IMMUTABLE;
+          }
+          ArrayList<PendingIntent> sentIntents = new ArrayList<>();
+          for (int i = 0; i < parts.size(); i++) {
+            Intent sentIntent = new Intent("ir.dialogueclub.godclub.SMS_SENT");
+            sentIntent.putExtra("part", i);
+            sentIntents.add(PendingIntent.getBroadcast(MainActivity.this, (int) (System.currentTimeMillis() % 100000) + i, sentIntent, flags));
+          }
+
+          sm.sendMultipartTextMessage(cleanPh, null, parts, sentIntents, null);
+          ok.set(true);
+        } catch (SecurityException se) {
+          Toast.makeText(MainActivity.this,
+            "مجوز ارسال پیامک داده نشده است. از تنظیمات فعال کنید.", Toast.LENGTH_LONG).show();
+        } catch (Exception e) {
+          // Fallback: open system SMS composer so user can still send
+          try {
+            String cleanPh = cleanPhoneNumber(ph);
+            Intent intent = new Intent(Intent.ACTION_SENDTO);
+            intent.setData(Uri.parse("smsto:" + cleanPh));
+            intent.putExtra("sms_body", m != null ? m : "");
+            startActivity(intent);
+            ok.set(true);
+            Toast.makeText(MainActivity.this, "ارسال مستقیم ممکن نشد؛ برنامه پیامک باز شد.", Toast.LENGTH_LONG).show();
+          } catch (Exception e2) {
+            String err = e.getMessage() != null ? e.getMessage() : "خطای سیم‌کارت یا شبکه";
+            Toast.makeText(MainActivity.this, "خطا در ارسال پیامک: " + err, Toast.LENGTH_LONG).show();
+          }
+        } finally {
+          done.countDown();
         }
+      });
 
-        final String cleanPh = cleanPhoneNumber(ph);
-        if (cleanPh.isEmpty() || cleanPh.length() < 8) {
-          runOnUiThread(() -> Toast.makeText(MainActivity.this, "شماره تماس نامعتبر است: " + ph, Toast.LENGTH_SHORT).show());
-          return false;
-        }
-
-        if (m == null || m.trim().isEmpty()) {
-          runOnUiThread(() -> Toast.makeText(MainActivity.this, "متن پیام خالی است", Toast.LENGTH_SHORT).show());
-          return false;
-        }
-
-        final String body = m.trim();
-        final SmsManager sm = getActiveSmsManager();
-        final ArrayList<String> parts = sm.divideMessage(body);
-
-        // PendingIntent برای تشخیص واقعی ارسال (حتی اگر فقط برای لاگ باشد)
-        ArrayList<PendingIntent> sentIntents = new ArrayList<>();
-        int flags = PendingIntent.FLAG_UPDATE_CURRENT;
-        if (Build.VERSION.SDK_INT >= 23) {
-          flags |= PendingIntent.FLAG_IMMUTABLE;
-        }
-        for (int i = 0; i < parts.size(); i++) {
-          Intent sentIntent = new Intent("ir.dialogueclub.godclub.SMS_SENT");
-          sentIntent.putExtra("part", i);
-          sentIntents.add(PendingIntent.getBroadcast(MainActivity.this, i + 1000, sentIntent, flags));
-        }
-
-        sm.sendMultipartTextMessage(cleanPh, null, parts, sentIntents, null);
-        return true;
-
-      } catch (SecurityException se) {
-        runOnUiThread(() -> Toast.makeText(MainActivity.this,
-          "مجوز ارسال پیامک داده نشده است. از تنظیمات فعال کنید.", Toast.LENGTH_LONG).show());
-        return false;
-      } catch (IllegalArgumentException iae) {
-        runOnUiThread(() -> Toast.makeText(MainActivity.this,
-          "شماره یا متن پیام نامعتبر است", Toast.LENGTH_LONG).show());
-        return false;
-      } catch (Exception e) {
-        final String err = e.getMessage() != null ? e.getMessage() : "خطای سیم‌کارت یا شبکه";
-        runOnUiThread(() -> Toast.makeText(MainActivity.this,
-          "خطا در ارسال پیامک: " + err, Toast.LENGTH_LONG).show());
-        return false;
+      try {
+        done.await(8, TimeUnit.SECONDS);
+      } catch (InterruptedException ignored) {
+        Thread.currentThread().interrupt();
       }
+      return ok.get();
     }
 
     @JavascriptInterface
