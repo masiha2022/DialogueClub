@@ -1,7 +1,7 @@
 {
-  "name": "react-example",
+  "name": "godclub",
   "private": true,
-  "version": "0.0.0",
+  "version": "1.2.0",
   "type": "module",
   "scripts": {
     "dev": "tsx server.ts",
@@ -55,5 +55,6 @@
     "tsx": "^4.21.0",
     "typescript": "^7.0.2",
     "vite-plugin-pwa": "^2.0.0"
-  }
+  },
+  "description": "GodClub — دستیار گرداننده مافیا و مدیریت باشگاه"
 }
