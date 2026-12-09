@@ -1485,7 +1485,14 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                       // این بخش برای Capacitor آماده شده
                       void NativeServices.sms.dispatch({
                         phones: baristaPhoneDraft,
-                        message: baristaOrderMessage, preferredMode: 'direct-android',
+                        message: baristaOrderMessage,
+                        preferredMode: 'direct-android',
+                      }).then((res) => {
+                        if (res.ok && res.mode !== 'intent-fallback') {
+                          showCashierBanner('سفارش باریستا مستقیماً پیامک شد.');
+                        } else if (!res.ok && res.errorMessage) {
+                          showCashierBanner(res.errorMessage);
+                        }
                       });
                       onCommitBaristaOrderReport?.();
                       setShowBaristaModal(false);

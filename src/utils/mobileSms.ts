@@ -390,7 +390,17 @@ async function _legacySendDirectSms({
     }
   }
 
-  const bridge = getNativeAndroidBridge();
+  // __directAndroidFastPath
+  const bridge = (typeof window !== 'undefined' ? (window as any).GodClubAndroid : null) || getNativeAndroidBridge();
+  if (dial && body && bridge && typeof bridge.sendSms === 'function') {
+    const ok = Boolean(bridge.sendSms(dial, body));
+    return {
+      ok,
+      mode: 'native-bridge',
+      sentCount: ok ? 1 : 0,
+      errorMessage: ok ? undefined : 'پیامک ارسال نشد؛ سیم‌کارت و مجوز پیامک را بررسی کنید.',
+    };
+  }
   if (bridge && typeof bridge.sendSms === 'function') {
     if (requestPermissionIfNeeded) {
       const perm = await requestMobilePermission('sms');
