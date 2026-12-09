@@ -170,7 +170,7 @@ export async function dispatchSmsWithFallback(params: {
   preferredMode?: 'auto' | 'composer' | 'direct-android';
   fallbackToComposer?: boolean;
 }): Promise<SmsDispatchResult> {
-  const { phones, message, preferredMode = 'direct-android', fallbackToComposer = true } = params;
+  const { phones, message, preferredMode = 'direct-android', fallbackToComposer = false } = params;
   const list = Array.isArray(phones) ? phones : [phones];
 
   if (preferredMode === 'composer') {
@@ -230,26 +230,21 @@ export async function sendDirectSms({
           sentCount: 1,
         };
       }
-      // Native returned false — open system composer so message is not lost
-      const intentUri = buildSmsIntentUri(dial, body);
-      const triggered = triggerSmsIntentUri(intentUri);
+      // Native confirmed failure — stay in app (do not open system SMS)
       return {
-        ok: triggered,
-        mode: triggered ? 'intent-fallback' : 'native-bridge',
-        sentCount: triggered ? 1 : 0,
-        intentUri,
-        errorMessage: triggered
-          ? 'ارسال مستقیم ممکن نشد؛ برنامه پیامک با متن آماده باز شد.'
-          : 'پیامک ارسال نشد؛ مجوز پیامک یا اعتبار سیم‌کارت را بررسی کنید.',
+        ok: false,
+        mode: 'native-bridge',
+        sentCount: 0,
+        errorCode: 'native-failed',
+        errorMessage:
+          'پیامک توسط شبکه تأیید نشد. مجوز SMS، سیم‌کارت پیش‌فرض پیامک و اعتبار را بررسی کنید.',
       };
     } catch (err) {
-      const intentUri = buildSmsIntentUri(dial, body);
-      const triggered = triggerSmsIntentUri(intentUri);
       return {
-        ok: triggered,
-        mode: 'intent-fallback',
-        sentCount: triggered ? 1 : 0,
-        intentUri,
+        ok: false,
+        mode: 'native-bridge',
+        sentCount: 0,
+        errorCode: 'native-failed',
         errorMessage: 'خطا در ارتباط با سرویس پیامک گوشی.',
       };
     }
