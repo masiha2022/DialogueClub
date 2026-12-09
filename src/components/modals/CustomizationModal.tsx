@@ -3084,40 +3084,103 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
               )}
 
               {/* Mobile Permissions (Minimal) */}
-              <section className="rounded-xl border border-slate-200/90 dark:border-white/8 bg-slate-50/70 dark:bg-[#090B10] p-3 space-y-2">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-extrabold text-slate-900 dark:text-slate-100">مجوزهای دستگاه</span>
+            <section className="space-y-2 pt-3 border-t border-slate-200 dark:border-white/8">
+              <div className="rounded-xl border border-slate-200/90 dark:border-white/8 bg-slate-50/70 dark:bg-[#090B10] p-3 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5">
+                    <Smartphone className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                    <h3 className="text-xs font-bold text-slate-900 dark:text-slate-100">
+                      مجوزهای دستگاه
+                    </h3>
+                  </div>
+
                   <button
                     type="button"
-                    onClick={() => void handleRequestAllPermissions()}
-                    className="text-[0.6875rem] font-extrabold text-amber-600 dark:text-amber-400 hover:underline cursor-pointer"
+                    disabled={isRequestingPermissions}
+                    onClick={() => void handleRequestAllMobilePermissions()}
+                    className="min-h-8 px-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-55 text-white font-extrabold text-[0.6875rem] inline-flex items-center gap-1 cursor-pointer transition-colors shrink-0"
                   >
-                    بررسی همه
+                    <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
+                    <span>{isRequestingPermissions ? 'در حال بررسی...' : 'بررسی همه'}</span>
                   </button>
                 </div>
-                <div className="grid grid-cols-2 gap-1.5">
-                  {MOBILE_PERMISSION_ITEMS.map((item) => {
-                    const granted = permissionMap[item.key] === 'granted';
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                  {mobilePermissions.map((item) => {
+                    const isGranted = item.status === 'granted';
+                    const isPermDenied = item.status === 'denied-permanently';
+                    const isDenied = item.status === 'denied';
+                    const isPrompt = item.status === 'prompt';
+                    const statusLabel = isGranted
+                      ? 'مجاز'
+                      : isPermDenied
+                      ? 'مسدود'
+                      : isDenied
+                      ? 'رد شده'
+                      : isPrompt
+                      ? 'در انتظار'
+                      : 'وب';
+                    const statusBadgeClass = isGranted
+                      ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                      : isPermDenied || isDenied
+                      ? 'bg-rose-500/15 text-rose-700 dark:text-rose-300'
+                      : isPrompt
+                      ? 'bg-amber-500/15 text-amber-800 dark:text-amber-300'
+                      : 'bg-slate-200/80 dark:bg-white/10 text-slate-600 dark:text-slate-300';
+
                     return (
-                      <button
+                      <div
                         key={item.key}
-                        type="button"
-                        onClick={() => !granted && void handleRequestSinglePermission(item.key)}
-                        className={`min-h-9 px-2.5 rounded-lg border text-[0.6875rem] font-extrabold flex items-center justify-between gap-1.5 cursor-pointer transition-colors ${
-                          granted
-                            ? 'border-emerald-500/40 bg-emerald-500/12 text-emerald-700 dark:text-emerald-300'
-                            : 'border-slate-300 dark:border-white/12 bg-white dark:bg-[#121620] text-slate-700 dark:text-slate-300'
-                        }`}
+                        className="rounded-lg border border-slate-200/90 dark:border-white/10 bg-white dark:bg-[#121620] px-2.5 py-2 flex items-center justify-between gap-2"
                       >
-                        <span className="truncate">{item.shortLabel || item.label}</span>
-                        <span className={`px-1.5 py-0.5 rounded text-[0.625rem] ${granted ? 'bg-emerald-500/20 text-emerald-800 dark:text-emerald-200' : 'bg-amber-500/15 text-amber-700 dark:text-amber-300'}`}>
-                          {granted ? 'مجاز' : 'تایید'}
-                        </span>
-                      </button>
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-1.5">
+                            <span className="text-xs font-extrabold text-slate-900 dark:text-slate-100 truncate">
+                              {item.title}
+                            </span>
+                            <span
+                              className={`px-1.5 py-0.5 rounded text-[0.625rem] font-extrabold shrink-0 ${statusBadgeClass}`}
+                            >
+                              {statusLabel}
+                            </span>
+                          </div>
+                          <p className="text-[0.625rem] text-slate-500 dark:text-slate-400 truncate mt-0.5">
+                            {item.description}
+                          </p>
+                        </div>
+
+                        <div className="flex items-center gap-1 shrink-0">
+                          {(isPermDenied || isDenied) && (
+                            <button
+                              type="button"
+                              onClick={() => void handleOpenDeviceSettings()}
+                              className="min-h-8 px-2 rounded-lg border border-slate-300 dark:border-white/15 bg-slate-100 dark:bg-[#161B28] hover:bg-slate-200 dark:hover:bg-white/10 text-[0.6875rem] font-bold text-slate-800 dark:text-slate-200 cursor-pointer"
+                              title="باز کردن تنظیمات مجوزهای دستگاه"
+                            >
+                              تنظیمات
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            disabled={isRequestingPermissions}
+                            onClick={() => void handleRequestSinglePermission(item.key)}
+                            className={`min-h-8 px-2.5 rounded-lg text-[0.6875rem] font-extrabold shrink-0 cursor-pointer transition-colors disabled:opacity-50 ${
+                              isGranted
+                                ? 'border border-emerald-500/35 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/20'
+                                : isPermDenied
+                                ? 'border border-rose-500/35 bg-rose-500/10 text-rose-700 dark:text-rose-300 hover:bg-rose-500/20'
+                                : 'bg-amber-500 hover:bg-amber-400 text-slate-950'
+                            }`}
+                          >
+                            {isGranted || isPermDenied ? 'بررسی' : 'تایید'}
+                          </button>
+                        </div>
+                      </div>
                     );
                   })}
                 </div>
-              </section>
+              </div>
+            </section>
 
             {/* Full Cafe Backup & Restore */}
             
