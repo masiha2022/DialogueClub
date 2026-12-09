@@ -177,7 +177,7 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
   onRestoreFullBackup,
   onClose,
 }) => {
-  const [activeTab, setActiveTab] = useState<any>('game');
+  const [activeTab, setActiveTab] = useState<SettingsTab>('cafe');
   const [previewingNight, setPreviewingNight] = useState(false);
   const [newPresetSec, setNewPresetSec] = useState('120');
   const [audioStatusMsg, setAudioStatusMsg] = useState<string | null>(null);
@@ -1314,7 +1314,7 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
 
         {/* Compact Category Tabs */}
         <div className="px-3.5 py-2 border-b border-slate-200 dark:border-white/8 bg-slate-50/90 dark:bg-[#0D1119] shrink-0">
-          <div className="grid grid-cols-4 gap-1 p-1 rounded-xl bg-slate-200/60 dark:bg-[#151A26]">
+          <div className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-slate-200/60 dark:bg-[#151A26]">
             {(
               [
                 { id: 'cafe' as SettingsTab, label: 'کافه' },
@@ -1577,6 +1577,663 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
               </section>
 
               {/* Cashier, Entry Fee & Cafe Bank Settings */}
+              
+            
+              {/* Night Cover Music Track Selection */}
+              <section className="space-y-2 pb-3 border-b border-slate-200 dark:border-white/8">
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="text-xs font-bold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
+                    <Music className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
+                    <span>آهنگ شب</span>
+                  </h3>
+                  <label className="min-h-8 px-2.5 rounded-lg border border-amber-500/40 bg-amber-500/12 hover:bg-amber-500/20 text-[0.6875rem] font-bold text-amber-800 dark:text-amber-200 flex items-center gap-1 cursor-pointer">
+                    <Upload className="w-3 h-3" />
+                    <span>افزودن آهنگ</span>
+                    <input
+                      type="file"
+                      accept="audio/*"
+                      multiple
+                      onChange={(e) => void handleUploadNightAudio(e)}
+                      className="hidden"
+                    />
+                  </label>
+                </div>
+
+                {(preferences.nightCustomTrackName ||
+                  (preferences.customNightTracks ?? []).length > 0) && (
+                  <div className="space-y-1.5">
+                    {preferences.nightCustomTrackName && (
+                      <div
+                        className={`rounded-xl border px-2.5 py-2 flex items-center justify-between gap-2 ${
+                          preferences.nightTrackId === 'custom'
+                            ? 'border-blue-500/50 bg-blue-500/10'
+                            : 'border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#090B10]'
+                        }`}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => update({ nightTrackId: 'custom' })}
+                          className="flex-1 flex items-center gap-2 text-right min-w-0 cursor-pointer"
+                        >
+                          <div
+                            className={`w-4 h-4 rounded-full border flex items-center justify-center shrink-0 ${
+                              preferences.nightTrackId === 'custom'
+                                ? 'border-blue-500 bg-blue-500 text-white dark:text-slate-950'
+                                : 'border-slate-400 dark:border-slate-600'
+                            }`}
+                          >
+                            {preferences.nightTrackId === 'custom' && (
+                              <Check className="w-3 h-3" strokeWidth={3} />
+                            )}
+                          </div>
+                          <span className="text-xs font-bold text-slate-900 dark:text-slate-100 truncate">
+                            {preferences.nightCustomTrackName}
+                          </span>
+                        </button>
+                        <div className="flex items-center gap-1 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => void handlePreviewNightTrack('custom')}
+                            className="min-h-8 min-w-8 rounded-lg border border-slate-200 dark:border-white/10 bg-white dark:bg-[#121620] flex items-center justify-center text-blue-600 dark:text-blue-300 cursor-pointer"
+                            title="پخش پیش‌نمایش"
+                          >
+                            {previewingNight && nightAmbient.getTrackId() === 'custom' ? (
+                              <Pause className="w-3.5 h-3.5" />
+                            ) : (
+                              <Play className="w-3.5 h-3.5" />
+                            )}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => void handleClearLegacyCustomNight()}
+                            className="min-h-8 min-w-8 rounded-lg border border-slate-200 dark:border-white/10 text-slate-500 hover:text-red-500 flex items-center justify-center cursor-pointer"
+                            title="حذف آهنگ"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </div>
+                    )}
+
+                    {(preferences.customNightTracks ?? []).map((trk) => {
+                      const fullId: NightTrackId = `custom:${trk.id}`;
+                      const selected = preferences.nightTrackId === fullId;
+                      const isPlayingThis =
+                        previewingNight && nightAmbient.getTrackId() === fullId;
+
+                      return (
+                        <div
+                          key={trk.id}
+                          className={`rounded-xl border px-2.5 py-2 flex items-center justify-between gap-2 ${
+                            selected
+                              ? 'border-blue-500/50 bg-blue-500/10'
+                              : 'border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#090B10]'
+                          }`}
+                        >
+                          <button
+                            type="button"
+                            onClick={() => update({ nightTrackId: fullId })}
+                            className="flex-1 flex items-center gap-2 text-right min-w-0 cursor-pointer"
+                          >
+                            <div
+                              className={`w-4 h-4 rounded-full border flex items-center justify-center shrink-0 ${
+                                selected
+                                  ? 'border-blue-500 bg-blue-500 text-white dark:text-slate-950'
+                                  : 'border-slate-400 dark:border-slate-600'
+                              }`}
+                            >
+                              {selected && <Check className="w-3 h-3" strokeWidth={3} />}
+                            </div>
+                            <span className="text-xs font-bold text-slate-900 dark:text-slate-100 truncate">
+                              {trk.name}
+                            </span>
+                          </button>
+                          <div className="flex items-center gap-1 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => void handlePreviewNightTrack(fullId)}
+                              className="min-h-8 min-w-8 rounded-lg border border-slate-200 dark:border-white/10 bg-white dark:bg-[#121620] flex items-center justify-center text-blue-600 dark:text-blue-300 cursor-pointer"
+                              title={isPlayingThis ? 'توقف پیش‌نمایش' : 'پخش پیش‌نمایش'}
+                            >
+                              {isPlayingThis ? (
+                                <Pause className="w-3.5 h-3.5" />
+                              ) : (
+                                <Play className="w-3.5 h-3.5" />
+                              )}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => void handleDeleteCustomNightTrack(trk.id)}
+                              className="min-h-8 min-w-8 rounded-lg border border-slate-200 dark:border-white/10 text-slate-500 hover:text-red-500 flex items-center justify-center cursor-pointer"
+                              title="حذف آهنگ"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+
+                <div className="rounded-xl border border-slate-200/90 dark:border-white/8 bg-slate-50/70 dark:bg-[#090B10] px-3 py-2 flex items-center gap-2.5">
+                  <span className="text-[0.6875rem] font-bold text-slate-700 dark:text-slate-300 shrink-0">
+                    بلندی صدا
+                  </span>
+                  <input
+                    type="range"
+                    min={0.1}
+                    max={1}
+                    step={0.05}
+                    value={preferences.nightVolume}
+                    onChange={(e) => {
+                      const val = Number(e.target.value);
+                      update({ nightVolume: val });
+                      nightAmbient.setVolume(val);
+                    }}
+                    className="flex-1 accent-blue-500 cursor-pointer"
+                  />
+                  <span className="text-[0.6875rem] font-extrabold text-slate-700 dark:text-slate-300 tabular-nums shrink-0 w-9 text-left">
+                    {toPersianDigits(Math.round(preferences.nightVolume * 100))}٪
+                  </span>
+                </div>
+              </section>
+
+              {/* Alarm Sounds (Timer & Last Words) */}
+              <section className="space-y-2 pb-3 border-b border-slate-200 dark:border-white/8">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  {/* Timer End Alarm */}
+                  <div className="rounded-xl border border-slate-200/90 dark:border-white/8 bg-slate-50/70 dark:bg-[#090B10] p-2.5 space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <h3 className="text-xs font-bold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
+                        <Bell className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
+                        <span>زنگ تایمر</span>
+                      </h3>
+                      <label className="min-h-7.5 px-2 rounded-lg border border-amber-500/40 bg-amber-500/12 hover:bg-amber-500/20 text-[0.6875rem] font-bold text-amber-800 dark:text-amber-200 flex items-center gap-1 cursor-pointer">
+                        <Upload className="w-3 h-3" />
+                        <span>صدا</span>
+                        <input
+                          type="file"
+                          accept="audio/*"
+                          onChange={handleUploadAlarmAudio}
+                          className="hidden"
+                        />
+                      </label>
+                    </div>
+                    {preferences.alarmCustomName ? (
+                      <div
+                        className={`rounded-lg border px-2 py-1.5 flex items-center justify-between gap-1.5 ${
+                          preferences.alarmSoundId === 'custom'
+                            ? 'border-amber-500/50 bg-amber-500/12'
+                            : 'border-slate-200 dark:border-white/10 bg-white dark:bg-[#121620]'
+                        }`}
+                      >
+                        <button
+                          type="button"
+                          onClick={() =>
+                            update({
+                              alarmSoundId: preferences.alarmSoundId === 'custom' ? 'bell' : 'custom',
+                            })
+                          }
+                          className="flex-1 flex items-center gap-1.5 text-right min-w-0 cursor-pointer"
+                        >
+                          <div
+                            className={`w-3.5 h-3.5 rounded-full border flex items-center justify-center shrink-0 ${
+                              preferences.alarmSoundId === 'custom'
+                                ? 'border-amber-500 bg-amber-500 text-slate-950'
+                                : 'border-slate-400 dark:border-slate-600'
+                            }`}
+                          >
+                            {preferences.alarmSoundId === 'custom' && (
+                              <Check className="w-2.5 h-2.5" strokeWidth={3} />
+                            )}
+                          </div>
+                          <span className="text-[0.6875rem] font-bold text-slate-900 dark:text-slate-100 truncate">
+                            {preferences.alarmCustomName}
+                          </span>
+                        </button>
+                        <div className="flex items-center gap-1 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => void playTimerEndAlarm('custom')}
+                            className="w-7 h-7 rounded-md border border-slate-200 dark:border-white/10 bg-white dark:bg-[#121620] flex items-center justify-center text-amber-600 dark:text-amber-300 cursor-pointer"
+                            title="تست صدا"
+                          >
+                            <Volume2 className="w-3 h-3" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={handleClearCustomAlarm}
+                            className="w-7 h-7 rounded-md border border-slate-200 dark:border-white/10 text-slate-500 hover:text-red-500 flex items-center justify-center cursor-pointer"
+                            title="حذف صدا"
+                          >
+                            <Trash2 className="w-3 h-3" />
+                          </button>
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="text-[0.6875rem] text-slate-500 dark:text-slate-400">
+                        زنگ استاندارد
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Last Words Alarm */}
+                  <div className="rounded-xl border border-slate-200/90 dark:border-white/8 bg-slate-50/70 dark:bg-[#090B10] p-2.5 space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <h3 className="text-xs font-bold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
+                        <BellRing className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
+                        <span>زنگ کلام آخر</span>
+                      </h3>
+                      <label className="min-h-7.5 px-2 rounded-lg border border-amber-500/40 bg-amber-500/12 hover:bg-amber-500/20 text-[0.6875rem] font-bold text-amber-800 dark:text-amber-200 flex items-center gap-1 cursor-pointer">
+                        <Upload className="w-3 h-3" />
+                        <span>صدا</span>
+                        <input
+                          type="file"
+                          accept="audio/*"
+                          onChange={handleUploadLastWordsAudio}
+                          className="hidden"
+                        />
+                      </label>
+                    </div>
+                    {preferences.lastWordsCustomName ? (
+                      <div
+                        className={`rounded-lg border px-2 py-1.5 flex items-center justify-between gap-1.5 ${
+                          preferences.lastWordsSoundId === 'custom'
+                            ? 'border-amber-500/50 bg-amber-500/12'
+                            : 'border-slate-200 dark:border-white/10 bg-white dark:bg-[#121620]'
+                        }`}
+                      >
+                        <button
+                          type="button"
+                          onClick={() =>
+                            update({
+                              lastWordsSoundId:
+                                preferences.lastWordsSoundId === 'custom' ? 'bell' : 'custom',
+                            })
+                          }
+                          className="flex-1 flex items-center gap-1.5 text-right min-w-0 cursor-pointer"
+                        >
+                          <div
+                            className={`w-3.5 h-3.5 rounded-full border flex items-center justify-center shrink-0 ${
+                              preferences.lastWordsSoundId === 'custom'
+                                ? 'border-amber-500 bg-amber-500 text-slate-950'
+                                : 'border-slate-400 dark:border-slate-600'
+                            }`}
+                          >
+                            {preferences.lastWordsSoundId === 'custom' && (
+                              <Check className="w-2.5 h-2.5" strokeWidth={3} />
+                            )}
+                          </div>
+                          <span className="text-[0.6875rem] font-bold text-slate-900 dark:text-slate-100 truncate">
+                            {preferences.lastWordsCustomName}
+                          </span>
+                        </button>
+                        <div className="flex items-center gap-1 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => void playLastWordsAlarm('custom')}
+                            className="w-7 h-7 rounded-md border border-slate-200 dark:border-white/10 bg-white dark:bg-[#121620] flex items-center justify-center text-amber-600 dark:text-amber-300 cursor-pointer"
+                            title="تست صدا"
+                          >
+                            <Volume2 className="w-3 h-3" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={handleClearCustomLastWords}
+                            className="w-7 h-7 rounded-md border border-slate-200 dark:border-white/10 text-slate-500 hover:text-red-500 flex items-center justify-center cursor-pointer"
+                            title="حذف صدا"
+                          >
+                            <Trash2 className="w-3 h-3" />
+                          </button>
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="text-[0.6875rem] text-slate-500 dark:text-slate-400">
+                        زنگ استاندارد
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </section>
+
+              {/* Timers & Last Words Duration */}
+              <section className="space-y-2 pb-3 border-b border-slate-200 dark:border-white/8">
+                <h3 className="text-xs font-bold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
+                  <Timer className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
+                  <span>تایمر</span>
+                </h3>
+                <div className="rounded-xl border border-slate-200/90 dark:border-white/8 bg-slate-50/70 dark:bg-[#090B10] p-3 space-y-2.5">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[0.6875rem] font-bold text-slate-700 dark:text-slate-300">
+                        زمان پیش‌فرض
+                      </span>
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            update({
+                              defaultSpeechSeconds: Math.max(10, preferences.defaultSpeechSeconds - 5),
+                            })
+                          }
+                          className="w-8 h-8 rounded-lg bg-white dark:bg-[#121620] border border-slate-300 dark:border-white/10 text-slate-800 dark:text-slate-200 font-bold cursor-pointer"
+                        >
+                          -
+                        </button>
+                        <span className="w-14 text-center text-xs font-extrabold text-amber-600 dark:text-amber-400 tabular-nums">
+                          {toPersianDigits(preferences.defaultSpeechSeconds)} ث
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            update({
+                              defaultSpeechSeconds: Math.min(300, preferences.defaultSpeechSeconds + 5),
+                            })
+                          }
+                          className="w-8 h-8 rounded-lg bg-white dark:bg-[#121620] border border-slate-300 dark:border-white/10 text-slate-800 dark:text-slate-200 font-bold cursor-pointer"
+                        >
+                          +
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[0.6875rem] font-bold text-slate-700 dark:text-slate-300">
+                        کلام آخر
+                      </span>
+                      <div className="grid grid-cols-4 gap-1">
+                        {([0, 3, 5, 10] as const).map((sec) => (
+                          <button
+                            key={sec}
+                            type="button"
+                            onClick={() => update({ warningCountdownSeconds: sec })}
+                            className={`min-h-8 px-2 rounded-lg text-[0.6875rem] font-bold cursor-pointer tabular-nums ${
+                              preferences.warningCountdownSeconds === sec
+                                ? 'bg-amber-500 text-slate-950 font-extrabold'
+                                : 'bg-white dark:bg-[#121620] text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-white/10'
+                            }`}
+                          >
+                            {sec === 0 ? 'خاموش' : `${toPersianDigits(sec)} ث`}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="pt-2 border-t border-slate-200 dark:border-white/6 space-y-2">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {preferences.customTimerPresets.map((sec) => (
+                        <div
+                          key={sec}
+                          className="inline-flex items-center gap-1 rounded-lg border border-slate-300 dark:border-white/12 bg-white dark:bg-[#121620] px-2.5 py-1 text-[0.6875rem] font-bold text-slate-800 dark:text-slate-200 tabular-nums"
+                        >
+                          <span>{toPersianDigits(sec)} ث</span>
+                          {preferences.customTimerPresets.length > 1 && (
+                            <button
+                              type="button"
+                              onClick={() => handleRemoveTimerPreset(sec)}
+                              className="text-slate-400 hover:text-red-500 cursor-pointer"
+                              aria-label="حذف"
+                            >
+                              <X className="w-3 h-3" />
+                            </button>
+                          )}
+                        </div>
+                      ))}
+
+                      <div className="inline-flex items-center gap-1">
+                        <input
+                          type="number"
+                          min={5}
+                          max={600}
+                          value={newPresetSec}
+                          onChange={(e) => setNewPresetSec(e.target.value)}
+                          placeholder="ثانیه"
+                          className="w-20 min-h-8 rounded-lg border border-slate-300 dark:border-white/10 bg-white dark:bg-[#121620] px-2 text-xs text-slate-900 dark:text-slate-100 tabular-nums focus:outline-none focus:border-amber-500/60"
+                        />
+                        <button
+                          type="button"
+                          onClick={handleAddTimerPreset}
+                          className="min-h-8 px-2.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-[0.6875rem] inline-flex items-center gap-1 cursor-pointer"
+                        >
+                          <Plus className="w-3 h-3" />
+                          <span>افزودن</span>
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </section>
+
+              {/* Last Move Cards Editor (کارت‌های حرکت آخر شهروند مافیا) */}
+              <section className="space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <h3 className="text-xs font-bold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
+                      <Sparkles className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
+                      <span>کارت‌های حرکت آخر (شهروند مافیا)</span>
+                    </h3>
+                    <p className="text-[0.6875rem] text-slate-500 dark:text-slate-400 mt-0.5 tabular-nums">
+                      {toPersianDigits(lastMoveCards.filter((c) => c.enabled).length)} فعال از{' '}
+                      {toPersianDigits(lastMoveCards.length)} کارت
+                    </p>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      triggerHaptic('tap', preferences.hapticFeedbackEnabled);
+                      setShowLastMoveEditor((prev) => !prev);
+                    }}
+                    className="min-h-8 px-2.5 rounded-lg border border-slate-300 dark:border-white/12 bg-slate-100 dark:bg-[#161B28] hover:bg-slate-200 dark:hover:bg-white/10 text-[0.6875rem] font-bold text-slate-800 dark:text-slate-200 inline-flex items-center gap-1 cursor-pointer shrink-0"
+                  >
+                    <span>{showLastMoveEditor ? 'بستن' : 'ویرایش'}</span>
+                    {showLastMoveEditor ? (
+                      <ChevronUp className="w-3 h-3" />
+                    ) : (
+                      <ChevronDown className="w-3 h-3" />
+                    )}
+                  </button>
+                </div>
+
+              {showLastMoveEditor && (
+                <div className="rounded-2xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#090B10] p-3 space-y-3">
+                  {/* Add New Last Move Card */}
+                  <div className="rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#121620] p-2.5 space-y-2">
+                    <input
+                      type="text"
+                      value={newLastMoveTitle}
+                      onChange={(e) => setNewLastMoveTitle(e.target.value)}
+                      placeholder="نام کارت حرکت آخر جدید (مثلاً: عفو شهر)..."
+                      className="w-full min-h-[38px] rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#090B10] px-3 text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-amber-500"
+                    />
+                    <textarea
+                      rows={2}
+                      value={newLastMoveDesc}
+                      onChange={(e) => setNewLastMoveDesc(e.target.value)}
+                      placeholder="توضیح اثر کارت در بازی..."
+                      className="w-full rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#090B10] p-2.5 text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-amber-500"
+                    />
+                    <div className="flex items-center justify-between gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          triggerHaptic('tap', preferences.hapticFeedbackEnabled);
+                          onUpdateLastMoveCards(DEFAULT_LAST_MOVE_CARDS);
+                          setEditingLastMoveId(null);
+                          setAudioStatusMsg('کارت‌های حرکت آخر به حالت پیش‌فرض بازگشتند.');
+                        }}
+                        className="min-h-[34px] px-2.5 rounded-lg text-[0.6875rem] font-semibold text-slate-500 dark:text-slate-400 hover:text-amber-600 dark:hover:text-amber-300 inline-flex items-center gap-1 cursor-pointer"
+                      >
+                        <RotateCcw className="w-3 h-3" />
+                        <span>پیش‌فرض</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        disabled={!newLastMoveTitle.trim()}
+                        onClick={() => {
+                          const title = newLastMoveTitle.trim();
+                          if (!title) return;
+                          triggerHaptic('confirm', preferences.hapticFeedbackEnabled);
+                          onUpdateLastMoveCards([
+                            ...lastMoveCards,
+                            {
+                              id: generateLocalId('lm'),
+                              title,
+                              description: newLastMoveDesc.trim() || 'کارت حرکت آخر سفارشی',
+                              enabled: true,
+                              isBuiltIn: false,
+                            },
+                          ]);
+                          setNewLastMoveTitle('');
+                          setNewLastMoveDesc('');
+                        }}
+                        className="min-h-[36px] px-3.5 rounded-xl bg-amber-500 hover:bg-amber-400 disabled:opacity-40 text-slate-950 font-extrabold text-xs inline-flex items-center gap-1 cursor-pointer disabled:cursor-not-allowed"
+                      >
+                        <Plus className="w-3.5 h-3.5" />
+                        <span>افزودن کارت</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Cards List */}
+                  <div className="divide-y divide-slate-200/80 dark:divide-white/8 rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#121620] max-h-80 overflow-y-auto">
+                    {lastMoveCards.length === 0 ? (
+                      <p className="py-5 text-center text-xs text-slate-500 dark:text-slate-400">
+                        کارتی ثبت نشده است. کارت جدید اضافه کنید یا روی «پیش‌فرض» بزنید.
+                      </p>
+                    ) : (
+                      lastMoveCards.map((card) => {
+                        const isEditing = editingLastMoveId === card.id;
+
+                        if (isEditing) {
+                          return (
+                            <div key={card.id} className="p-2.5 space-y-2 bg-amber-500/6">
+                              <input
+                                type="text"
+                                value={editLastMoveTitle}
+                                onChange={(e) => setEditLastMoveTitle(e.target.value)}
+                                placeholder="نام کارت..."
+                                className="w-full min-h-[36px] rounded-lg border border-slate-300 dark:border-white/12 bg-white dark:bg-[#090B10] px-2.5 text-xs font-bold text-slate-900 dark:text-slate-100 focus:outline-none focus:border-amber-500"
+                              />
+                              <textarea
+                                rows={2}
+                                value={editLastMoveDesc}
+                                onChange={(e) => setEditLastMoveDesc(e.target.value)}
+                                placeholder="توضیح کارت..."
+                                className="w-full rounded-lg border border-slate-300 dark:border-white/12 bg-white dark:bg-[#090B10] p-2 text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:border-amber-500"
+                              />
+                              <div className="flex items-center justify-end gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={() => setEditingLastMoveId(null)}
+                                  className="min-h-[30px] px-2.5 rounded-lg border border-slate-300 dark:border-white/12 text-[0.6875rem] font-bold text-slate-600 dark:text-slate-300 cursor-pointer"
+                                >
+                                  انصراف
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={!editLastMoveTitle.trim()}
+                                  onClick={() => {
+                                    const cleanTitle = editLastMoveTitle.trim();
+                                    if (!cleanTitle) return;
+                                    triggerHaptic('confirm', preferences.hapticFeedbackEnabled);
+                                    onUpdateLastMoveCards(
+                                      lastMoveCards.map((c) =>
+                                        c.id === card.id
+                                          ? {
+                                              ...c,
+                                              title: cleanTitle,
+                                              description: editLastMoveDesc.trim(),
+                                            }
+                                          : c
+                                      )
+                                    );
+                                    setEditingLastMoveId(null);
+                                  }}
+                                  className="min-h-[30px] px-3 rounded-lg bg-amber-500 text-slate-950 text-[0.6875rem] font-extrabold cursor-pointer disabled:opacity-40"
+                                >
+                                  ذخیره
+                                </button>
+                              </div>
+                            </div>
+                          );
+                        }
+
+                        return (
+                          <div
+                            key={card.id}
+                            className="px-3 py-2.5 flex items-start justify-between gap-2"
+                          >
+                            <label className="flex items-start gap-2.5 min-w-0 flex-1 cursor-pointer">
+                              <input
+                                type="checkbox"
+                                checked={card.enabled}
+                                onChange={() => {
+                                  triggerHaptic('tap', preferences.hapticFeedbackEnabled);
+                                  onUpdateLastMoveCards(
+                                    lastMoveCards.map((c) =>
+                                      c.id === card.id ? { ...c, enabled: !c.enabled } : c
+                                    )
+                                  );
+                                }}
+                                className="mt-1 w-4 h-4 accent-amber-500 shrink-0 cursor-pointer"
+                              />
+                              <div className="min-w-0">
+                                <div className="text-xs font-bold text-slate-900 dark:text-slate-100">
+                                  {card.title}
+                                </div>
+                                {card.description && (
+                                  <p className="text-[0.6875rem] text-slate-500 dark:text-slate-400 mt-0.5 leading-relaxed">
+                                    {card.description}
+                                  </p>
+                                )}
+                              </div>
+                            </label>
+
+                            <div className="flex items-center gap-1 shrink-0">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  triggerHaptic('tap', preferences.hapticFeedbackEnabled);
+                                  setEditingLastMoveId(card.id);
+                                  setEditLastMoveTitle(card.title);
+                                  setEditLastMoveDesc(card.description);
+                                }}
+                                aria-label={`ویرایش ${card.title}`}
+                                className="w-8 h-8 rounded-lg border border-slate-200 dark:border-white/10 hover:border-amber-500/50 text-slate-600 dark:text-slate-300 flex items-center justify-center cursor-pointer"
+                              >
+                                <Pencil className="w-3.5 h-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  triggerHaptic('tap', preferences.hapticFeedbackEnabled);
+                                  onUpdateLastMoveCards(
+                                    lastMoveCards.filter((c) => c.id !== card.id)
+                                  );
+                                }}
+                                aria-label={`حذف ${card.title}`}
+                                className="w-8 h-8 rounded-lg border border-red-500/25 bg-red-500/8 hover:bg-red-500/18 text-red-600 dark:text-red-400 flex items-center justify-center cursor-pointer"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      })
+                    )}
+                  </div>
+                </div>
+              )}
+            </section>
+            </>
+          )}
+
+          {activeTab === 'data' && (
+            <>
               
             </>
           )}
@@ -2254,661 +2911,6 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
                   </div>
                 </div>
               </section>
-            </>
-          )}
-
-          {activeTab === 'data' && (
-            <>
-              {/* Night Cover Music Track Selection */}
-              <section className="space-y-2 pb-3 border-b border-slate-200 dark:border-white/8">
-                <div className="flex items-center justify-between gap-2">
-                  <h3 className="text-xs font-bold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
-                    <Music className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
-                    <span>آهنگ شب</span>
-                  </h3>
-                  <label className="min-h-8 px-2.5 rounded-lg border border-amber-500/40 bg-amber-500/12 hover:bg-amber-500/20 text-[0.6875rem] font-bold text-amber-800 dark:text-amber-200 flex items-center gap-1 cursor-pointer">
-                    <Upload className="w-3 h-3" />
-                    <span>افزودن آهنگ</span>
-                    <input
-                      type="file"
-                      accept="audio/*"
-                      multiple
-                      onChange={(e) => void handleUploadNightAudio(e)}
-                      className="hidden"
-                    />
-                  </label>
-                </div>
-
-                {(preferences.nightCustomTrackName ||
-                  (preferences.customNightTracks ?? []).length > 0) && (
-                  <div className="space-y-1.5">
-                    {preferences.nightCustomTrackName && (
-                      <div
-                        className={`rounded-xl border px-2.5 py-2 flex items-center justify-between gap-2 ${
-                          preferences.nightTrackId === 'custom'
-                            ? 'border-blue-500/50 bg-blue-500/10'
-                            : 'border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#090B10]'
-                        }`}
-                      >
-                        <button
-                          type="button"
-                          onClick={() => update({ nightTrackId: 'custom' })}
-                          className="flex-1 flex items-center gap-2 text-right min-w-0 cursor-pointer"
-                        >
-                          <div
-                            className={`w-4 h-4 rounded-full border flex items-center justify-center shrink-0 ${
-                              preferences.nightTrackId === 'custom'
-                                ? 'border-blue-500 bg-blue-500 text-white dark:text-slate-950'
-                                : 'border-slate-400 dark:border-slate-600'
-                            }`}
-                          >
-                            {preferences.nightTrackId === 'custom' && (
-                              <Check className="w-3 h-3" strokeWidth={3} />
-                            )}
-                          </div>
-                          <span className="text-xs font-bold text-slate-900 dark:text-slate-100 truncate">
-                            {preferences.nightCustomTrackName}
-                          </span>
-                        </button>
-                        <div className="flex items-center gap-1 shrink-0">
-                          <button
-                            type="button"
-                            onClick={() => void handlePreviewNightTrack('custom')}
-                            className="min-h-8 min-w-8 rounded-lg border border-slate-200 dark:border-white/10 bg-white dark:bg-[#121620] flex items-center justify-center text-blue-600 dark:text-blue-300 cursor-pointer"
-                            title="پخش پیش‌نمایش"
-                          >
-                            {previewingNight && nightAmbient.getTrackId() === 'custom' ? (
-                              <Pause className="w-3.5 h-3.5" />
-                            ) : (
-                              <Play className="w-3.5 h-3.5" />
-                            )}
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => void handleClearLegacyCustomNight()}
-                            className="min-h-8 min-w-8 rounded-lg border border-slate-200 dark:border-white/10 text-slate-500 hover:text-red-500 flex items-center justify-center cursor-pointer"
-                            title="حذف آهنگ"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
-                      </div>
-                    )}
-
-                    {(preferences.customNightTracks ?? []).map((trk) => {
-                      const fullId: NightTrackId = `custom:${trk.id}`;
-                      const selected = preferences.nightTrackId === fullId;
-                      const isPlayingThis =
-                        previewingNight && nightAmbient.getTrackId() === fullId;
-
-                      return (
-                        <div
-                          key={trk.id}
-                          className={`rounded-xl border px-2.5 py-2 flex items-center justify-between gap-2 ${
-                            selected
-                              ? 'border-blue-500/50 bg-blue-500/10'
-                              : 'border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#090B10]'
-                          }`}
-                        >
-                          <button
-                            type="button"
-                            onClick={() => update({ nightTrackId: fullId })}
-                            className="flex-1 flex items-center gap-2 text-right min-w-0 cursor-pointer"
-                          >
-                            <div
-                              className={`w-4 h-4 rounded-full border flex items-center justify-center shrink-0 ${
-                                selected
-                                  ? 'border-blue-500 bg-blue-500 text-white dark:text-slate-950'
-                                  : 'border-slate-400 dark:border-slate-600'
-                              }`}
-                            >
-                              {selected && <Check className="w-3 h-3" strokeWidth={3} />}
-                            </div>
-                            <span className="text-xs font-bold text-slate-900 dark:text-slate-100 truncate">
-                              {trk.name}
-                            </span>
-                          </button>
-                          <div className="flex items-center gap-1 shrink-0">
-                            <button
-                              type="button"
-                              onClick={() => void handlePreviewNightTrack(fullId)}
-                              className="min-h-8 min-w-8 rounded-lg border border-slate-200 dark:border-white/10 bg-white dark:bg-[#121620] flex items-center justify-center text-blue-600 dark:text-blue-300 cursor-pointer"
-                              title={isPlayingThis ? 'توقف پیش‌نمایش' : 'پخش پیش‌نمایش'}
-                            >
-                              {isPlayingThis ? (
-                                <Pause className="w-3.5 h-3.5" />
-                              ) : (
-                                <Play className="w-3.5 h-3.5" />
-                              )}
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => void handleDeleteCustomNightTrack(trk.id)}
-                              className="min-h-8 min-w-8 rounded-lg border border-slate-200 dark:border-white/10 text-slate-500 hover:text-red-500 flex items-center justify-center cursor-pointer"
-                              title="حذف آهنگ"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
-
-                <div className="rounded-xl border border-slate-200/90 dark:border-white/8 bg-slate-50/70 dark:bg-[#090B10] px-3 py-2 flex items-center gap-2.5">
-                  <span className="text-[0.6875rem] font-bold text-slate-700 dark:text-slate-300 shrink-0">
-                    بلندی صدا
-                  </span>
-                  <input
-                    type="range"
-                    min={0.1}
-                    max={1}
-                    step={0.05}
-                    value={preferences.nightVolume}
-                    onChange={(e) => {
-                      const val = Number(e.target.value);
-                      update({ nightVolume: val });
-                      nightAmbient.setVolume(val);
-                    }}
-                    className="flex-1 accent-blue-500 cursor-pointer"
-                  />
-                  <span className="text-[0.6875rem] font-extrabold text-slate-700 dark:text-slate-300 tabular-nums shrink-0 w-9 text-left">
-                    {toPersianDigits(Math.round(preferences.nightVolume * 100))}٪
-                  </span>
-                </div>
-              </section>
-
-              {/* Alarm Sounds (Timer & Last Words) */}
-              <section className="space-y-2 pb-3 border-b border-slate-200 dark:border-white/8">
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                  {/* Timer End Alarm */}
-                  <div className="rounded-xl border border-slate-200/90 dark:border-white/8 bg-slate-50/70 dark:bg-[#090B10] p-2.5 space-y-2">
-                    <div className="flex items-center justify-between gap-2">
-                      <h3 className="text-xs font-bold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
-                        <Bell className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
-                        <span>زنگ تایمر</span>
-                      </h3>
-                      <label className="min-h-7.5 px-2 rounded-lg border border-amber-500/40 bg-amber-500/12 hover:bg-amber-500/20 text-[0.6875rem] font-bold text-amber-800 dark:text-amber-200 flex items-center gap-1 cursor-pointer">
-                        <Upload className="w-3 h-3" />
-                        <span>صدا</span>
-                        <input
-                          type="file"
-                          accept="audio/*"
-                          onChange={handleUploadAlarmAudio}
-                          className="hidden"
-                        />
-                      </label>
-                    </div>
-                    {preferences.alarmCustomName ? (
-                      <div
-                        className={`rounded-lg border px-2 py-1.5 flex items-center justify-between gap-1.5 ${
-                          preferences.alarmSoundId === 'custom'
-                            ? 'border-amber-500/50 bg-amber-500/12'
-                            : 'border-slate-200 dark:border-white/10 bg-white dark:bg-[#121620]'
-                        }`}
-                      >
-                        <button
-                          type="button"
-                          onClick={() =>
-                            update({
-                              alarmSoundId: preferences.alarmSoundId === 'custom' ? 'bell' : 'custom',
-                            })
-                          }
-                          className="flex-1 flex items-center gap-1.5 text-right min-w-0 cursor-pointer"
-                        >
-                          <div
-                            className={`w-3.5 h-3.5 rounded-full border flex items-center justify-center shrink-0 ${
-                              preferences.alarmSoundId === 'custom'
-                                ? 'border-amber-500 bg-amber-500 text-slate-950'
-                                : 'border-slate-400 dark:border-slate-600'
-                            }`}
-                          >
-                            {preferences.alarmSoundId === 'custom' && (
-                              <Check className="w-2.5 h-2.5" strokeWidth={3} />
-                            )}
-                          </div>
-                          <span className="text-[0.6875rem] font-bold text-slate-900 dark:text-slate-100 truncate">
-                            {preferences.alarmCustomName}
-                          </span>
-                        </button>
-                        <div className="flex items-center gap-1 shrink-0">
-                          <button
-                            type="button"
-                            onClick={() => void playTimerEndAlarm('custom')}
-                            className="w-7 h-7 rounded-md border border-slate-200 dark:border-white/10 bg-white dark:bg-[#121620] flex items-center justify-center text-amber-600 dark:text-amber-300 cursor-pointer"
-                            title="تست صدا"
-                          >
-                            <Volume2 className="w-3 h-3" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={handleClearCustomAlarm}
-                            className="w-7 h-7 rounded-md border border-slate-200 dark:border-white/10 text-slate-500 hover:text-red-500 flex items-center justify-center cursor-pointer"
-                            title="حذف صدا"
-                          >
-                            <Trash2 className="w-3 h-3" />
-                          </button>
-                        </div>
-                      </div>
-                    ) : (
-                      <div className="text-[0.6875rem] text-slate-500 dark:text-slate-400">
-                        زنگ استاندارد
-                      </div>
-                    )}
-                  </div>
-
-                  {/* Last Words Alarm */}
-                  <div className="rounded-xl border border-slate-200/90 dark:border-white/8 bg-slate-50/70 dark:bg-[#090B10] p-2.5 space-y-2">
-                    <div className="flex items-center justify-between gap-2">
-                      <h3 className="text-xs font-bold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
-                        <BellRing className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
-                        <span>زنگ کلام آخر</span>
-                      </h3>
-                      <label className="min-h-7.5 px-2 rounded-lg border border-amber-500/40 bg-amber-500/12 hover:bg-amber-500/20 text-[0.6875rem] font-bold text-amber-800 dark:text-amber-200 flex items-center gap-1 cursor-pointer">
-                        <Upload className="w-3 h-3" />
-                        <span>صدا</span>
-                        <input
-                          type="file"
-                          accept="audio/*"
-                          onChange={handleUploadLastWordsAudio}
-                          className="hidden"
-                        />
-                      </label>
-                    </div>
-                    {preferences.lastWordsCustomName ? (
-                      <div
-                        className={`rounded-lg border px-2 py-1.5 flex items-center justify-between gap-1.5 ${
-                          preferences.lastWordsSoundId === 'custom'
-                            ? 'border-amber-500/50 bg-amber-500/12'
-                            : 'border-slate-200 dark:border-white/10 bg-white dark:bg-[#121620]'
-                        }`}
-                      >
-                        <button
-                          type="button"
-                          onClick={() =>
-                            update({
-                              lastWordsSoundId:
-                                preferences.lastWordsSoundId === 'custom' ? 'bell' : 'custom',
-                            })
-                          }
-                          className="flex-1 flex items-center gap-1.5 text-right min-w-0 cursor-pointer"
-                        >
-                          <div
-                            className={`w-3.5 h-3.5 rounded-full border flex items-center justify-center shrink-0 ${
-                              preferences.lastWordsSoundId === 'custom'
-                                ? 'border-amber-500 bg-amber-500 text-slate-950'
-                                : 'border-slate-400 dark:border-slate-600'
-                            }`}
-                          >
-                            {preferences.lastWordsSoundId === 'custom' && (
-                              <Check className="w-2.5 h-2.5" strokeWidth={3} />
-                            )}
-                          </div>
-                          <span className="text-[0.6875rem] font-bold text-slate-900 dark:text-slate-100 truncate">
-                            {preferences.lastWordsCustomName}
-                          </span>
-                        </button>
-                        <div className="flex items-center gap-1 shrink-0">
-                          <button
-                            type="button"
-                            onClick={() => void playLastWordsAlarm('custom')}
-                            className="w-7 h-7 rounded-md border border-slate-200 dark:border-white/10 bg-white dark:bg-[#121620] flex items-center justify-center text-amber-600 dark:text-amber-300 cursor-pointer"
-                            title="تست صدا"
-                          >
-                            <Volume2 className="w-3 h-3" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={handleClearCustomLastWords}
-                            className="w-7 h-7 rounded-md border border-slate-200 dark:border-white/10 text-slate-500 hover:text-red-500 flex items-center justify-center cursor-pointer"
-                            title="حذف صدا"
-                          >
-                            <Trash2 className="w-3 h-3" />
-                          </button>
-                        </div>
-                      </div>
-                    ) : (
-                      <div className="text-[0.6875rem] text-slate-500 dark:text-slate-400">
-                        زنگ استاندارد
-                      </div>
-                    )}
-                  </div>
-                </div>
-              </section>
-
-              {/* Timers & Last Words Duration */}
-              <section className="space-y-2 pb-3 border-b border-slate-200 dark:border-white/8">
-                <h3 className="text-xs font-bold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
-                  <Timer className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
-                  <span>تایمر</span>
-                </h3>
-                <div className="rounded-xl border border-slate-200/90 dark:border-white/8 bg-slate-50/70 dark:bg-[#090B10] p-3 space-y-2.5">
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-[0.6875rem] font-bold text-slate-700 dark:text-slate-300">
-                        زمان پیش‌فرض
-                      </span>
-                      <div className="flex items-center gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() =>
-                            update({
-                              defaultSpeechSeconds: Math.max(10, preferences.defaultSpeechSeconds - 5),
-                            })
-                          }
-                          className="w-8 h-8 rounded-lg bg-white dark:bg-[#121620] border border-slate-300 dark:border-white/10 text-slate-800 dark:text-slate-200 font-bold cursor-pointer"
-                        >
-                          -
-                        </button>
-                        <span className="w-14 text-center text-xs font-extrabold text-amber-600 dark:text-amber-400 tabular-nums">
-                          {toPersianDigits(preferences.defaultSpeechSeconds)} ث
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            update({
-                              defaultSpeechSeconds: Math.min(300, preferences.defaultSpeechSeconds + 5),
-                            })
-                          }
-                          className="w-8 h-8 rounded-lg bg-white dark:bg-[#121620] border border-slate-300 dark:border-white/10 text-slate-800 dark:text-slate-200 font-bold cursor-pointer"
-                        >
-                          +
-                        </button>
-                      </div>
-                    </div>
-
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-[0.6875rem] font-bold text-slate-700 dark:text-slate-300">
-                        کلام آخر
-                      </span>
-                      <div className="grid grid-cols-4 gap-1">
-                        {([0, 3, 5, 10] as const).map((sec) => (
-                          <button
-                            key={sec}
-                            type="button"
-                            onClick={() => update({ warningCountdownSeconds: sec })}
-                            className={`min-h-8 px-2 rounded-lg text-[0.6875rem] font-bold cursor-pointer tabular-nums ${
-                              preferences.warningCountdownSeconds === sec
-                                ? 'bg-amber-500 text-slate-950 font-extrabold'
-                                : 'bg-white dark:bg-[#121620] text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-white/10'
-                            }`}
-                          >
-                            {sec === 0 ? 'خاموش' : `${toPersianDigits(sec)} ث`}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="pt-2 border-t border-slate-200 dark:border-white/6 space-y-2">
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      {preferences.customTimerPresets.map((sec) => (
-                        <div
-                          key={sec}
-                          className="inline-flex items-center gap-1 rounded-lg border border-slate-300 dark:border-white/12 bg-white dark:bg-[#121620] px-2.5 py-1 text-[0.6875rem] font-bold text-slate-800 dark:text-slate-200 tabular-nums"
-                        >
-                          <span>{toPersianDigits(sec)} ث</span>
-                          {preferences.customTimerPresets.length > 1 && (
-                            <button
-                              type="button"
-                              onClick={() => handleRemoveTimerPreset(sec)}
-                              className="text-slate-400 hover:text-red-500 cursor-pointer"
-                              aria-label="حذف"
-                            >
-                              <X className="w-3 h-3" />
-                            </button>
-                          )}
-                        </div>
-                      ))}
-
-                      <div className="inline-flex items-center gap-1">
-                        <input
-                          type="number"
-                          min={5}
-                          max={600}
-                          value={newPresetSec}
-                          onChange={(e) => setNewPresetSec(e.target.value)}
-                          placeholder="ثانیه"
-                          className="w-20 min-h-8 rounded-lg border border-slate-300 dark:border-white/10 bg-white dark:bg-[#121620] px-2 text-xs text-slate-900 dark:text-slate-100 tabular-nums focus:outline-none focus:border-amber-500/60"
-                        />
-                        <button
-                          type="button"
-                          onClick={handleAddTimerPreset}
-                          className="min-h-8 px-2.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-[0.6875rem] inline-flex items-center gap-1 cursor-pointer"
-                        >
-                          <Plus className="w-3 h-3" />
-                          <span>افزودن</span>
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              </section>
-
-              {/* Last Move Cards Editor (کارت‌های حرکت آخر شهروند مافیا) */}
-              <section className="space-y-2">
-                <div className="flex items-center justify-between gap-2">
-                  <div className="min-w-0">
-                    <h3 className="text-xs font-bold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
-                      <Sparkles className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
-                      <span>کارت‌های حرکت آخر (شهروند مافیا)</span>
-                    </h3>
-                    <p className="text-[0.6875rem] text-slate-500 dark:text-slate-400 mt-0.5 tabular-nums">
-                      {toPersianDigits(lastMoveCards.filter((c) => c.enabled).length)} فعال از{' '}
-                      {toPersianDigits(lastMoveCards.length)} کارت
-                    </p>
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      triggerHaptic('tap', preferences.hapticFeedbackEnabled);
-                      setShowLastMoveEditor((prev) => !prev);
-                    }}
-                    className="min-h-8 px-2.5 rounded-lg border border-slate-300 dark:border-white/12 bg-slate-100 dark:bg-[#161B28] hover:bg-slate-200 dark:hover:bg-white/10 text-[0.6875rem] font-bold text-slate-800 dark:text-slate-200 inline-flex items-center gap-1 cursor-pointer shrink-0"
-                  >
-                    <span>{showLastMoveEditor ? 'بستن' : 'ویرایش'}</span>
-                    {showLastMoveEditor ? (
-                      <ChevronUp className="w-3 h-3" />
-                    ) : (
-                      <ChevronDown className="w-3 h-3" />
-                    )}
-                  </button>
-                </div>
-
-              {showLastMoveEditor && (
-                <div className="rounded-2xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#090B10] p-3 space-y-3">
-                  {/* Add New Last Move Card */}
-                  <div className="rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#121620] p-2.5 space-y-2">
-                    <input
-                      type="text"
-                      value={newLastMoveTitle}
-                      onChange={(e) => setNewLastMoveTitle(e.target.value)}
-                      placeholder="نام کارت حرکت آخر جدید (مثلاً: عفو شهر)..."
-                      className="w-full min-h-[38px] rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#090B10] px-3 text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-amber-500"
-                    />
-                    <textarea
-                      rows={2}
-                      value={newLastMoveDesc}
-                      onChange={(e) => setNewLastMoveDesc(e.target.value)}
-                      placeholder="توضیح اثر کارت در بازی..."
-                      className="w-full rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#090B10] p-2.5 text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-amber-500"
-                    />
-                    <div className="flex items-center justify-between gap-2">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          triggerHaptic('tap', preferences.hapticFeedbackEnabled);
-                          onUpdateLastMoveCards(DEFAULT_LAST_MOVE_CARDS);
-                          setEditingLastMoveId(null);
-                          setAudioStatusMsg('کارت‌های حرکت آخر به حالت پیش‌فرض بازگشتند.');
-                        }}
-                        className="min-h-[34px] px-2.5 rounded-lg text-[0.6875rem] font-semibold text-slate-500 dark:text-slate-400 hover:text-amber-600 dark:hover:text-amber-300 inline-flex items-center gap-1 cursor-pointer"
-                      >
-                        <RotateCcw className="w-3 h-3" />
-                        <span>پیش‌فرض</span>
-                      </button>
-
-                      <button
-                        type="button"
-                        disabled={!newLastMoveTitle.trim()}
-                        onClick={() => {
-                          const title = newLastMoveTitle.trim();
-                          if (!title) return;
-                          triggerHaptic('confirm', preferences.hapticFeedbackEnabled);
-                          onUpdateLastMoveCards([
-                            ...lastMoveCards,
-                            {
-                              id: generateLocalId('lm'),
-                              title,
-                              description: newLastMoveDesc.trim() || 'کارت حرکت آخر سفارشی',
-                              enabled: true,
-                              isBuiltIn: false,
-                            },
-                          ]);
-                          setNewLastMoveTitle('');
-                          setNewLastMoveDesc('');
-                        }}
-                        className="min-h-[36px] px-3.5 rounded-xl bg-amber-500 hover:bg-amber-400 disabled:opacity-40 text-slate-950 font-extrabold text-xs inline-flex items-center gap-1 cursor-pointer disabled:cursor-not-allowed"
-                      >
-                        <Plus className="w-3.5 h-3.5" />
-                        <span>افزودن کارت</span>
-                      </button>
-                    </div>
-                  </div>
-
-                  {/* Cards List */}
-                  <div className="divide-y divide-slate-200/80 dark:divide-white/8 rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#121620] max-h-80 overflow-y-auto">
-                    {lastMoveCards.length === 0 ? (
-                      <p className="py-5 text-center text-xs text-slate-500 dark:text-slate-400">
-                        کارتی ثبت نشده است. کارت جدید اضافه کنید یا روی «پیش‌فرض» بزنید.
-                      </p>
-                    ) : (
-                      lastMoveCards.map((card) => {
-                        const isEditing = editingLastMoveId === card.id;
-
-                        if (isEditing) {
-                          return (
-                            <div key={card.id} className="p-2.5 space-y-2 bg-amber-500/6">
-                              <input
-                                type="text"
-                                value={editLastMoveTitle}
-                                onChange={(e) => setEditLastMoveTitle(e.target.value)}
-                                placeholder="نام کارت..."
-                                className="w-full min-h-[36px] rounded-lg border border-slate-300 dark:border-white/12 bg-white dark:bg-[#090B10] px-2.5 text-xs font-bold text-slate-900 dark:text-slate-100 focus:outline-none focus:border-amber-500"
-                              />
-                              <textarea
-                                rows={2}
-                                value={editLastMoveDesc}
-                                onChange={(e) => setEditLastMoveDesc(e.target.value)}
-                                placeholder="توضیح کارت..."
-                                className="w-full rounded-lg border border-slate-300 dark:border-white/12 bg-white dark:bg-[#090B10] p-2 text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:border-amber-500"
-                              />
-                              <div className="flex items-center justify-end gap-1.5">
-                                <button
-                                  type="button"
-                                  onClick={() => setEditingLastMoveId(null)}
-                                  className="min-h-[30px] px-2.5 rounded-lg border border-slate-300 dark:border-white/12 text-[0.6875rem] font-bold text-slate-600 dark:text-slate-300 cursor-pointer"
-                                >
-                                  انصراف
-                                </button>
-                                <button
-                                  type="button"
-                                  disabled={!editLastMoveTitle.trim()}
-                                  onClick={() => {
-                                    const cleanTitle = editLastMoveTitle.trim();
-                                    if (!cleanTitle) return;
-                                    triggerHaptic('confirm', preferences.hapticFeedbackEnabled);
-                                    onUpdateLastMoveCards(
-                                      lastMoveCards.map((c) =>
-                                        c.id === card.id
-                                          ? {
-                                              ...c,
-                                              title: cleanTitle,
-                                              description: editLastMoveDesc.trim(),
-                                            }
-                                          : c
-                                      )
-                                    );
-                                    setEditingLastMoveId(null);
-                                  }}
-                                  className="min-h-[30px] px-3 rounded-lg bg-amber-500 text-slate-950 text-[0.6875rem] font-extrabold cursor-pointer disabled:opacity-40"
-                                >
-                                  ذخیره
-                                </button>
-                              </div>
-                            </div>
-                          );
-                        }
-
-                        return (
-                          <div
-                            key={card.id}
-                            className="px-3 py-2.5 flex items-start justify-between gap-2"
-                          >
-                            <label className="flex items-start gap-2.5 min-w-0 flex-1 cursor-pointer">
-                              <input
-                                type="checkbox"
-                                checked={card.enabled}
-                                onChange={() => {
-                                  triggerHaptic('tap', preferences.hapticFeedbackEnabled);
-                                  onUpdateLastMoveCards(
-                                    lastMoveCards.map((c) =>
-                                      c.id === card.id ? { ...c, enabled: !c.enabled } : c
-                                    )
-                                  );
-                                }}
-                                className="mt-1 w-4 h-4 accent-amber-500 shrink-0 cursor-pointer"
-                              />
-                              <div className="min-w-0">
-                                <div className="text-xs font-bold text-slate-900 dark:text-slate-100">
-                                  {card.title}
-                                </div>
-                                {card.description && (
-                                  <p className="text-[0.6875rem] text-slate-500 dark:text-slate-400 mt-0.5 leading-relaxed">
-                                    {card.description}
-                                  </p>
-                                )}
-                              </div>
-                            </label>
-
-                            <div className="flex items-center gap-1 shrink-0">
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  triggerHaptic('tap', preferences.hapticFeedbackEnabled);
-                                  setEditingLastMoveId(card.id);
-                                  setEditLastMoveTitle(card.title);
-                                  setEditLastMoveDesc(card.description);
-                                }}
-                                aria-label={`ویرایش ${card.title}`}
-                                className="w-8 h-8 rounded-lg border border-slate-200 dark:border-white/10 hover:border-amber-500/50 text-slate-600 dark:text-slate-300 flex items-center justify-center cursor-pointer"
-                              >
-                                <Pencil className="w-3.5 h-3.5" />
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  triggerHaptic('tap', preferences.hapticFeedbackEnabled);
-                                  onUpdateLastMoveCards(
-                                    lastMoveCards.filter((c) => c.id !== card.id)
-                                  );
-                                }}
-                                aria-label={`حذف ${card.title}`}
-                                className="w-8 h-8 rounded-lg border border-red-500/25 bg-red-500/8 hover:bg-red-500/18 text-red-600 dark:text-red-400 flex items-center justify-center cursor-pointer"
-                              >
-                                <Trash2 className="w-3.5 h-3.5" />
-                              </button>
-                            </div>
-                          </div>
-                        );
-                      })
-                    )}
-                  </div>
-                </div>
-              )}
-            </section>
             </>
           )}
 

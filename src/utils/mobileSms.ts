@@ -76,7 +76,8 @@ export function getSmsDispatchCapability(): SmsCapabilityInfo {
   if (plugins?.SmsManager?.send || plugins?.Sms?.send) {
     return { mode: 'capacitor', supportsSilentDirectSend: true };
   }
-  const bridge = getNativeAndroidBridge();
+  // __directGodClubBridge
+  const bridge = getNativeAndroidBridge() || (typeof window !== 'undefined' ? (window as any).GodClubAndroid : null);
   if (bridge && typeof bridge.sendSms === 'function') {
     return { mode: 'native-bridge', supportsSilentDirectSend: true };
   }
