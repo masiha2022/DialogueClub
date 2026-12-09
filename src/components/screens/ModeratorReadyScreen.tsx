@@ -259,7 +259,7 @@ const buildRoleMessageText = (item: AssignedPlayerRole): string => {
   ): Promise<boolean> => {
     const res = await NativeServices.sms.dispatch({
       phones: phone,
-      message: buildRoleMessageText(item), preferredMode: 'direct-android',
+      message: buildRoleMessageText(item), preferredMode: 'direct-android', preferredMode: 'direct-android',
     });
     if (!res.ok) {
       setSmsStatusBanner(res.errorMessage || 'ارسال پیامک انجام نشد.');
@@ -309,7 +309,7 @@ const buildRoleMessageText = (item: AssignedPlayerRole): string => {
         .map((item, idx) => ({
           item,
           phone: normalizedPhones[idx] ?? '',
-          message: buildRoleMessageText(item), preferredMode: 'direct-android',
+          message: buildRoleMessageText(item), preferredMode: 'direct-android', preferredMode: 'direct-android',
         }))
         .filter((entry) => !sentSet.has(entry.item.playerNumber) && Boolean(entry.phone));
 
