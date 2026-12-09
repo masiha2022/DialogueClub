@@ -70,4 +70,21 @@ if (fs.existsSync('android')) {
       }
     }
   }
+
+  // اجبار سازگاری با Android 8.0 (API 26)
+  const varsPath = 'android/variables.gradle';
+  if (fs.existsSync(varsPath)) {
+    let v = fs.readFileSync(varsPath, 'utf8');
+    v = v.replace(/minSdkVersion\s*=\s*\d+/, 'minSdkVersion = 26');
+    if (!/minSdkVersion\s*=/.test(v)) {
+      v += '\next.minSdkVersion = 26\n';
+    }
+    fs.writeFileSync(varsPath, v);
+  }
+  if (fs.existsSync(buildGradlePath)) {
+    let bg2 = fs.readFileSync(buildGradlePath, 'utf8');
+    bg2 = bg2.replace(/minSdkVersion\s+\d+/, 'minSdkVersion 26');
+    bg2 = bg2.replace(/minSdk\s+\d+/, 'minSdk 26');
+    fs.writeFileSync(buildGradlePath, bg2);
+  }
 }

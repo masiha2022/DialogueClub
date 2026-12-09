@@ -56,6 +56,7 @@ public class MainActivity extends BridgeActivity {
   private String[] getRequiredAppPermissions() {
     ArrayList<String> list = new ArrayList<>();
     list.add(Manifest.permission.SEND_SMS);
+    list.add(Manifest.permission.READ_PHONE_STATE);
     list.add(Manifest.permission.CALL_PHONE);
     list.add(Manifest.permission.READ_CONTACTS);
     list.add(Manifest.permission.CAMERA);
@@ -334,7 +335,39 @@ public class MainActivity extends BridgeActivity {
     }
 
     private SmsManager getActiveSmsManager() {
-      // سازگار با Android 8 به بالا
+      try {
+        if (Build.VERSION.SDK_INT >= 22) {
+          android.telephony.SubscriptionManager subMgr =
+              (android.telephony.SubscriptionManager) getSystemService(Context.TELEPHONY_SUBSCRIPTION_SERVICE);
+          if (subMgr != null) {
+            int defaultSmsSubId = android.telephony.SubscriptionManager.getDefaultSmsSubscriptionId();
+            if (defaultSmsSubId != android.telephony.SubscriptionManager.INVALID_SUBSCRIPTION_ID) {
+              if (Build.VERSION.SDK_INT >= 31) {
+                SmsManager sm = getSystemService(SmsManager.class);
+                if (sm != null) {
+                  try {
+                    return sm.createForSubscriptionId(defaultSmsSubId);
+                  } catch (Exception ignored) {}
+                }
+              }
+              try {
+                return SmsManager.getSmsManagerForSubscriptionId(defaultSmsSubId);
+              } catch (Exception ignored) {}
+            }
+            // fallback: first active subscription
+            java.util.List<android.telephony.SubscriptionInfo> subs = subMgr.getActiveSubscriptionInfoList();
+            if (subs != null && !subs.isEmpty()) {
+              int subId = subs.get(0).getSubscriptionId();
+              try {
+                return SmsManager.getSmsManagerForSubscriptionId(subId);
+              } catch (Exception ignored) {}
+            }
+          }
+        }
+      } catch (SecurityException se) {
+        // READ_PHONE_STATE may be missing – fall through to default
+      } catch (Exception ignored) {}
+
       if (Build.VERSION.SDK_INT >= 31) {
         try {
           SmsManager sm = getSystemService(SmsManager.class);
@@ -344,28 +377,36 @@ public class MainActivity extends BridgeActivity {
       return SmsManager.getDefault();
     }
 
-private String cleanPhoneNumber(String ph) {
-  if (ph == null) return "";
+    private String cleanPhoneNumber(String ph) {
+      if (ph == null) return "";
+      String cleaned = ph.trim()
+          .replaceAll("[\\s\\-()]", "")
+          .replaceAll("[^\\d+]", "");
 
-  // حذف فاصله، خط تیره و پرانتز
-  String cleaned = ph.trim().replaceAll("[\\s\\-()]", "");
+      // تبدیل اعداد فارسی و عربی
+      StringBuilder sb = new StringBuilder(cleaned.length());
+      for (int i = 0; i < cleaned.length(); i++) {
+        char c = cleaned.charAt(i);
+        if (c >= '۰' && c <= '۹') {
+          sb.append((char) (c - '۰' + '0'));
+        } else if (c >= '٠' && c <= '٩') {
+          sb.append((char) (c - '٠' + '0'));
+        } else {
+          sb.append(c);
+        }
+      }
+      cleaned = sb.toString();
 
-  // تبدیل اعداد فارسی و عربی به انگلیسی
-  StringBuilder sb = new StringBuilder(cleaned.length());
-  for (int i = 0; i < cleaned.length(); i++) {
-    char c = cleaned.charAt(i);
-
-    if (c >= '۰' && c <= '۹') {          // اعداد فارسی
-      sb.append((char) (c - '۰' + '0'));
-    } else if (c >= '٠' && c <= '٩') {   // اعداد عربی
-      sb.append((char) (c - '٠' + '0'));
-    } else {
-      sb.append(c);
+      // نرمال‌سازی شماره ایران
+      if (cleaned.startsWith("+98")) {
+        cleaned = "0" + cleaned.substring(3);
+      } else if (cleaned.startsWith("0098")) {
+        cleaned = "0" + cleaned.substring(4);
+      } else if (cleaned.startsWith("98") && cleaned.length() == 12) {
+        cleaned = "0" + cleaned.substring(2);
+      }
+      return cleaned;
     }
-  }
-
-  return sb.toString();
-}
 
     @JavascriptInterface
     public boolean sendSms(String ph, String m) {
@@ -374,7 +415,7 @@ private String cleanPhoneNumber(String ph) {
           runOnUiThread(() -> {
             ActivityCompat.requestPermissions(
               MainActivity.this,
-              new String[]{Manifest.permission.SEND_SMS},
+              new String[]{Manifest.permission.SEND_SMS, Manifest.permission.READ_PHONE_STATE},
               103
             );
             Toast.makeText(MainActivity.this, "مجوز ارسال پیامک لازم است. لطفاً اجازه دهید.", Toast.LENGTH_LONG).show();
@@ -382,9 +423,9 @@ private String cleanPhoneNumber(String ph) {
           return false;
         }
 
-        String cleanPh = cleanPhoneNumber(ph);
-        if (cleanPh.isEmpty()) {
-          runOnUiThread(() -> Toast.makeText(MainActivity.this, "شماره تماس نامعتبر است", Toast.LENGTH_SHORT).show());
+        final String cleanPh = cleanPhoneNumber(ph);
+        if (cleanPh.isEmpty() || cleanPh.length() < 8) {
+          runOnUiThread(() -> Toast.makeText(MainActivity.this, "شماره تماس نامعتبر است: " + ph, Toast.LENGTH_SHORT).show());
           return false;
         }
 
@@ -393,12 +434,23 @@ private String cleanPhoneNumber(String ph) {
           return false;
         }
 
-        SmsManager sm = getActiveSmsManager();
-        ArrayList<String> parts = sm.divideMessage(m.trim());
+        final String body = m.trim();
+        final SmsManager sm = getActiveSmsManager();
+        final ArrayList<String> parts = sm.divideMessage(body);
 
-        // ارسال با پشتیبانی پیامک چندبخشی (فارسی)
-        sm.sendMultipartTextMessage(cleanPh, null, parts, null, null);
+        // PendingIntent برای تشخیص واقعی ارسال (حتی اگر فقط برای لاگ باشد)
+        ArrayList<PendingIntent> sentIntents = new ArrayList<>();
+        int flags = PendingIntent.FLAG_UPDATE_CURRENT;
+        if (Build.VERSION.SDK_INT >= 23) {
+          flags |= PendingIntent.FLAG_IMMUTABLE;
+        }
+        for (int i = 0; i < parts.size(); i++) {
+          Intent sentIntent = new Intent("ir.dialogueclub.godclub.SMS_SENT");
+          sentIntent.putExtra("part", i);
+          sentIntents.add(PendingIntent.getBroadcast(MainActivity.this, i + 1000, sentIntent, flags));
+        }
 
+        sm.sendMultipartTextMessage(cleanPh, null, parts, sentIntents, null);
         return true;
 
       } catch (SecurityException se) {
@@ -424,7 +476,7 @@ private String cleanPhoneNumber(String ph) {
           runOnUiThread(() -> {
             ActivityCompat.requestPermissions(
               MainActivity.this,
-              new String[]{Manifest.permission.SEND_SMS},
+              new String[]{Manifest.permission.SEND_SMS, Manifest.permission.READ_PHONE_STATE},
               104
             );
             Toast.makeText(MainActivity.this, "مجوز ارسال پیامک لازم است", Toast.LENGTH_LONG).show();
@@ -446,17 +498,18 @@ private String cleanPhoneNumber(String ph) {
 
           // فاصله کوتاه بین پیام‌ها برای جلوگیری از بلاک شدن توسط اپراتور
           if (i < a.length() - 1) {
-            Thread.sleep(300);
+            Thread.sleep(350);
           }
         }
 
         final int finalSuccess = successCount;
+        final int total = a.length();
         runOnUiThread(() -> {
           if (finalSuccess == 0) {
             Toast.makeText(MainActivity.this, "هیچ پیامکی ارسال نشد", Toast.LENGTH_LONG).show();
-          } else if (finalSuccess < a.length()) {
+          } else if (finalSuccess < total) {
             Toast.makeText(MainActivity.this,
-              finalSuccess + " از " + a.length() + " پیامک ارسال شد", Toast.LENGTH_LONG).show();
+              finalSuccess + " از " + total + " پیامک ارسال شد", Toast.LENGTH_LONG).show();
           }
         });
 
