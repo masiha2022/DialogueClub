@@ -2073,25 +2073,27 @@ export default function App() {
         />
       )}
 
+      {permissionDeniedInfo && (
+        <PermissionDeniedModal
+          info={permissionDeniedInfo}
+          onClose={() => setPermissionDeniedInfo(null)}
+          onOpenSettings={() => {
+            try {
+              const bridge = (window as any).GodClubAndroid;
+              if (bridge && typeof bridge.openAppSettings === 'function') {
+                bridge.openAppSettings();
+                return;
+              }
+            } catch { /* */ }
+            try {
+              void NativeServices.openAppSettings?.();
+            } catch { /* */ }
+          }}
+        />
+      )}
+
       {showCustomizationModal && (
-        
-      <PermissionDeniedModal
-        info={permissionDeniedInfo}
-        onClose={() => setPermissionDeniedInfo(null)}
-        onOpenSettings={() => {
-          try {
-            const bridge = (window as any).GodClubAndroid;
-            if (bridge && typeof bridge.openAppSettings === 'function') {
-              bridge.openAppSettings();
-              return;
-            }
-          } catch { /* */ }
-          try {
-            void NativeServices.openAppSettings?.();
-          } catch { /* */ }
-        }}
-      />
-<CustomizationModal
+        <CustomizationModal
           preferences={preferences}
           orderColumns={cafeOrderColumns}
           cafeMenu={cafeMenu}
