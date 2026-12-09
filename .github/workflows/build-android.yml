@@ -35,25 +35,27 @@ jobs:
           cmdline-tools-version: '20.0'
           accept-android-sdk-licenses: true
           packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
-
-      - name: Install Dependencies & Clean Backup Tab
+      - name: Install Dependencies & Run Pending Scripts
         run: |
           npm install --legacy-peer-deps --no-audit --no-fund
           npm install @capacitor/device@^6.0.1 capacitor-native-settings@^6.0.1 --legacy-peer-deps --no-audit --no-fund
-          if [ -f "scripts/clean-backup-tab.mjs" ]; then
-            npx tsx scripts/clean-backup-tab.mjs
-            rm -f scripts/clean-backup-tab.mjs
+          RAN_ANY=0
+          for s in scripts/apply-*.mjs; do
+            if [ -f "$s" ]; then
+              npx tsx "$s"
+              rm -f "$s"
+              RAN_ANY=1
+            fi
+          done
+          if [ "$RAN_ANY" -eq 1 ]; then
             git config user.name "github-actions[bot]"
             git config user.email "github-actions[bot]@https://github.com"
             git add -A
             if ! git diff --cached --quiet; then
-              git commit -m "fix: define applyImportedCsvByKind, rename tab, remove redundant role bank & full backup"
+              git commit -m "feat: apply system tab updates"
               git push
             fi
           fi
-
-
-
 
 
       - name: Build PWA & Android Assets
