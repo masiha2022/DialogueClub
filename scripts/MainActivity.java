@@ -3,10 +3,12 @@ package ir.dialogueclub.godclub;
 import android.Manifest;
 import android.app.Activity;
 import android.app.PendingIntent;
+import android.content.BroadcastReceiver;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Build;
@@ -17,6 +19,7 @@ import android.provider.DocumentsContract;
 import android.provider.Settings;
 import android.telephony.SmsManager;
 import android.util.Base64;
+import android.util.Log;
 import android.view.View;
 import android.webkit.JavascriptInterface;
 import android.widget.Toast;
@@ -34,25 +37,33 @@ import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.util.ArrayList;
-import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 
+/**
+ * GodClub native host — Android 8.0+ (API 26)
+ * Handles: direct SMS (with delivery status), contacts, permissions, clipboard, files.
+ */
 public class MainActivity extends BridgeActivity {
+  private static final String TAG = "GodClub";
+  private static final String ACTION_SMS_SENT = "ir.dialogueclub.godclub.SMS_SENT";
+  private static final String ACTION_SMS_DELIVERED = "ir.dialogueclub.godclub.SMS_DELIVERED";
 
   private String pendingFileCb = null;
   private int permAttemptCount = 0;
   private boolean openedSettingsForPerm = false;
+  private final AtomicInteger smsReqCode = new AtomicInteger(2000);
+  private BroadcastReceiver smsSentReceiver;
+  private BroadcastReceiver smsDeliveredReceiver;
 
   private void applyImmersiveSystemBars() {
     View decor = getWindow().getDecorView();
     decor.setSystemUiVisibility(
-      View.SYSTEM_UI_FLAG_LAYOUT_STABLE |
-      View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION |
-      View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN |
-      View.SYSTEM_UI_FLAG_HIDE_NAVIGATION |
-      View.SYSTEM_UI_FLAG_FULLSCREEN |
-      View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+      View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+        | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+        | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+        | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+        | View.SYSTEM_UI_FLAG_FULLSCREEN
+        | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
     );
   }
 
@@ -65,7 +76,6 @@ public class MainActivity extends BridgeActivity {
     list.add(Manifest.permission.CALL_PHONE);
     list.add(Manifest.permission.READ_CONTACTS);
     list.add(Manifest.permission.CAMERA);
-
     if (Build.VERSION.SDK_INT >= 33) {
       list.add(Manifest.permission.POST_NOTIFICATIONS);
     }
@@ -87,12 +97,15 @@ public class MainActivity extends BridgeActivity {
     } else if (!openedSettingsForPerm) {
       openedSettingsForPerm = true;
       Toast.makeText(this, "لطفاً تمام مجوزهای مورد نیاز GodClub را فعال کنید", Toast.LENGTH_LONG).show();
-      Intent i = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
-      i.setData(Uri.fromParts("package", getPackageName(), null));
-      startActivity(i);
+      openAppSettingsInternal();
     }
   }
 
+  private void openAppSettingsInternal() {
+    Intent i = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
+    i.setData(Uri.fromParts("package", getPackageName(), null));
+    startActivity(i);
+  }
 
   private void registerJsBridge() {
     try {
@@ -100,6 +113,79 @@ public class MainActivity extends BridgeActivity {
         this.bridge.getWebView().addJavascriptInterface(new Bridge(), "GodClubAndroid");
         this.bridge.getWebView().getSettings().setJavaScriptEnabled(true);
       }
+    } catch (Exception e) {
+      Log.w(TAG, "registerJsBridge failed", e);
+    }
+  }
+
+  private void registerSmsReceivers() {
+    if (smsSentReceiver != null) return;
+
+    smsSentReceiver = new BroadcastReceiver() {
+      @Override
+      public void onReceive(Context context, Intent intent) {
+        final int result = getResultCode();
+        final String phone = intent != null ? intent.getStringExtra("phone") : null;
+        runOnUiThread(() -> {
+          String msg;
+          switch (result) {
+            case Activity.RESULT_OK:
+              msg = "پیامک ارسال شد" + (phone != null ? " به " + phone : "");
+              Log.i(TAG, "SMS_SENT OK " + phone);
+              // Notify JS
+              notifyJsSmsStatus("sent", phone, null);
+              return;
+            case SmsManager.RESULT_ERROR_GENERIC_FAILURE:
+              msg = "خطای عمومی ارسال پیامک";
+              break;
+            case SmsManager.RESULT_ERROR_NO_SERVICE:
+              msg = "سرویس شبکه در دسترس نیست";
+              break;
+            case SmsManager.RESULT_ERROR_NULL_PDU:
+              msg = "خطای PDU پیامک";
+              break;
+            case SmsManager.RESULT_ERROR_RADIO_OFF:
+              msg = "رادیو/حالت هواپیما روشن است";
+              break;
+            default:
+              msg = "خطای ارسال پیامک (کد " + result + ")";
+          }
+          Log.e(TAG, "SMS_SENT fail: " + msg + " phone=" + phone);
+          Toast.makeText(MainActivity.this, msg, Toast.LENGTH_LONG).show();
+          notifyJsSmsStatus("failed", phone, msg);
+        });
+      }
+    };
+
+    smsDeliveredReceiver = new BroadcastReceiver() {
+      @Override
+      public void onReceive(Context context, Intent intent) {
+        if (getResultCode() == Activity.RESULT_OK) {
+          String phone = intent != null ? intent.getStringExtra("phone") : null;
+          Log.i(TAG, "SMS_DELIVERED OK " + phone);
+          notifyJsSmsStatus("delivered", phone, null);
+        }
+      }
+    };
+
+    IntentFilter sentFilter = new IntentFilter(ACTION_SMS_SENT);
+    IntentFilter delFilter = new IntentFilter(ACTION_SMS_DELIVERED);
+    if (Build.VERSION.SDK_INT >= 33) {
+      registerReceiver(smsSentReceiver, sentFilter, Context.RECEIVER_NOT_EXPORTED);
+      registerReceiver(smsDeliveredReceiver, delFilter, Context.RECEIVER_NOT_EXPORTED);
+    } else {
+      registerReceiver(smsSentReceiver, sentFilter);
+      registerReceiver(smsDeliveredReceiver, delFilter);
+    }
+  }
+
+  private void notifyJsSmsStatus(String status, String phone, String error) {
+    try {
+      if (bridge == null || bridge.getWebView() == null) return;
+      String ph = phone != null ? phone.replace("'", "\\'") : "";
+      String er = error != null ? error.replace("'", "\\'").replace("\n", " ") : "";
+      String js = "window.__onSmsStatus && window.__onSmsStatus('" + status + "','" + ph + "','" + er + "')";
+      bridge.getWebView().evaluateJavascript(js, null);
     } catch (Exception ignored) {}
   }
 
@@ -107,26 +193,33 @@ public class MainActivity extends BridgeActivity {
   public void onCreate(Bundle s) {
     super.onCreate(s);
     applyImmersiveSystemBars();
-
     getWindow().getDecorView().setOnSystemUiVisibilityChangeListener(visibility -> {
       if ((visibility & View.SYSTEM_UI_FLAG_FULLSCREEN) == 0) {
         new Handler(Looper.getMainLooper()).postDelayed(this::applyImmersiveSystemBars, 150);
       }
     });
 
-    // Register JS bridge immediately and retry (Capacitor WebView may not be ready yet)
     registerJsBridge();
     new Handler(Looper.getMainLooper()).postDelayed(this::registerJsBridge, 400);
     new Handler(Looper.getMainLooper()).postDelayed(this::registerJsBridge, 1200);
     new Handler(Looper.getMainLooper()).postDelayed(this::ensureAllPermissionsOnStartup, 700);
+    registerSmsReceivers();
+
+    // Global uncaught exception → toast + log (lightweight crash signal)
+    final Thread.UncaughtExceptionHandler prev = Thread.getDefaultUncaughtExceptionHandler();
+    Thread.setDefaultUncaughtExceptionHandler((thread, ex) -> {
+      Log.e(TAG, "Uncaught", ex);
+      try {
+        notifyJsSmsStatus("crash", null, ex.getMessage());
+      } catch (Exception ignored) {}
+      if (prev != null) prev.uncaughtException(thread, ex);
+    });
   }
 
   @Override
   public void onWindowFocusChanged(boolean hasFocus) {
     super.onWindowFocusChanged(hasFocus);
-    if (hasFocus) {
-      applyImmersiveSystemBars();
-    }
+    if (hasFocus) applyImmersiveSystemBars();
   }
 
   @Override
@@ -139,6 +232,15 @@ public class MainActivity extends BridgeActivity {
       permAttemptCount = 0;
       new Handler(Looper.getMainLooper()).postDelayed(this::ensureAllPermissionsOnStartup, 500);
     }
+  }
+
+  @Override
+  public void onDestroy() {
+    try {
+      if (smsSentReceiver != null) unregisterReceiver(smsSentReceiver);
+      if (smsDeliveredReceiver != null) unregisterReceiver(smsDeliveredReceiver);
+    } catch (Exception ignored) {}
+    super.onDestroy();
   }
 
   @Override
@@ -158,20 +260,15 @@ public class MainActivity extends BridgeActivity {
             String b64 = Base64.encodeToString(bos.toByteArray(), Base64.NO_WRAP);
             runOnUiThread(() -> bridge.getWebView().evaluateJavascript(
               "window['" + cb + "'] && window['" + cb + "'](true, new TextDecoder().decode(Uint8Array.from(atob('" + b64 + "'), c => c.charCodeAt(0))).replace(/^\\uFEFF/, ''))",
-              null
-            ));
+              null));
           } catch (Exception e) {
             runOnUiThread(() -> bridge.getWebView().evaluateJavascript(
-              "window['" + cb + "'] && window['" + cb + "'](false, 'خطا در خواندن فایل.')",
-              null
-            ));
+              "window['" + cb + "'] && window['" + cb + "'](false, 'خطا در خواندن فایل.')", null));
           }
         }).start();
       } else {
         runOnUiThread(() -> bridge.getWebView().evaluateJavascript(
-          "window['" + cb + "'] && window['" + cb + "'](false, '')",
-          null
-        ));
+          "window['" + cb + "'] && window['" + cb + "'](false, '')", null));
       }
     }
   }
@@ -185,20 +282,25 @@ public class MainActivity extends BridgeActivity {
     }
     boolean ok = res.length > 0 && res[0] == PackageManager.PERMISSION_GRANTED;
     String st = ok ? "granted" : "denied";
+    // permanent deny detection
+    if (!ok && perms.length > 0 && !ActivityCompat.shouldShowRequestPermissionRationale(this, perms[0])) {
+      st = "denied-permanently";
+    }
+    final String status = st;
     if (bridge != null && bridge.getWebView() != null) {
-      bridge.getWebView().evaluateJavascript("window.__onPermResult && window.__onPermResult('" + st + "')", null);
+      bridge.getWebView().evaluateJavascript(
+        "window.__onPermResult && window.__onPermResult('" + status + "')", null);
     }
   }
 
   public class Bridge {
-
     @JavascriptInterface
     public String readClipboardText() {
       try {
         ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
-        if (cm != null && cm.hasPrimaryClip() && cm.getPrimaryClip() != null && cm.getPrimaryClip().getItemCount() > 0) {
-          ClipData.Item item = cm.getPrimaryClip().getItemAt(0);
-          CharSequence txt = item.coerceToText(MainActivity.this);
+        if (cm != null && cm.hasPrimaryClip() && cm.getPrimaryClip() != null
+            && cm.getPrimaryClip().getItemCount() > 0) {
+          CharSequence txt = cm.getPrimaryClip().getItemAt(0).coerceToText(MainActivity.this);
           return txt != null ? txt.toString() : "";
         }
       } catch (Exception ignored) {}
@@ -228,8 +330,7 @@ public class MainActivity extends BridgeActivity {
           }
           if (c == null || c.getResponseCode() >= 400) {
             runOnUiThread(() -> bridge.getWebView().evaluateJavascript(
-              "window['" + cbId + "'] && window['" + cbId + "'](false, 'خطا در دانلود لینک')", null
-            ));
+              "window['" + cbId + "'] && window['" + cbId + "'](false, 'خطا در دانلود لینک')", null));
             return;
           }
           InputStream is = c.getInputStream();
@@ -241,12 +342,10 @@ public class MainActivity extends BridgeActivity {
           String b64 = Base64.encodeToString(bos.toByteArray(), Base64.NO_WRAP);
           runOnUiThread(() -> bridge.getWebView().evaluateJavascript(
             "window['" + cbId + "'] && window['" + cbId + "'](true, new TextDecoder().decode(Uint8Array.from(atob('" + b64 + "'), c => c.charCodeAt(0))).replace(/^\\uFEFF/, ''))",
-            null
-          ));
+            null));
         } catch (Exception e) {
           runOnUiThread(() -> bridge.getWebView().evaluateJavascript(
-            "window['" + cbId + "'] && window['" + cbId + "'](false, 'خطا در اتصال اینترنت')", null
-          ));
+            "window['" + cbId + "'] && window['" + cbId + "'](false, 'خطا در اتصال اینترنت')", null));
         }
       }).start();
     }
@@ -269,12 +368,10 @@ public class MainActivity extends BridgeActivity {
           driveIntent.setPackage("com.google.android.apps.docs");
           startActivity(driveIntent);
           bridge.getWebView().evaluateJavascript(
-            "window['" + cbId + "'] && window['" + cbId + "'](true, 'پنجره ذخیره در Google Drive باز شد.')", null
-          );
+            "window['" + cbId + "'] && window['" + cbId + "'](true, 'پنجره ذخیره در Google Drive باز شد.')", null);
         } catch (Exception e) {
           bridge.getWebView().evaluateJavascript(
-            "window['" + cbId + "'] && window['" + cbId + "'](false, 'اپلیکیشن Google Drive روی گوشی یافت نشد.')", null
-          );
+            "window['" + cbId + "'] && window['" + cbId + "'](false, 'اپلیکیشن Google Drive روی گوشی یافت نشد.')", null);
         }
       });
     }
@@ -287,7 +384,8 @@ public class MainActivity extends BridgeActivity {
         i.addCategory(Intent.CATEGORY_OPENABLE);
         i.setType("*/*");
         if (Build.VERSION.SDK_INT >= 26) {
-          i.putExtra(DocumentsContract.EXTRA_INITIAL_URI, Uri.parse("content://com.google.android.apps.docs.storage/document/acc%3D1%3Bdoc%3Droot"));
+          i.putExtra(DocumentsContract.EXTRA_INITIAL_URI,
+            Uri.parse("content://com.google.android.apps.docs.storage/document/acc%3D1%3Bdoc%3Droot"));
         }
         startActivityForResult(i, 302);
       });
@@ -300,7 +398,8 @@ public class MainActivity extends BridgeActivity {
         ArrayList<String> list = new ArrayList<>();
         for (int i = 0; i < a.length(); i++) {
           String p = a.getString(i);
-          if (!p.contains("STORAGE") && ContextCompat.checkSelfPermission(MainActivity.this, p) != PackageManager.PERMISSION_GRANTED) {
+          if (!p.contains("STORAGE")
+              && ContextCompat.checkSelfPermission(MainActivity.this, p) != PackageManager.PERMISSION_GRANTED) {
             list.add(p);
           }
         }
@@ -316,25 +415,35 @@ public class MainActivity extends BridgeActivity {
     @JavascriptInterface
     public String checkPermission(String p) {
       try {
-        return ContextCompat.checkSelfPermission(MainActivity.this, p) == PackageManager.PERMISSION_GRANTED ? "granted" : "prompt";
+        if (ContextCompat.checkSelfPermission(MainActivity.this, p) == PackageManager.PERMISSION_GRANTED) {
+          return "granted";
+        }
+        if (!ActivityCompat.shouldShowRequestPermissionRationale(MainActivity.this, p)
+            && permAttemptCount > 0) {
+          return "denied-permanently";
+        }
+        return "prompt";
       } catch (Exception e) {
-        return "granted";
+        return "prompt";
       }
     }
 
     @JavascriptInterface
     public boolean hasSmsPermission() {
-      return ContextCompat.checkSelfPermission(MainActivity.this, Manifest.permission.SEND_SMS) == PackageManager.PERMISSION_GRANTED;
+      return ContextCompat.checkSelfPermission(MainActivity.this, Manifest.permission.SEND_SMS)
+        == PackageManager.PERMISSION_GRANTED;
     }
 
     @JavascriptInterface
     public boolean hasContactsPermission() {
-      return ContextCompat.checkSelfPermission(MainActivity.this, Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED;
+      return ContextCompat.checkSelfPermission(MainActivity.this, Manifest.permission.READ_CONTACTS)
+        == PackageManager.PERMISSION_GRANTED;
     }
 
     @JavascriptInterface
     public boolean hasPhonePermission() {
-      return ContextCompat.checkSelfPermission(MainActivity.this, Manifest.permission.CALL_PHONE) == PackageManager.PERMISSION_GRANTED;
+      return ContextCompat.checkSelfPermission(MainActivity.this, Manifest.permission.CALL_PHONE)
+        == PackageManager.PERMISSION_GRANTED;
     }
 
     @JavascriptInterface
@@ -346,7 +455,7 @@ public class MainActivity extends BridgeActivity {
         runOnUiThread(() -> ActivityCompat.requestPermissions(MainActivity.this, new String[]{p}, 101));
         return "prompt";
       } catch (Exception e) {
-        return "granted";
+        return "prompt";
       }
     }
 
@@ -354,7 +463,7 @@ public class MainActivity extends BridgeActivity {
       try {
         if (Build.VERSION.SDK_INT >= 22) {
           android.telephony.SubscriptionManager subMgr =
-              (android.telephony.SubscriptionManager) getSystemService(Context.TELEPHONY_SUBSCRIPTION_SERVICE);
+            (android.telephony.SubscriptionManager) getSystemService(Context.TELEPHONY_SUBSCRIPTION_SERVICE);
           if (subMgr != null) {
             int defaultSmsSubId = android.telephony.SubscriptionManager.getDefaultSmsSubscriptionId();
             if (defaultSmsSubId != android.telephony.SubscriptionManager.INVALID_SUBSCRIPTION_ID
@@ -374,12 +483,10 @@ public class MainActivity extends BridgeActivity {
                   }
                 }
               }
-            } catch (SecurityException ignored) {
             } catch (Exception ignored) {}
           }
         }
       } catch (Exception ignored) {}
-
       try {
         if (Build.VERSION.SDK_INT >= 31) {
           SmsManager sm = getSystemService(SmsManager.class);
@@ -405,12 +512,17 @@ public class MainActivity extends BridgeActivity {
       return cleaned;
     }
 
-    /** Alternative international format for carriers that prefer +98 */
     private String toIntlPhone(String local09) {
       if (local09 == null) return "";
       if (local09.startsWith("0") && local09.length() >= 10) return "+98" + local09.substring(1);
       if (local09.startsWith("+")) return local09;
       return local09;
+    }
+
+    private int nextPiFlags() {
+      int flags = PendingIntent.FLAG_UPDATE_CURRENT;
+      if (Build.VERSION.SDK_INT >= 23) flags |= PendingIntent.FLAG_IMMUTABLE;
+      return flags;
     }
 
     private boolean sendSmsInternal(String cleanPh, String body) {
@@ -420,10 +532,28 @@ public class MainActivity extends BridgeActivity {
         parts = new ArrayList<>();
         parts.add(body);
       }
+
+      ArrayList<PendingIntent> sentIntents = new ArrayList<>();
+      ArrayList<PendingIntent> delIntents = new ArrayList<>();
+      for (int i = 0; i < parts.size(); i++) {
+        int code = smsReqCode.incrementAndGet();
+        Intent sentIntent = new Intent(ACTION_SMS_SENT);
+        sentIntent.setPackage(getPackageName());
+        sentIntent.putExtra("phone", cleanPh);
+        sentIntent.putExtra("part", i);
+        sentIntents.add(PendingIntent.getBroadcast(MainActivity.this, code, sentIntent, nextPiFlags()));
+
+        Intent delIntent = new Intent(ACTION_SMS_DELIVERED);
+        delIntent.setPackage(getPackageName());
+        delIntent.putExtra("phone", cleanPh);
+        delIntent.putExtra("part", i);
+        delIntents.add(PendingIntent.getBroadcast(MainActivity.this, code + 50000, delIntent, nextPiFlags()));
+      }
+
       if (parts.size() == 1) {
-        sm.sendTextMessage(cleanPh, null, parts.get(0), null, null);
+        sm.sendTextMessage(cleanPh, null, parts.get(0), sentIntents.get(0), delIntents.get(0));
       } else {
-        sm.sendMultipartTextMessage(cleanPh, null, parts, null, null);
+        sm.sendMultipartTextMessage(cleanPh, null, parts, sentIntents, delIntents);
       }
       return true;
     }
@@ -431,8 +561,7 @@ public class MainActivity extends BridgeActivity {
     @JavascriptInterface
     public boolean sendSms(String ph, String m) {
       try {
-        if (ContextCompat.checkSelfPermission(MainActivity.this, Manifest.permission.SEND_SMS)
-            != PackageManager.PERMISSION_GRANTED) {
+        if (!hasSmsPermission()) {
           runOnUiThread(() -> {
             ActivityCompat.requestPermissions(
               MainActivity.this,
@@ -443,7 +572,8 @@ public class MainActivity extends BridgeActivity {
               },
               103
             );
-            Toast.makeText(MainActivity.this, "مجوز ارسال پیامک لازم است — لطفاً اجازه دهید و دوباره بفرستید.", Toast.LENGTH_LONG).show();
+            Toast.makeText(MainActivity.this,
+              "مجوز ارسال پیامک لازم است — اجازه دهید و دوباره بفرستید.", Toast.LENGTH_LONG).show();
           });
           return false;
         }
@@ -459,23 +589,21 @@ public class MainActivity extends BridgeActivity {
         }
         final String body = m.trim();
 
-        // Try local format first (09...), then +98...
-        Exception lastErr = null;
         try {
           sendSmsInternal(cleanPh, body);
+          Log.i(TAG, "SMS queued to " + cleanPh);
           return true;
         } catch (Exception e1) {
-          lastErr = e1;
+          Log.w(TAG, "local format failed, try intl", e1);
         }
         try {
           sendSmsInternal(toIntlPhone(cleanPh), body);
+          Log.i(TAG, "SMS queued intl to " + toIntlPhone(cleanPh));
           return true;
         } catch (Exception e2) {
-          lastErr = e2;
+          Log.e(TAG, "intl format failed", e2);
         }
 
-        // Last resort: open system SMS app with prefilled body (user confirms send)
-        final Exception errFinal = lastErr;
         runOnUiThread(() -> {
           try {
             Intent intent = new Intent(Intent.ACTION_SENDTO);
@@ -485,11 +613,9 @@ public class MainActivity extends BridgeActivity {
             startActivity(intent);
             Toast.makeText(MainActivity.this, "ارسال مستقیم ممکن نشد؛ برنامه پیامک باز شد.", Toast.LENGTH_LONG).show();
           } catch (Exception e3) {
-            String msg = errFinal != null && errFinal.getMessage() != null ? errFinal.getMessage() : "خطای سیم‌کارت";
-            Toast.makeText(MainActivity.this, "خطا در ارسال پیامک: " + msg, Toast.LENGTH_LONG).show();
+            Toast.makeText(MainActivity.this, "خطا در ارسال پیامک", Toast.LENGTH_LONG).show();
           }
         });
-        // Return false so JS knows silent send failed (composer opened as fallback)
         return false;
       } catch (SecurityException se) {
         runOnUiThread(() -> Toast.makeText(MainActivity.this,
@@ -505,8 +631,7 @@ public class MainActivity extends BridgeActivity {
     @JavascriptInterface
     public boolean sendBatchSms(String json) {
       try {
-        if (ContextCompat.checkSelfPermission(MainActivity.this, Manifest.permission.SEND_SMS)
-            != PackageManager.PERMISSION_GRANTED) {
+        if (!hasSmsPermission()) {
           runOnUiThread(() -> {
             ActivityCompat.requestPermissions(
               MainActivity.this,
@@ -521,13 +646,11 @@ public class MainActivity extends BridgeActivity {
         int successCount = 0;
         for (int i = 0; i < a.length(); i++) {
           JSONObject o = a.getJSONObject(i);
-          String phone = o.optString("phone", "");
-          String message = o.optString("message", "");
-          if (sendSms(phone, message)) {
+          if (sendSms(o.optString("phone", ""), o.optString("message", ""))) {
             successCount++;
           }
           if (i < a.length() - 1) {
-            try { Thread.sleep(400); } catch (InterruptedException ie) { Thread.currentThread().interrupt(); }
+            try { Thread.sleep(450); } catch (InterruptedException ie) { Thread.currentThread().interrupt(); }
           }
         }
         final int fs = successCount;
@@ -536,7 +659,7 @@ public class MainActivity extends BridgeActivity {
           if (fs == 0) {
             Toast.makeText(MainActivity.this, "هیچ پیامکی ارسال نشد — مجوز و سیم‌کارت را بررسی کنید", Toast.LENGTH_LONG).show();
           } else if (fs < total) {
-            Toast.makeText(MainActivity.this, fs + " از " + total + " پیامک ارسال شد", Toast.LENGTH_LONG).show();
+            Toast.makeText(MainActivity.this, fs + " از " + total + " پیامک در صف قرار گرفت", Toast.LENGTH_LONG).show();
           } else {
             Toast.makeText(MainActivity.this, total + " پیامک در صف ارسال قرار گرفت", Toast.LENGTH_SHORT).show();
           }
@@ -564,9 +687,7 @@ public class MainActivity extends BridgeActivity {
 
     @JavascriptInterface
     public void openAppSettings() {
-      Intent i = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
-      i.setData(Uri.fromParts("package", getPackageName(), null));
-      startActivity(i);
+      openAppSettingsInternal();
     }
   }
 }
