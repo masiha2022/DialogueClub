@@ -6,15 +6,15 @@ if (fs.existsSync(cmPath)) {
   let cm = fs.readFileSync(cmPath, 'utf8');
 
   // ۱. استخراج شناسه‌های واقعی دکمه‌های سربرگ از آرایه تب‌ها
-  const tabIds: string[] = [];
+  const tabIds = [];
   const idRegex = /id:\s*['"]([a-zA-Z0-9_-]+)['"]\s*,\s*label:/g;
-  let m: RegExpExecArray | null;
+  let m;
   while ((m = idRegex.exec(cm)) !== null) {
     if (!tabIds.includes(m[1])) tabIds.push(m[1]);
   }
 
   // پیدا کردن شناسه هر تب بر اساس برچسب فارسی آن
-  const findTabIdByLabel = (keywords: string[], fallback: string) => {
+  const findTabIdByLabel = (keywords, fallback) => {
     for (const kw of keywords) {
       const rx = new RegExp(`id:\\s*['"]([a-zA-Z0-9_-]+)['"][^}]*?label:\\s*['"][^'"]*${kw}[^'"]*['"]`);
       const match = cm.match(rx);
