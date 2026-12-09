@@ -86,7 +86,7 @@ public class MainActivity extends BridgeActivity {
   private void ensureAllPermissionsOnStartup() {
     ArrayList<String> missing = new ArrayList<>();
     for (String p : getRequiredAppPermissions()) {
-      if (ContextCompat.checkSelfPermission(this, p) != PackageManager.PERMISSION_GRANTED) {
+      if (ContextCompat.checkSelfPermission(MainActivity.this, p) != PackageManager.PERMISSION_GRANTED) {
         missing.add(p);
       }
     }
@@ -403,7 +403,7 @@ public class MainActivity extends BridgeActivity {
         }
 
         // No user default — try first active SIM (better than getDefault() silent fail)
-        if (ActivityCompat.checkSelfPermission(this, Manifest.permission.READ_PHONE_STATE)
+        if (ActivityCompat.checkSelfPermission(MainActivity.this, Manifest.permission.READ_PHONE_STATE)
             == PackageManager.PERMISSION_GRANTED) {
           List<SubscriptionInfo> list = subMgr.getActiveSubscriptionInfoList();
           if (list != null) {
