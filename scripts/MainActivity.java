@@ -105,6 +105,28 @@ public class MainActivity extends BridgeActivity {
     }
   }
 
+
+  private void openSystemSmsComposer(String phone, String body) {
+    try {
+      Intent intent = new Intent(Intent.ACTION_SENDTO);
+      intent.setData(Uri.parse("smsto:" + phone));
+      intent.putExtra("sms_body", body);
+      intent.putExtra(Intent.EXTRA_TEXT, body);
+      intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+      startActivity(intent);
+    } catch (Exception e1) {
+      try {
+        Intent intent = new Intent(Intent.ACTION_VIEW);
+        intent.setData(Uri.parse("sms:" + phone + "?body=" + Uri.encode(body)));
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        startActivity(intent);
+      } catch (Exception e2) {
+        Log.e(TAG, "openSystemSmsComposer failed", e2);
+        Toast.makeText(this, "باز کردن برنامه پیامک ممکن نشد", Toast.LENGTH_SHORT).show();
+      }
+    }
+  }
+
   private void openAppSettingsInternal() {
     Intent i = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
     i.setData(Uri.fromParts("package", getPackageName(), null));
