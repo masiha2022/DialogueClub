@@ -130,9 +130,6 @@ public class MainActivity extends BridgeActivity {
     final Thread.UncaughtExceptionHandler prev = Thread.getDefaultUncaughtExceptionHandler();
     Thread.setDefaultUncaughtExceptionHandler((thread, ex) -> {
       Log.e(TAG, "Uncaught", ex);
-      try {
-        notifyJsSmsStatus("crash", null, ex.getMessage());
-      } catch (Exception ignored) {}
       if (prev != null) prev.uncaughtException(thread, ex);
     });
   }
@@ -157,10 +154,6 @@ public class MainActivity extends BridgeActivity {
 
   @Override
   public void onDestroy() {
-    try {
-      if (smsSentReceiver != null) unregisterReceiver(smsSentReceiver);
-      if (smsDeliveredReceiver != null) unregisterReceiver(smsDeliveredReceiver);
-    } catch (Exception ignored) {}
     super.onDestroy();
   }
 
