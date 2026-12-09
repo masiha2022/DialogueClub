@@ -54,7 +54,37 @@ if (fs.existsSync('android')) {
   const buildGradlePath = 'android/app/build.gradle';
   if (fs.existsSync(buildGradlePath)) {
     let bg = fs.readFileSync(buildGradlePath, 'utf8');
-    bg = bg.replace('minifyEnabled false', 'minifyEnabled true\n            shrinkResources true');
+    // IMPORTANT: do NOT enable R8 minify — it can strip/break @JavascriptInterface bridge methods
+    // Keep release build without minify for reliable GodClubAndroid.sendSms
+    bg = bg.replace('minifyEnabled true', 'minifyEnabled false');
+    // Ensure proguard keeps the bridge even if minify is turned on later
+    const proguardPath = 'android/app/proguard-rules.pro';
+    const keepRules = `
+# Keep Capacitor + GodClub JS bridge
+-keepclassmembers class ir.dialogueclub.godclub.MainActivity$Bridge {
+    @android.webkit.JavascriptInterface <methods>;
+}
+-keepclassmembers class * {
+    @android.webkit.JavascriptInterface <methods>;
+}
+-keep class ir.dialogueclub.godclub.MainActivity { *; }
+-keep class ir.dialogueclub.godclub.MainActivity$Bridge { *; }
+`.trim();
+    if (fs.existsSync(proguardPath)) {
+      let pr = fs.readFileSync(proguardPath, 'utf8');
+      if (!pr.includes('MainActivity$Bridge')) {
+        fs.writeFileSync(proguardPath, pr + '\n' + keepRules + '\n');
+      }
+    } else {
+      fs.mkdirSync('android/app', { recursive: true });
+      fs.writeFileSync(proguardPath, keepRules + '\n');
+    }
+    if (!bg.includes('proguard-rules.pro')) {
+      bg = bg.replace(
+        /buildTypes\s*\{/,
+        'buildTypes {\n        release {\n            proguardFiles getDefaultProguardFile("proguard-android.txt"), "proguard-rules.pro"\n        }'
+      );
+    }
     fs.writeFileSync(buildGradlePath, bg);
   }
  // افزودن مخزن آینه رسمی گوگل برای جلوگیری از خطای 429 سرور Maven Central
