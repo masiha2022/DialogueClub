@@ -56,7 +56,14 @@ export function normalizeSmsRecipientPhone(phone: string): string {
 
 function getAndroidSmsBridge(): any {
   if (typeof window === 'undefined') return null;
-  return (window as any).GodClubAndroid || getNativeAndroidBridge() || null;
+  const w = window as any;
+  return (
+    w.GodClubAndroid ||
+    w.DialogueAndroid ||
+    w.AndroidBridge ||
+    getNativeAndroidBridge() ||
+    null
+  );
 }
 
 export function getSmsDispatchCapability(): SmsCapabilityInfo {
@@ -203,18 +210,46 @@ export async function sendDirectSms({
   const bridge = getAndroidSmsBridge();
   if (bridge && typeof bridge.sendSms === 'function') {
     try {
-      const ok = Boolean(await Promise.resolve(bridge.sendSms(dial, body)));
+      // Request permission first if bridge supports it
+      try {
+        if (typeof bridge.hasSmsPermission === 'function' && !bridge.hasSmsPermission()) {
+          if (typeof bridge.requestPermission === 'function') {
+            bridge.requestPermission('android.permission.SEND_SMS');
+          }
+        }
+      } catch {
+        // ignore permission probe errors
+      }
+
+      const raw = await Promise.resolve(bridge.sendSms(dial, body));
+      const ok = raw === true || raw === 'true' || raw === 1;
+      if (ok) {
+        return {
+          ok: true,
+          mode: 'native-bridge',
+          sentCount: 1,
+        };
+      }
+      // Native returned false — open system composer so message is not lost
+      const intentUri = buildSmsIntentUri(dial, body);
+      const triggered = triggerSmsIntentUri(intentUri);
       return {
-        ok,
-        mode: 'native-bridge',
-        sentCount: ok ? 1 : 0,
-        errorMessage: ok ? undefined : 'پیامک ارسال نشد؛ مجوز پیامک یا اعتبار سیم‌کارت را بررسی کنید.',
+        ok: triggered,
+        mode: triggered ? 'intent-fallback' : 'native-bridge',
+        sentCount: triggered ? 1 : 0,
+        intentUri,
+        errorMessage: triggered
+          ? 'ارسال مستقیم ممکن نشد؛ برنامه پیامک با متن آماده باز شد.'
+          : 'پیامک ارسال نشد؛ مجوز پیامک یا اعتبار سیم‌کارت را بررسی کنید.',
       };
-    } catch {
+    } catch (err) {
+      const intentUri = buildSmsIntentUri(dial, body);
+      const triggered = triggerSmsIntentUri(intentUri);
       return {
-        ok: false,
-        mode: 'native-bridge',
-        sentCount: 0,
+        ok: triggered,
+        mode: 'intent-fallback',
+        sentCount: triggered ? 1 : 0,
+        intentUri,
         errorMessage: 'خطا در ارتباط با سرویس پیامک گوشی.',
       };
     }
