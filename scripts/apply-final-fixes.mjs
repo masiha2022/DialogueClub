@@ -30,6 +30,7 @@ if (fs.existsSync(modScreenPath)) {
   transformSync(ms, { loader: 'tsx' });
   fs.writeFileSync(modScreenPath, ms);
 }
+
 // ۲. اتصال دقیق ۳ سربرگ تنظیمات در CustomizationModal.tsx (کافه | بازی و صدا | سیستم)
 const cmPath = 'src/components/modals/CustomizationModal.tsx';
 if (fs.existsSync(cmPath)) {
@@ -42,29 +43,29 @@ if (fs.existsSync(cmPath)) {
     '<div className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-slate-200/60 dark:bg-[#151A26]">'
   );
 
-  // انتقال بلوک «آهنگ شب، زنگ تایمر، تایمر و کارت حرکت آخر» از تب data به انتهای تب game
-  const nightStart = cm.indexOf('{/* Night Cover Music Track Selection */}');
-  const systemStart = cm.indexOf('{/* کادر مینیمال بازیابی مستقیم از لینک اشتراک‌گذاری */}');
-  if (nightStart !== -1 && systemStart !== -1 && systemStart > nightStart) {
-    // پیدا کردن مرز بسته شدن بلوک قبلی (</> ) قبل از systemStart
-    const splitMarker = cm.lastIndexOf("{activeTab === 'data' && (", systemStart);
-    if (splitMarker !== -1 && splitMarker > nightStart) {
-      const audioAndTimerBlock = cm.slice(nightStart, splitMarker);
-      // حذف بلوک صدا و تایمر از تب data
-      cm = cm.slice(0, nightStart) + cm.slice(splitMarker);
+  // انتقال دقیق بلوک صدا و تایمر از ابتدای تب data به انتهای تب game
+  const nightMarker = '{/* Night Cover Music Track Selection */}';
+  const systemMarker = '{/* کادر مینیمال بازیابی مستقیم از لینک اشتراک‌گذاری */}';
+  const nIdx = cm.indexOf(nightMarker);
+  const sIdx = cm.indexOf(systemMarker);
 
-      // درج بلوک صدا و تایمر در انتهای تب game (دقیقاً قبل از بسته شدن activeTab === 'game')
-      const cafeTabMarker = cm.indexOf("{activeTab === 'cafe' && (");
-      if (cafeTabMarker !== -1) {
-        const endOfGameBlock = cm.lastIndexOf('</>', cafeTabMarker);
-        if (endOfGameBlock !== -1) {
-          cm = cm.slice(0, endOfGameBlock) + '\n' + audioAndTimerBlock + '\n            ' + cm.slice(endOfGameBlock);
-        }
+  if (nIdx !== -1 && sIdx !== -1 && sIdx > nIdx) {
+    // بخش صدا و تایمر دقیقاً بین nightMarker و systemMarker قرار دارد
+    const audioTimerChunk = cm.slice(nIdx, sIdx);
+    // حذف آن از تب data (تا تب data مستقیم با systemMarker شروع شود)
+    cm = cm.slice(0, nIdx) + cm.slice(sIdx);
+
+    // درج آن در انتهای تب game (درست قبل از بسته شدن </> مربوط به game)
+    const cafeStart = cm.indexOf("{activeTab === 'cafe' && (");
+    if (cafeStart !== -1) {
+      const gameCloseFragment = cm.lastIndexOf('</>', cafeStart);
+      if (gameCloseFragment !== -1) {
+        cm = cm.slice(0, gameCloseFragment) + '\n              ' + audioTimerChunk + '\n            ' + cm.slice(gameCloseFragment);
       }
     }
   }
 
-  // اصلاح آدرس دانلود مستقیم گوگل درایو / شیت در runSharedLinkRestore
+  // اصلاح آدرس دانلود مستقیم گوگل درایو و گوگل شیت در runSharedLinkRestore
   cm = cm.replace(
     "targetUrl = 'https://google.com' + sheetMatch[1] + '/export?format=csv' + (gidMatch?.[1] ? '&gid=' + gidMatch[1] : '');",
     "targetUrl = 'https://google.com' + sheetMatch[1] + '/export?format=csv' + (gidMatch?.[1] ? '&gid=' + gidMatch[1] : '');"
