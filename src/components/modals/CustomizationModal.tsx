@@ -2257,7 +2257,7 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
             </>
           )}
 
-          {activeTab === 'game' && (
+          {activeTab === 'data' && (
             <>
               {/* Night Cover Music Track Selection */}
               <section className="space-y-2 pb-3 border-b border-slate-200 dark:border-white/8">
