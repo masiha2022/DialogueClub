@@ -39,6 +39,18 @@ public class MainActivity extends BridgeActivity {
   private int permAttemptCount = 0;
   private boolean openedSettingsForPerm = false;
 
+  private void applyImmersiveSystemBars() {
+    View decor = getWindow().getDecorView();
+    decor.setSystemUiVisibility(
+      View.SYSTEM_UI_FLAG_LAYOUT_STABLE |
+      View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION |
+      View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN |
+      View.SYSTEM_UI_FLAG_HIDE_NAVIGATION |
+      View.SYSTEM_UI_FLAG_FULLSCREEN |
+      View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+    );
+  }
+
   private String[] getRequiredAppPermissions() {
     ArrayList<String> list = new ArrayList<>();
     list.add(Manifest.permission.SEND_SMS);
@@ -75,14 +87,12 @@ public class MainActivity extends BridgeActivity {
   @Override
   public void onCreate(Bundle s) {
     super.onCreate(s);
-    getWindow().getDecorView().setSystemUiVisibility(
-      View.SYSTEM_UI_FLAG_LAYOUT_STABLE |
-      View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION |
-      View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN |
-      View.SYSTEM_UI_FLAG_HIDE_NAVIGATION |
-      View.SYSTEM_UI_FLAG_FULLSCREEN |
-      View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
-    );
+    applyImmersiveSystemBars();
+    getWindow().getDecorView().setOnSystemUiVisibilityChangeListener(visibility -> {
+      if ((visibility & View.SYSTEM_UI_FLAG_FULLSCREEN) == 0) {
+        new Handler(Looper.getMainLooper()).postDelayed(this::applyImmersiveSystemBars, 150);
+      }
+    });
     if (this.bridge != null && this.bridge.getWebView() != null) {
       this.bridge.getWebView().addJavascriptInterface(new Bridge(), "GodClubAndroid");
     }
@@ -90,8 +100,17 @@ public class MainActivity extends BridgeActivity {
   }
 
   @Override
+  public void onWindowFocusChanged(boolean hasFocus) {
+    super.onWindowFocusChanged(hasFocus);
+    if (hasFocus) {
+      applyImmersiveSystemBars();
+    }
+  }
+
+  @Override
   public void onResume() {
     super.onResume();
+    applyImmersiveSystemBars();
     if (openedSettingsForPerm) {
       openedSettingsForPerm = false;
       permAttemptCount = 0;
