@@ -123,6 +123,7 @@ export const ModeratorReadyScreen: React.FC<ModeratorReadyScreenProps> = ({
   const [selectedPhoneIdxByRow, setSelectedPhoneIdxByRow] = useState<Record<number, number>>({});
   const [isBatchSmsActive, setIsBatchSmsActive] = useState(false);
   const [smsStatusBanner, setSmsStatusBanner] = useState<string | null>(null);
+  const [isSmsSending, setIsSmsSending] = useState(false);
   const batchTimerRef = useRef<number | null>(null);
   const lastAutoAdvanceAtRef = useRef<number>(0);
 
@@ -257,10 +258,16 @@ const buildRoleMessageText = (item: AssignedPlayerRole): string => {
     phone: string,
     item: AssignedPlayerRole
   ): Promise<boolean> => {
+        setIsSmsSending(true);
+    setSmsStatusBanner('در حال ارسال پیامک…');
+    try {
     const res = await NativeServices.sms.dispatch({
       phones: phone,
       message: buildRoleMessageText(item), preferredMode: 'direct-android',
     });
+    } finally {
+      setIsSmsSending(false);
+    }
     if (!res.ok) {
       setSmsStatusBanner(res.errorMessage || 'ارسال پیامک انجام نشد.');
       return false;
@@ -315,27 +322,36 @@ const buildRoleMessageText = (item: AssignedPlayerRole): string => {
 
       if (unsentEntries.length === 0) return;
 
-      const batchResult = await sendBatchPersonalizedSms(
-        unsentEntries.map((entry) => ({
-          id: entry.item.playerNumber,
-          label: entry.item.playerName,
-          phone: entry.phone,
-          message: entry.message,
-        })),
-        {
-          onItemSent: (_batchItem, idx) => {
-            const target = unsentEntries[idx];
-            if (target) markMessageSent(target.item);
-          },
-        }
-      );
-
-      if (batchResult.ok) {
-        setSmsStatusBanner(
-          `پیامک مستقیم برای ${toPersianDigits(batchResult.sentCount)} بازیکن ارسال شد.`
+      setIsSmsSending(true);
+      setSmsStatusBanner(`در حال ارسال پیامک برای ${toPersianDigits(unsentEntries.length)} بازیکن…`);
+      try {
+        const batchResult = await sendBatchPersonalizedSms(
+          unsentEntries.map((entry) => ({
+            id: entry.item.playerNumber,
+            label: entry.item.playerName,
+            phone: entry.phone,
+            message: entry.message,
+          })),
+          {
+            onItemSent: (_batchItem, idx) => {
+              const target = unsentEntries[idx];
+              if (target) markMessageSent(target.item);
+            },
+            onProgress: (ev) => {
+              if (ev.message) setSmsStatusBanner(ev.message);
+            },
+          }
         );
-      } else if (batchResult.errorMessage) {
-        setSmsStatusBanner(batchResult.errorMessage);
+
+        if (batchResult.ok) {
+          setSmsStatusBanner(
+            `پیامک مستقیم برای ${toPersianDigits(batchResult.sentCount)} بازیکن ارسال شد.`
+          );
+        } else if (batchResult.errorMessage) {
+          setSmsStatusBanner(batchResult.errorMessage);
+        }
+      } finally {
+        setIsSmsSending(false);
       }
       return;
     }
@@ -462,7 +478,7 @@ const buildRoleMessageText = (item: AssignedPlayerRole): string => {
       className="relative z-10 min-h-dvh flex flex-col px-4 pt-safe-page py-5 pb-safe sm:px-6 sm:py-8 transition-colors"
       style={{ background: stageBackground }}
     >
-      <header className="w-full max-w-2xl mx-auto flex items-center justify-between gap-2">
+      <header className="w-full max-w-2xl lg:max-w-4xl mx-auto flex items-center justify-between gap-2">
         <button
           type="button"
           onClick={onBackToSetup}
@@ -480,7 +496,7 @@ const buildRoleMessageText = (item: AssignedPlayerRole): string => {
         </span>
       </header>
 
-      <main className="w-full max-w-2xl mx-auto flex-1 flex flex-col justify-center gap-3 py-3">
+      <main className="w-full max-w-2xl lg:max-w-4xl mx-auto flex-1 flex flex-col justify-center gap-3 py-3">
         <motion.div
           initial={{ opacity: 0, y: 12 }}
           animate={{ opacity: 1, y: 0 }}
@@ -911,6 +927,7 @@ const buildRoleMessageText = (item: AssignedPlayerRole): string => {
                         <button
                           type="button"
                           onClick={() => void handleStartBatchSms()}
+                          disabled={isSmsSending}
                           className="w-full min-h-[48px] rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-xs sm:text-sm flex items-center justify-center gap-2 shadow-sm transition-colors cursor-pointer px-3"
                         >
                           <Users className="w-4 h-4 shrink-0" />

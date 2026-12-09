@@ -447,3 +447,177 @@ export function parseFullCafeBackup(rawText: string): FullCafeBackupPayload {
     },
   };
 }
+
+
+/** گزارش ادغام بکاپ با دادهٔ فعلی */
+export interface CafeBackupMergeReport {
+  membersAdded: number;
+  membersUpdated: number;
+  membersUnchanged: number;
+  membersConflict: number;
+  scenariosAdded: number;
+  scenariosUpdated: number;
+  menuItemsIncoming: number;
+  columnsIncoming: number;
+  conflictMemberIds: string[];
+  notes: string[];
+}
+
+export interface CafeBackupMergeResult {
+  data: FullCafeBackupData;
+  report: CafeBackupMergeReport;
+}
+
+function memberKey(m: { id?: string; phones?: string[]; name?: string }): string {
+  if (m.id) return `id:${m.id}`;
+  const phone = (m.phones && m.phones[0]) || '';
+  if (phone) return `phone:${phone}`;
+  return `name:${(m.name || '').trim()}`;
+}
+
+/**
+ * ادغام بکاپ وارداتی با وضعیت فعلی.
+ * در تعارض فیلدهای primitive، مقدار «تازه‌تر» از روی updatedAt/exportedAt یا اولویت incoming انتخاب می‌شود.
+ * conflict = هر دو طرف داده دارند ولی مقادیر کلیدی فرق دارد.
+ */
+export function mergeFullCafeBackupWithReport(
+  current: FullCafeBackupData,
+  incoming: FullCafeBackupData,
+  options?: { preferIncomingOnConflict?: boolean }
+): CafeBackupMergeResult {
+  const preferIncoming = options?.preferIncomingOnConflict !== false;
+  const notes: string[] = [];
+  const conflictMemberIds: string[] = [];
+
+  const curMembers = Array.isArray(current.cafeMembers) ? current.cafeMembers : [];
+  const incMembers = Array.isArray(incoming.cafeMembers) ? incoming.cafeMembers : [];
+  const map = new Map<string, (typeof curMembers)[number]>();
+  for (const m of curMembers) map.set(memberKey(m), m);
+
+  let membersAdded = 0;
+  let membersUpdated = 0;
+  let membersUnchanged = 0;
+  let membersConflict = 0;
+
+  for (const inc of incMembers) {
+    const key = memberKey(inc);
+    const prev = map.get(key);
+    if (!prev) {
+      map.set(key, inc);
+      membersAdded += 1;
+      continue;
+    }
+    const prevBal = (prev as { accountBalance?: number }).accountBalance;
+    const incBal = (inc as { accountBalance?: number }).accountBalance;
+    const nameChanged = (prev.name || '') !== (inc.name || '');
+    const balanceChanged =
+      typeof prevBal === 'number' && typeof incBal === 'number' && prevBal !== incBal;
+    if (nameChanged || balanceChanged) {
+      membersConflict += 1;
+      if (prev.id) conflictMemberIds.push(String(prev.id));
+      map.set(key, preferIncoming ? { ...prev, ...inc } : { ...inc, ...prev });
+      membersUpdated += 1;
+    } else {
+      const merged = preferIncoming ? { ...prev, ...inc } : { ...inc, ...prev };
+      const same = JSON.stringify(prev) === JSON.stringify(merged);
+      if (same) membersUnchanged += 1;
+      else {
+        map.set(key, merged);
+        membersUpdated += 1;
+      }
+    }
+  }
+
+  const curScenarios = Array.isArray(current.scenarios) ? current.scenarios : [];
+  const incScenarios = Array.isArray(incoming.scenarios) ? incoming.scenarios : [];
+  const scenMap = new Map<string, (typeof curScenarios)[number]>();
+  for (const s of curScenarios) scenMap.set(String(s.id || s.name), s);
+  let scenariosAdded = 0;
+  let scenariosUpdated = 0;
+  for (const s of incScenarios) {
+    const key = String(s.id || s.name);
+    if (!scenMap.has(key)) {
+      scenMap.set(key, s);
+      scenariosAdded += 1;
+    } else {
+      scenMap.set(key, preferIncoming ? { ...scenMap.get(key)!, ...s } : { ...s, ...scenMap.get(key)! });
+      scenariosUpdated += 1;
+    }
+  }
+
+  if (membersConflict > 0) {
+    notes.push(`${membersConflict} عضو با دادهٔ متفاوت در دو طرف بودند و ادغام شدند.`);
+  }
+  if (membersAdded > 0) notes.push(`${membersAdded} عضو جدید اضافه شد.`);
+  if (scenariosAdded > 0) notes.push(`${scenariosAdded} سناریوی جدید اضافه شد.`);
+
+  const data: FullCafeBackupData = {
+    ...current,
+    cafeMembers: Array.from(map.values()),
+    scenarios: Array.from(scenMap.values()),
+    cafeOrderColumns: preferIncoming
+      ? incoming.cafeOrderColumns?.length
+        ? incoming.cafeOrderColumns
+        : current.cafeOrderColumns
+      : current.cafeOrderColumns?.length
+        ? current.cafeOrderColumns
+        : incoming.cafeOrderColumns,
+    cafeMenu: preferIncoming
+      ? incoming.cafeMenu?.length
+        ? incoming.cafeMenu
+        : current.cafeMenu
+      : current.cafeMenu?.length
+        ? current.cafeMenu
+        : incoming.cafeMenu,
+    customBankRoles: preferIncoming
+      ? incoming.customBankRoles?.length
+        ? incoming.customBankRoles
+        : current.customBankRoles
+      : current.customBankRoles?.length
+        ? current.customBankRoles
+        : incoming.customBankRoles,
+    homeLobbyPlayers: preferIncoming
+      ? incoming.homeLobbyPlayers?.length
+        ? incoming.homeLobbyPlayers
+        : current.homeLobbyPlayers
+      : current.homeLobbyPlayers,
+    preferences: preferIncoming
+      ? { ...current.preferences, ...incoming.preferences }
+      : { ...incoming.preferences, ...current.preferences },
+    lastMoveCards: preferIncoming
+      ? incoming.lastMoveCards ?? current.lastMoveCards
+      : current.lastMoveCards ?? incoming.lastMoveCards,
+    rosters: preferIncoming
+      ? incoming.rosters ?? current.rosters
+      : current.rosters ?? incoming.rosters,
+  };
+
+  return {
+    data,
+    report: {
+      membersAdded,
+      membersUpdated,
+      membersUnchanged,
+      membersConflict,
+      scenariosAdded,
+      scenariosUpdated,
+      menuItemsIncoming: incoming.cafeMenu?.length ?? 0,
+      columnsIncoming: incoming.cafeOrderColumns?.length ?? 0,
+      conflictMemberIds,
+      notes,
+    },
+  };
+}
+
+export function formatCafeBackupMergeReport(report: CafeBackupMergeReport): string {
+  const lines = [
+    `اعضای جدید: ${report.membersAdded}`,
+    `اعضای به‌روزشده: ${report.membersUpdated}`,
+    `بدون تغییر: ${report.membersUnchanged}`,
+    `تعارض: ${report.membersConflict}`,
+    `سناریوی جدید: ${report.scenariosAdded}`,
+    `سناریوی به‌روز: ${report.scenariosUpdated}`,
+    ...report.notes,
+  ];
+  return lines.join(' | ');
+}

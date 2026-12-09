@@ -233,7 +233,7 @@ export const ModeratorToolsScreen: React.FC<ModeratorToolsScreenProps> = ({
             <ArrowRight className="w-5 h-5" />
           </button>
           <div className="min-w-0">
-            <h1 className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white leading-snug">
+            <h1 className="text-sm sm:text-base lg:text-lg font-extrabold text-slate-900 dark:text-white leading-snug">
               تایمر و صدا {session ? `· ${session.scenarioName}` : ''}
             </h1>
           </div>
@@ -278,7 +278,7 @@ export const ModeratorToolsScreen: React.FC<ModeratorToolsScreenProps> = ({
         </div>
       </header>
 
-      <main className="w-full max-w-5xl mx-auto px-4 sm:px-6 pt-5">
+      <main className="w-full max-w-5xl lg:max-w-7xl xl:max-w-[90rem] mx-auto px-4 sm:px-6 lg:px-8 pt-5">
         <TimerAndAudioTab
           durationSeconds={durationSeconds}
           remainingSeconds={remainingSeconds}

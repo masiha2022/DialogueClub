@@ -34,6 +34,16 @@ export interface SmsDispatchResult {
   errorMessage?: string;
 }
 
+export type SmsProgressPhase = 'queued' | 'sending' | 'sent' | 'failed';
+
+export interface SmsProgressEvent {
+  phase: SmsProgressPhase;
+  phone?: string;
+  index?: number;
+  total?: number;
+  message?: string;
+}
+
 export interface SmsCapabilityInfo {
   mode: SmsTransportMode;
   supportsSilentDirectSend: boolean;
@@ -193,7 +203,10 @@ export async function dispatchSmsWithFallback(params: {
 export async function sendDirectSms({
   phone,
   message,
-}: SmsSendRequest): Promise<SmsDispatchResult> {
+  onProgress,
+}: SmsSendRequest & {
+  onProgress?: (event: SmsProgressEvent) => void;
+}): Promise<SmsDispatchResult> {
   const dial = normalizeSmsRecipientPhone(phone);
   const body = message.trim();
 
@@ -206,6 +219,8 @@ export async function sendDirectSms({
       errorMessage: 'شماره تماس معتبر نیست.',
     };
   }
+
+  onProgress?.({ phase: 'sending', phone: dial, message: 'در حال ارسال پیامک…' });
 
   const bridge = getAndroidSmsBridge();
   if (bridge && (typeof bridge.sendSmsAsync === 'function' || typeof bridge.sendSms === 'function')) {
@@ -226,8 +241,10 @@ export async function sendDirectSms({
         const raw = await Promise.resolve(bridge.sendSms(dial, body));
         const ok = raw === true || raw === 'true' || raw === 1;
         if (ok) {
+          onProgress?.({ phase: 'queued', phone: dial, message: 'پیامک در صف ارسال قرار گرفت' });
           return { ok: true, mode: 'native-bridge', sentCount: 1 };
         }
+        onProgress?.({ phase: 'failed', phone: dial, message: 'ارسال شروع نشد' });
         return {
           ok: false,
           mode: 'native-bridge',
@@ -295,6 +312,7 @@ export async function sendBatchPersonalizedSms(
     delayMs?: number;
     onItemSent?: (item: SmsBatchItem, index: number) => void;
     onItemFailed?: (item: SmsBatchItem, index: number) => void;
+    onProgress?: (event: SmsProgressEvent) => void;
   }
 ): Promise<SmsDispatchResult> {
   const validItems = items
@@ -337,7 +355,18 @@ export async function sendBatchPersonalizedSms(
 
   for (let i = 0; i < validItems.length; i++) {
     const item = validItems[i];
-    const res = await sendDirectSms({ phone: item.phone, message: item.message });
+    options?.onProgress?.({
+      phase: 'sending',
+      phone: item.phone,
+      index: i,
+      total: validItems.length,
+      message: `در حال ارسال ${i + 1} از ${validItems.length}…`,
+    });
+    const res = await sendDirectSms({
+      phone: item.phone,
+      message: item.message,
+      onProgress: options?.onProgress,
+    });
     if (res.ok && res.mode !== 'intent-fallback') {
       sentCount += 1;
       options?.onItemSent?.(item, i);

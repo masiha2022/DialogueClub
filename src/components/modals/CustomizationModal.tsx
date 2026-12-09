@@ -75,7 +75,9 @@ import {
   FullCafeBackupData,
   FullCafeBackupPayload,
   parseFullCafeBackup,
-  serializeFullCafeBackup,
+  serializeFullCafeBackup,,
+  mergeFullCafeBackupWithReport,
+  formatCafeBackupMergeReport,
 } from '../../utils/fullCafeBackup';
 import {
   clearAccessToken,
@@ -199,6 +201,7 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
   const [editingLastMoveId, setEditingLastMoveId] = useState<string | null>(null);
   const [editLastMoveTitle, setEditLastMoveTitle] = useState('');
   const [editLastMoveDesc, setEditLastMoveDesc] = useState('');
+  const [backupRestoreMode, setBackupRestoreMode] = useState<'replace' | 'merge'>('merge');
   const [pendingBackupRestore, setPendingBackupRestore] = useState<FullCafeBackupPayload | null>(null);
   const [backupRestoreError, setBackupRestoreError] = useState<string | null>(null);
   const [copiedFullBackup, setCopiedFullBackup] = useState(false);
@@ -827,10 +830,30 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
     nightAmbient.stop();
     setPreviewingNight(false);
     triggerHaptic('confirm', preferences.hapticFeedbackEnabled);
-    onRestoreFullBackup(pendingBackupRestore.data);
+
+    if (backupRestoreMode === 'merge') {
+      const { data, report } = mergeFullCafeBackupWithReport(
+        {
+          scenarios,
+          customBankRoles,
+          cafeMembers,
+          cafeOrderColumns: orderColumns,
+          cafeMenu,
+          homeLobbyPlayers,
+          preferences,
+        },
+        pendingBackupRestore.data,
+        { preferIncomingOnConflict: true }
+      );
+      onRestoreFullBackup(data);
+      setAudioStatusMsg('ادغام بکاپ: ' + formatCafeBackupMergeReport(report));
+    } else {
+      onRestoreFullBackup(pendingBackupRestore.data);
+      setAudioStatusMsg('بکاپ کامل کافه با موفقیت جایگزین شد.');
+    }
+
     setPendingBackupRestore(null);
     setBackupRestoreError(null);
-    setAudioStatusMsg('بکاپ کامل کافه با موفقیت بازیابی و اعمال شد.');
   };
 
   const parsedMembersImportPreview = useMemo(() => {

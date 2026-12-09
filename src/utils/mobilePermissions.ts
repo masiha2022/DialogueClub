@@ -589,7 +589,7 @@ export function buildPermissionMessage(
       if (key === 'contacts') {
         return 'در این مرورگر امکان خواندن مستقیم دفترتلفن وجود ندارد؛ می‌توانید از فایل JSON/CSV استفاده کنید.';
       }
-      if (key === 'storage') { if (isCapacitorNativeRuntime()) return 'granted';
+      if (key === 'storage') {
         return 'در مرورگر وب ذخیره فایل از طریق دانلود استاندارد مرورگر انجام می‌شود.';
       }
       return `این مرورگر API مجوز ${label} را پشتیبانی نمی‌کند.`;
@@ -684,12 +684,39 @@ export async function checkMobilePermission(
         const parsed = normalizePermissionResult(res?.display);
         if (parsed) return parsed;
       }
-      if (key === 'storage' && isCapacitorNativeRuntime()) return 'granted'; if (key === 'storage' && plugins.Filesystem?.checkPermissions) {
-        const res = await plugins.Filesystem.checkPermissions();
-        const parsed = normalizePermissionResult(res?.publicStorage);
-        if (parsed) return parsed;
+      if (key === 'storage') {
+        // Never fake granted — verify via native bridge or Filesystem plugin
+        if (bridge && typeof bridge.checkPermission === 'function') {
+          const storagePerms = [
+            'android.permission.READ_MEDIA_IMAGES',
+            'android.permission.READ_EXTERNAL_STORAGE',
+            'android.permission.WRITE_EXTERNAL_STORAGE',
+          ];
+          let sawPrompt = false;
+          let sawDenied = false;
+          for (const perm of storagePerms) {
+            try {
+              const raw = await resolveMaybePromise(bridge.checkPermission(perm));
+              const parsed = normalizePermissionResult(raw);
+              if (parsed === 'granted') return 'granted';
+              if (parsed === 'denied-permanently') sawDenied = true;
+              if (parsed === 'prompt' || parsed === 'denied') sawPrompt = true;
+            } catch {
+              /* try next */
+            }
+          }
+          if (sawDenied) return 'denied-permanently';
+          if (sawPrompt) return 'prompt';
+        }
+        if (plugins.Filesystem?.checkPermissions) {
+          const res = await plugins.Filesystem.checkPermissions();
+          const parsed = normalizePermissionResult(res?.publicStorage);
+          if (parsed) return parsed;
+        }
+        // Native without readable status → prompt (not granted)
+        if (isCapacitorNativeRuntime()) return 'prompt';
       }
-      if (key === 'camera') { if (isCapacitorNativeRuntime()) return 'granted'; } if (key === 'camera' && plugins.Camera?.checkPermissions) {
+      if (key === 'camera' && plugins.Camera?.checkPermissions) {
         const res = await plugins.Camera.checkPermissions();
         const parsed = normalizePermissionResult(res?.camera ?? res?.photos);
         if (parsed) return parsed;
@@ -777,7 +804,7 @@ export async function checkMobilePermission(
     return 'unsupported';
   }
 
-  if (key === 'storage') { if (isCapacitorNativeRuntime()) return 'granted';
+  if (key === 'storage') { /* no fake grant */
     return typeof Blob !== 'undefined' ? 'granted' : 'unsupported';
   }
 
