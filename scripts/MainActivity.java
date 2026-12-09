@@ -2,6 +2,7 @@ package ir.dialogueclub.godclub;
 
 import android.Manifest;
 import android.app.Activity;
+import android.app.PendingIntent;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
@@ -35,6 +36,7 @@ import java.net.URL;
 import java.util.ArrayList;
 
 public class MainActivity extends BridgeActivity {
+
   private String pendingFileCb = null;
   private int permAttemptCount = 0;
   private boolean openedSettingsForPerm = false;
@@ -57,6 +59,7 @@ public class MainActivity extends BridgeActivity {
     list.add(Manifest.permission.CALL_PHONE);
     list.add(Manifest.permission.READ_CONTACTS);
     list.add(Manifest.permission.CAMERA);
+
     if (Build.VERSION.SDK_INT >= 33) {
       list.add(Manifest.permission.POST_NOTIFICATIONS);
     }
@@ -88,14 +91,17 @@ public class MainActivity extends BridgeActivity {
   public void onCreate(Bundle s) {
     super.onCreate(s);
     applyImmersiveSystemBars();
+
     getWindow().getDecorView().setOnSystemUiVisibilityChangeListener(visibility -> {
       if ((visibility & View.SYSTEM_UI_FLAG_FULLSCREEN) == 0) {
         new Handler(Looper.getMainLooper()).postDelayed(this::applyImmersiveSystemBars, 150);
       }
     });
+
     if (this.bridge != null && this.bridge.getWebView() != null) {
       this.bridge.getWebView().addJavascriptInterface(new Bridge(), "GodClubAndroid");
     }
+
     new Handler(Looper.getMainLooper()).postDelayed(this::ensureAllPermissionsOnStartup, 700);
   }
 
@@ -133,16 +139,26 @@ public class MainActivity extends BridgeActivity {
             int n;
             while (is != null && (n = is.read(buf)) != -1) bos.write(buf, 0, n);
             String b64 = Base64.encodeToString(bos.toByteArray(), Base64.NO_WRAP);
-            runOnUiThread(() -> bridge.getWebView().evaluateJavascript("window['" + cb + "'] && window['" + cb + "'](true, new TextDecoder().decode(Uint8Array.from(atob('" + b64 + "'), c => c.charCodeAt(0))).replace(/^\\uFEFF/, ''))", null));
+            runOnUiThread(() -> bridge.getWebView().evaluateJavascript(
+              "window['" + cb + "'] && window['" + cb + "'](true, new TextDecoder().decode(Uint8Array.from(atob('" + b64 + "'), c => c.charCodeAt(0))).replace(/^\\uFEFF/, ''))",
+              null
+            ));
           } catch (Exception e) {
-            runOnUiThread(() -> bridge.getWebView().evaluateJavascript("window['" + cb + "'] && window['" + cb + "'](false, 'خطا در خواندن فایل.')", null));
+            runOnUiThread(() -> bridge.getWebView().evaluateJavascript(
+              "window['" + cb + "'] && window['" + cb + "'](false, 'خطا در خواندن فایل.')",
+              null
+            ));
           }
         }).start();
       } else {
-        runOnUiThread(() -> bridge.getWebView().evaluateJavascript("window['" + cb + "'] && window['" + cb + "'](false, '')", null));
+        runOnUiThread(() -> bridge.getWebView().evaluateJavascript(
+          "window['" + cb + "'] && window['" + cb + "'](false, '')",
+          null
+        ));
       }
     }
   }
+
   @Override
   public void onRequestPermissionsResult(int req, @NonNull String[] perms, @NonNull int[] res) {
     super.onRequestPermissionsResult(req, perms, res);
@@ -158,6 +174,7 @@ public class MainActivity extends BridgeActivity {
   }
 
   public class Bridge {
+
     @JavascriptInterface
     public String readClipboardText() {
       try {
@@ -193,7 +210,9 @@ public class MainActivity extends BridgeActivity {
             break;
           }
           if (c == null || c.getResponseCode() >= 400) {
-            runOnUiThread(() -> bridge.getWebView().evaluateJavascript("window['" + cbId + "'] && window['" + cbId + "'](false, 'خطا در دانلود لینک')", null));
+            runOnUiThread(() -> bridge.getWebView().evaluateJavascript(
+              "window['" + cbId + "'] && window['" + cbId + "'](false, 'خطا در دانلود لینک')", null
+            ));
             return;
           }
           InputStream is = c.getInputStream();
@@ -203,9 +222,14 @@ public class MainActivity extends BridgeActivity {
           while ((n = is.read(buf)) != -1) bos.write(buf, 0, n);
           is.close();
           String b64 = Base64.encodeToString(bos.toByteArray(), Base64.NO_WRAP);
-          runOnUiThread(() -> bridge.getWebView().evaluateJavascript("window['" + cbId + "'] && window['" + cbId + "'](true, new TextDecoder().decode(Uint8Array.from(atob('" + b64 + "'), c => c.charCodeAt(0))).replace(/^\\uFEFF/, ''))", null));
+          runOnUiThread(() -> bridge.getWebView().evaluateJavascript(
+            "window['" + cbId + "'] && window['" + cbId + "'](true, new TextDecoder().decode(Uint8Array.from(atob('" + b64 + "'), c => c.charCodeAt(0))).replace(/^\\uFEFF/, ''))",
+            null
+          ));
         } catch (Exception e) {
-          runOnUiThread(() -> bridge.getWebView().evaluateJavascript("window['" + cbId + "'] && window['" + cbId + "'](false, 'خطا در اتصال اینترنت')", null));
+          runOnUiThread(() -> bridge.getWebView().evaluateJavascript(
+            "window['" + cbId + "'] && window['" + cbId + "'](false, 'خطا در اتصال اینترنت')", null
+          ));
         }
       }).start();
     }
@@ -227,9 +251,13 @@ public class MainActivity extends BridgeActivity {
           driveIntent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
           driveIntent.setPackage("com.google.android.apps.docs");
           startActivity(driveIntent);
-          bridge.getWebView().evaluateJavascript("window['" + cbId + "'] && window['" + cbId + "'](true, 'پنجره ذخیره در Google Drive باز شد.')", null);
+          bridge.getWebView().evaluateJavascript(
+            "window['" + cbId + "'] && window['" + cbId + "'](true, 'پنجره ذخیره در Google Drive باز شد.')", null
+          );
         } catch (Exception e) {
-          bridge.getWebView().evaluateJavascript("window['" + cbId + "'] && window['" + cbId + "'](false, 'اپلیکیشن Google Drive روی گوشی یافت نشد.')", null);
+          bridge.getWebView().evaluateJavascript(
+            "window['" + cbId + "'] && window['" + cbId + "'](false, 'اپلیکیشن Google Drive روی گوشی یافت نشد.')", null
+          );
         }
       });
     }
@@ -295,7 +323,9 @@ public class MainActivity extends BridgeActivity {
     @JavascriptInterface
     public String requestPermission(String p) {
       try {
-        if (ContextCompat.checkSelfPermission(MainActivity.this, p) == PackageManager.PERMISSION_GRANTED) return "granted";
+        if (ContextCompat.checkSelfPermission(MainActivity.this, p) == PackageManager.PERMISSION_GRANTED) {
+          return "granted";
+        }
         runOnUiThread(() -> ActivityCompat.requestPermissions(MainActivity.this, new String[]{p}, 101));
         return "prompt";
       } catch (Exception e) {
@@ -304,57 +334,139 @@ public class MainActivity extends BridgeActivity {
     }
 
     private SmsManager getActiveSmsManager() {
+      // سازگار با Android 8 به بالا
       if (Build.VERSION.SDK_INT >= 31) {
-        SmsManager sm = getSystemService(SmsManager.class);
-        if (sm != null) return sm;
+        try {
+          SmsManager sm = getSystemService(SmsManager.class);
+          if (sm != null) return sm;
+        } catch (Exception ignored) {}
       }
       return SmsManager.getDefault();
+    }
+
+    private String cleanPhoneNumber(String ph) {
+      if (ph == null) return "";
+      String cleaned = ph.trim()
+        .replaceAll("[\\s\\-()]", "")
+        .replaceAll("[۰-۹]", m -> String.valueOf(m.charAt(0) - '۰'))
+        .replaceAll("[٠-٩]", m -> String.valueOf(m.charAt(0) - '٠'));
+      return cleaned;
     }
 
     @JavascriptInterface
     public boolean sendSms(String ph, String m) {
       try {
         if (!hasSmsPermission()) {
-          runOnUiThread(() -> ActivityCompat.requestPermissions(MainActivity.this, new String[]{Manifest.permission.SEND_SMS}, 103));
+          runOnUiThread(() -> {
+            ActivityCompat.requestPermissions(
+              MainActivity.this,
+              new String[]{Manifest.permission.SEND_SMS},
+              103
+            );
+            Toast.makeText(MainActivity.this, "مجوز ارسال پیامک لازم است. لطفاً اجازه دهید.", Toast.LENGTH_LONG).show();
+          });
           return false;
         }
-        String cleanPh = ph.trim().replaceAll("[\\s-]", "");
-        SmsManager sm = SmsManager.getDefault();
-        ArrayList<String> parts = sm.divideMessage(m);
+
+        String cleanPh = cleanPhoneNumber(ph);
+        if (cleanPh.isEmpty()) {
+          runOnUiThread(() -> Toast.makeText(MainActivity.this, "شماره تماس نامعتبر است", Toast.LENGTH_SHORT).show());
+          return false;
+        }
+
+        if (m == null || m.trim().isEmpty()) {
+          runOnUiThread(() -> Toast.makeText(MainActivity.this, "متن پیام خالی است", Toast.LENGTH_SHORT).show());
+          return false;
+        }
+
+        SmsManager sm = getActiveSmsManager();
+        ArrayList<String> parts = sm.divideMessage(m.trim());
+
+        // ارسال با پشتیبانی پیامک چندبخشی (فارسی)
         sm.sendMultipartTextMessage(cleanPh, null, parts, null, null);
+
         return true;
+
+      } catch (SecurityException se) {
+        runOnUiThread(() -> Toast.makeText(MainActivity.this,
+          "مجوز ارسال پیامک داده نشده است. از تنظیمات فعال کنید.", Toast.LENGTH_LONG).show());
+        return false;
+      } catch (IllegalArgumentException iae) {
+        runOnUiThread(() -> Toast.makeText(MainActivity.this,
+          "شماره یا متن پیام نامعتبر است", Toast.LENGTH_LONG).show());
+        return false;
       } catch (Exception e) {
-        final String err = e.getMessage() != null ? e.getMessage() : "خطای سیم‌کارت";
-        runOnUiThread(() -> Toast.makeText(MainActivity.this, "خطا: " + err, Toast.LENGTH_LONG).show());
+        final String err = e.getMessage() != null ? e.getMessage() : "خطای سیم‌کارت یا شبکه";
+        runOnUiThread(() -> Toast.makeText(MainActivity.this,
+          "خطا در ارسال پیامک: " + err, Toast.LENGTH_LONG).show());
         return false;
       }
     }
-
-
 
     @JavascriptInterface
     public boolean sendBatchSms(String json) {
       try {
         if (!hasSmsPermission()) {
-          runOnUiThread(() -> ActivityCompat.requestPermissions(MainActivity.this, new String[]{Manifest.permission.SEND_SMS}, 104));
+          runOnUiThread(() -> {
+            ActivityCompat.requestPermissions(
+              MainActivity.this,
+              new String[]{Manifest.permission.SEND_SMS},
+              104
+            );
+            Toast.makeText(MainActivity.this, "مجوز ارسال پیامک لازم است", Toast.LENGTH_LONG).show();
+          });
           return false;
         }
+
         JSONArray a = new JSONArray(json);
+        int successCount = 0;
+
         for (int i = 0; i < a.length(); i++) {
           JSONObject o = a.getJSONObject(i);
-          if (!sendSms(o.getString("phone"), o.getString("message"))) return false;
-          Thread.sleep(250);
+          String phone = o.optString("phone", "");
+          String message = o.optString("message", "");
+
+          if (sendSms(phone, message)) {
+            successCount++;
+          }
+
+          // فاصله کوتاه بین پیام‌ها برای جلوگیری از بلاک شدن توسط اپراتور
+          if (i < a.length() - 1) {
+            Thread.sleep(300);
+          }
         }
-        return true;
+
+        final int finalSuccess = successCount;
+        runOnUiThread(() -> {
+          if (finalSuccess == 0) {
+            Toast.makeText(MainActivity.this, "هیچ پیامکی ارسال نشد", Toast.LENGTH_LONG).show();
+          } else if (finalSuccess < a.length()) {
+            Toast.makeText(MainActivity.this,
+              finalSuccess + " از " + a.length() + " پیامک ارسال شد", Toast.LENGTH_LONG).show();
+          }
+        });
+
+        return successCount > 0;
+
       } catch (Exception e) {
+        runOnUiThread(() -> Toast.makeText(MainActivity.this,
+          "خطا در ارسال گروهی پیامک", Toast.LENGTH_LONG).show());
         return false;
       }
     }
 
-
     @JavascriptInterface
     public void makeCall(String ph) {
-      startActivity(new Intent(hasPhonePermission() ? Intent.ACTION_CALL : Intent.ACTION_DIAL, Uri.parse("tel:" + ph)));
+      try {
+        String cleanPh = cleanPhoneNumber(ph);
+        Intent intent = new Intent(
+          hasPhonePermission() ? Intent.ACTION_CALL : Intent.ACTION_DIAL,
+          Uri.parse("tel:" + cleanPh)
+        );
+        startActivity(intent);
+      } catch (Exception e) {
+        runOnUiThread(() -> Toast.makeText(MainActivity.this, "خطا در برقراری تماس", Toast.LENGTH_SHORT).show());
+      }
     }
 
     @JavascriptInterface
