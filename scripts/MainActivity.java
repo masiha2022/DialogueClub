@@ -315,13 +315,25 @@ public class MainActivity extends BridgeActivity {
     public boolean sendSms(String ph, String m) {
       try {
         if (!hasSmsPermission()) {
-          runOnUiThread(() -> ActivityCompat.requestPermissions(MainActivity.this, new String[]{Manifest.permission.SEND_SMS}, 103));
+          runOnUiThread(() -> {
+            Toast.makeText(MainActivity.this, "مجوز ارسال پیامک فعال نیست؛ در حال درخواست...", Toast.LENGTH_SHORT).show();
+            ActivityCompat.requestPermissions(MainActivity.this, new String[]{Manifest.permission.SEND_SMS}, 103);
+          });
           return false;
         }
         String cleanPh = ph.trim().replaceAll("[\\s-]", "");
-        SmsManager sm = getActiveSmsManager();
+        SmsManager sm;
+        if (Build.VERSION.SDK_INT >= 31) {
+          SmsManager sysSm = getSystemService(SmsManager.class);
+          int subId = SmsManager.getDefaultSmsSubscriptionId();
+          sm = (sysSm != null && subId != android.telephony.SubscriptionManager.INVALID_SUBSCRIPTION_ID)
+            ? sysSm.createForSubscriptionId(subId)
+            : (sysSm != null ? sysSm : SmsManager.getDefault());
+        } else {
+          sm = SmsManager.getDefault();
+        }
         ArrayList<String> parts = sm.divideMessage(m);
-        if (parts.size() > 1) {
+        if (parts != null && parts.size() > 1) {
           sm.sendMultipartTextMessage(cleanPh, null, parts, null, null);
         } else {
           sm.sendTextMessage(cleanPh, null, m, null, null);
@@ -329,7 +341,7 @@ public class MainActivity extends BridgeActivity {
         return true;
       } catch (Exception e) {
         final String err = e.getMessage() != null ? e.getMessage() : "خطا در ارسال پیامک";
-        runOnUiThread(() -> Toast.makeText(MainActivity.this, "خطای پیامک: " + err, Toast.LENGTH_LONG).show());
+        runOnUiThread(() -> Toast.makeText(MainActivity.this, "خطا در ارسال پیامک: " + err, Toast.LENGTH_LONG).show());
         return false;
       }
     }
@@ -342,26 +354,17 @@ public class MainActivity extends BridgeActivity {
           return false;
         }
         JSONArray a = new JSONArray(json);
-        SmsManager sm = getActiveSmsManager();
         for (int i = 0; i < a.length(); i++) {
           JSONObject o = a.getJSONObject(i);
-          String cleanPh = o.getString("phone").trim().replaceAll("[\\s-]", "");
-          String msg = o.getString("message");
-          ArrayList<String> parts = sm.divideMessage(msg);
-          if (parts.size() > 1) {
-            sm.sendMultipartTextMessage(cleanPh, null, parts, null, null);
-          } else {
-            sm.sendTextMessage(cleanPh, null, msg, null, null);
-          }
-          Thread.sleep(200);
+          if (!sendSms(o.getString("phone"), o.getString("message"))) return false;
+          Thread.sleep(250);
         }
         return true;
       } catch (Exception e) {
-        final String err = e.getMessage() != null ? e.getMessage() : "خطا در ارسال گروهی پیامک";
-        runOnUiThread(() -> Toast.makeText(MainActivity.this, "خطای پیامک گروهی: " + err, Toast.LENGTH_LONG).show());
         return false;
       }
     }
+
 
     @JavascriptInterface
     public void makeCall(String ph) {
