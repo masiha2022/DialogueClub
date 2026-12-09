@@ -177,7 +177,7 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
   onRestoreFullBackup,
   onClose,
 }) => {
-  const [activeTab, setActiveTab] = useState<SettingsTab>('general');
+  const [activeTab, setActiveTab] = useState<any>('game');
   const [previewingNight, setPreviewingNight] = useState(false);
   const [newPresetSec, setNewPresetSec] = useState('120');
   const [audioStatusMsg, setAudioStatusMsg] = useState<string | null>(null);
@@ -1359,7 +1359,7 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
             </div>
           )}
 
-          {(activeTab === 'game' || activeTab === 'general') && (
+          {activeTab === 'game' && (
             <>
               {/* Theme Mode & UI Scale (2-col on sm+) */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pb-3 border-b border-slate-200 dark:border-white/8">
