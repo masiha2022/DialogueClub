@@ -61,6 +61,7 @@ import {
   variantMatchesScenario,
 } from './utils/roleBank';
 import { NativeServices } from './services/nativeServices';
+import { PermissionDeniedModal, type PermissionDeniedInfo } from './components/modals/PermissionDeniedModal';
 import {
   clampUiScale,
   createDefaultLobbySeats,
@@ -101,6 +102,7 @@ export default function App() {
   const [customBankRoles, setCustomBankRoles] = useState<RoleBankItem[]>(() => loadCustomRoleBank());
   const [preferences, setPreferences] = useState<AppPreferences>(() => loadAppPreferences());
   const [screen, setScreen] = useState<AppScreen>('home');
+  const [permissionDeniedInfo, setPermissionDeniedInfo] = useState<PermissionDeniedInfo | null>(null);
   const [toolsReturnScreen, setToolsReturnScreen] = useState<'home' | 'scenarios' | 'complete'>('home');
   const [toolsWithSession, setToolsWithSession] = useState<boolean>(false);
 
@@ -162,6 +164,28 @@ export default function App() {
   const [showCustomizationModal, setShowCustomizationModal] = useState(false);
   const [showGuideModal, setShowGuideModal] = useState(false);
   const [guideInitialStep, setGuideInitialStep] = useState(0);
+
+
+  useEffect(() => {
+    const prev = (window as any).__onPermResult;
+    (window as any).__onPermResult = (status: string) => {
+      try { if (typeof prev === 'function') prev(status); } catch { /* */ }
+      if (status === 'denied' || status === 'denied-permanently') {
+        setPermissionDeniedInfo({
+          title: 'مجوز لازم تایید نشد',
+          reason:
+            status === 'denied-permanently'
+              ? 'دسترسی به‌صورت دائمی رد شده است. بدون فعال‌سازی از تنظیمات، ارسال پیامک و برخی قابلیت‌ها کار نمی‌کنند.'
+              : 'برای ارسال پیامک نقش‌ها و سفارش باریستا، مجوز پیامک ضروری است.',
+          settingsHint: 'تنظیمات گوشی ← برنامه‌ها ← GodClub ← مجوزها ← پیامک (SMS) و تلفن را فعال کنید.',
+          permanent: status === 'denied-permanently',
+        });
+      }
+    };
+    return () => {
+      (window as any).__onPermResult = prev;
+    };
+  }, []);
 
   useEffect(() => {
     saveScenarios(scenarios);
@@ -2050,7 +2074,24 @@ export default function App() {
       )}
 
       {showCustomizationModal && (
-        <CustomizationModal
+        
+      <PermissionDeniedModal
+        info={permissionDeniedInfo}
+        onClose={() => setPermissionDeniedInfo(null)}
+        onOpenSettings={() => {
+          try {
+            const bridge = (window as any).GodClubAndroid;
+            if (bridge && typeof bridge.openAppSettings === 'function') {
+              bridge.openAppSettings();
+              return;
+            }
+          } catch { /* */ }
+          try {
+            void NativeServices.openAppSettings?.();
+          } catch { /* */ }
+        }}
+      />
+<CustomizationModal
           preferences={preferences}
           orderColumns={cafeOrderColumns}
           cafeMenu={cafeMenu}

@@ -4,8 +4,10 @@ import App from './App.tsx';
 import './index.css';
 import { installMobileZoomLock } from './utils/mobileViewport';
 import { isCapacitorNativeRuntime } from './utils/mobilePermissions';
+import { installCrashReporter } from './utils/crashReporter';
 
 installMobileZoomLock();
+installCrashReporter();
 
 if (
   !isCapacitorNativeRuntime() &&
