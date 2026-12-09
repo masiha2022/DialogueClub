@@ -135,9 +135,19 @@ public class MainActivity extends BridgeActivity {
               // Notify JS
               notifyJsSmsStatus("sent", phone, null);
               return;
-            case SmsManager.RESULT_ERROR_GENERIC_FAILURE:
-              msg = "خطای عمومی ارسال پیامک";
+            case SmsManager.RESULT_ERROR_GENERIC_FAILURE: {
+              // Android often puts carrier/radio code in extras
+              int errCode = intent != null ? intent.getIntExtra("errorCode", -1) : -1;
+              boolean noDefault = intent != null && intent.getBooleanExtra("noDefault", false);
+              if (noDefault) {
+                msg = "سیم‌کارت پیش‌فرض پیامک تنظیم نیست — از تنظیمات گوشی سیم‌کارت پیامک را انتخاب کنید";
+              } else if (errCode > 0) {
+                msg = "خطای عمومی ارسال پیامک (کد رادیو: " + errCode + ") — اعتبار سیم‌کارت و آنتن را بررسی کنید";
+              } else {
+                msg = "خطای عمومی ارسال پیامک — اعتبار سیم‌کارت، آنتن یا سیم‌کارت پیش‌فرض پیامک را بررسی کنید";
+              }
               break;
+            }
             case SmsManager.RESULT_ERROR_NO_SERVICE:
               msg = "سرویس شبکه در دسترس نیست";
               break;
@@ -460,6 +470,7 @@ public class MainActivity extends BridgeActivity {
     }
 
     private SmsManager getActiveSmsManager() {
+      // Prefer the subscription marked as default for SMS (critical on dual-SIM)
       try {
         if (Build.VERSION.SDK_INT >= 22) {
           android.telephony.SubscriptionManager subMgr =
@@ -469,31 +480,103 @@ public class MainActivity extends BridgeActivity {
             if (defaultSmsSubId != android.telephony.SubscriptionManager.INVALID_SUBSCRIPTION_ID
                 && defaultSmsSubId >= 0) {
               try {
-                return SmsManager.getSmsManagerForSubscriptionId(defaultSmsSubId);
-              } catch (Exception ignored) {}
+                SmsManager sm = SmsManager.getSmsManagerForSubscriptionId(defaultSmsSubId);
+                if (sm != null) {
+                  Log.i(TAG, "SMS manager via defaultSmsSubId=" + defaultSmsSubId);
+                  return sm;
+                }
+              } catch (Exception e) {
+                Log.w(TAG, "getSmsManagerForSubscriptionId(default) failed", e);
+              }
             }
+
+            // Fallback: first active subscription that can send SMS
             try {
               java.util.List<android.telephony.SubscriptionInfo> subs = subMgr.getActiveSubscriptionInfoList();
-              if (subs != null) {
+              if (subs != null && !subs.isEmpty()) {
                 for (android.telephony.SubscriptionInfo info : subs) {
-                  if (info != null) {
-                    try {
-                      return SmsManager.getSmsManagerForSubscriptionId(info.getSubscriptionId());
-                    } catch (Exception ignored) {}
-                  }
+                  if (info == null) continue;
+                  try {
+                    SmsManager sm = SmsManager.getSmsManagerForSubscriptionId(info.getSubscriptionId());
+                    if (sm != null) {
+                      Log.i(TAG, "SMS manager via active subId=" + info.getSubscriptionId()
+                        + " slot=" + info.getSimSlotIndex());
+                      return sm;
+                    }
+                  } catch (Exception ignored) {}
                 }
               }
+            } catch (SecurityException se) {
+              Log.w(TAG, "READ_PHONE_STATE needed for subscription list", se);
             } catch (Exception ignored) {}
           }
         }
-      } catch (Exception ignored) {}
+      } catch (Exception e) {
+        Log.w(TAG, "subscription resolve failed", e);
+      }
+
       try {
         if (Build.VERSION.SDK_INT >= 31) {
           SmsManager sm = getSystemService(SmsManager.class);
-          if (sm != null) return sm;
+          if (sm != null) {
+            Log.i(TAG, "SMS manager via system service");
+            return sm;
+          }
         }
       } catch (Exception ignored) {}
+
+      Log.i(TAG, "SMS manager via getDefault()");
       return SmsManager.getDefault();
+    }
+
+    /** Try send on every active subscription (helps dual-SIM generic failure). */
+    private boolean sendOnAnySubscription(String cleanPh, String body) {
+      try {
+        if (Build.VERSION.SDK_INT < 22) {
+          return sendSmsInternalWithManager(SmsManager.getDefault(), cleanPh, body);
+        }
+        android.telephony.SubscriptionManager subMgr =
+          (android.telephony.SubscriptionManager) getSystemService(Context.TELEPHONY_SUBSCRIPTION_SERVICE);
+        if (subMgr == null) {
+          return sendSmsInternalWithManager(SmsManager.getDefault(), cleanPh, body);
+        }
+
+        java.util.LinkedHashSet<Integer> subIds = new java.util.LinkedHashSet<>();
+        int def = android.telephony.SubscriptionManager.getDefaultSmsSubscriptionId();
+        if (def != android.telephony.SubscriptionManager.INVALID_SUBSCRIPTION_ID && def >= 0) {
+          subIds.add(def);
+        }
+        try {
+          java.util.List<android.telephony.SubscriptionInfo> subs = subMgr.getActiveSubscriptionInfoList();
+          if (subs != null) {
+            for (android.telephony.SubscriptionInfo info : subs) {
+              if (info != null) subIds.add(info.getSubscriptionId());
+            }
+          }
+        } catch (Exception ignored) {}
+
+        if (subIds.isEmpty()) {
+          return sendSmsInternalWithManager(getActiveSmsManager(), cleanPh, body);
+        }
+
+        Exception last = null;
+        for (Integer sid : subIds) {
+          try {
+            SmsManager sm = SmsManager.getSmsManagerForSubscriptionId(sid);
+            if (sm == null) continue;
+            Log.i(TAG, "try send on subId=" + sid + " to " + cleanPh);
+            if (sendSmsInternalWithManager(sm, cleanPh, body)) return true;
+          } catch (Exception e) {
+            last = e;
+            Log.w(TAG, "send on subId=" + sid + " failed", e);
+          }
+        }
+        if (last != null) throw last;
+        return false;
+      } catch (Exception e) {
+        Log.e(TAG, "sendOnAnySubscription failed", e);
+        return sendSmsInternalWithManager(getActiveSmsManager(), cleanPh, body);
+      }
     }
 
     private String cleanPhoneNumber(String ph) {
@@ -526,7 +609,11 @@ public class MainActivity extends BridgeActivity {
     }
 
     private boolean sendSmsInternal(String cleanPh, String body) {
-      SmsManager sm = getActiveSmsManager();
+      return sendOnAnySubscription(cleanPh, body);
+    }
+
+    private boolean sendSmsInternalWithManager(SmsManager sm, String cleanPh, String body) {
+      if (sm == null) throw new IllegalStateException("SmsManager is null");
       ArrayList<String> parts = sm.divideMessage(body);
       if (parts == null || parts.isEmpty()) {
         parts = new ArrayList<>();
@@ -550,6 +637,7 @@ public class MainActivity extends BridgeActivity {
         delIntents.add(PendingIntent.getBroadcast(MainActivity.this, code + 50000, delIntent, nextPiFlags()));
       }
 
+      // Single-part: use sendTextMessage; multi-part: sendMultipartTextMessage
       if (parts.size() == 1) {
         sm.sendTextMessage(cleanPh, null, parts.get(0), sentIntents.get(0), delIntents.get(0));
       } else {
