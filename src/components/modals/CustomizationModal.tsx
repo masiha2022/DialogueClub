@@ -216,6 +216,26 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
   const [sharedLinkInput, setSharedLinkInput] = useState('');
   const [sharedLinkKind, setSharedLinkKind] = useState<'members' | 'menu' | 'scenarios'>('members');
   const [isFetchingSharedLink, setIsFetchingSharedLink] = useState(false);
+  const [importMergeMode, setImportMergeMode] = useState<'merge' | 'replace'>('merge');
+
+  const CAFE_CAT_TO_FA: Record<string, string> = {
+    hot: 'نوشیدنی گرم',
+    cold: 'نوشیدنی سرد',
+    dessert: 'کیک و دسر',
+    snack: 'میان‌وعده و غذا',
+    hookah: 'قلیان',
+    other: 'سایر',
+  };
+  const normalizeMenuCat = (raw: string): string => {
+    const v = String(raw || '').trim();
+    const low = v.toLowerCase();
+    if (low === 'hot' || v.includes('گرم')) return 'hot';
+    if (low === 'cold' || v.includes('سرد')) return 'cold';
+    if (low === 'dessert' || v.includes('کیک') || v.includes('دسر')) return 'dessert';
+    if (low === 'snack' || v.includes('غذا') || v.includes('اسنک') || v.includes('میان')) return 'snack';
+    if (low === 'hookah' || v.includes('قلیان')) return 'hookah';
+    return v || 'other';
+  };
 
   const parseFullCsvRows = (text: string): string[][] => {
     const out: string[][] = [];
@@ -247,58 +267,100 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
     const jsonColIdx = headers.findIndex((h) => h === 'fulljson' || h === 'fulldatajson');
 
     if (kind === 'members') {
+      let incomingMembers: any[] = [];
       if (jsonColIdx !== -1) {
-        const fullMembers = rows.slice(1).map((r) => {
+        incomingMembers = rows.slice(1).map((r) => {
           try { return r[jsonColIdx] ? JSON.parse(r[jsonColIdx]) : null; } catch { return null; }
         }).filter(Boolean);
-        if (fullMembers.length > 0) {
-          const summary = onImportCafeMembers(fullMembers, 'replace');
-          triggerHaptic('confirm', preferences.hapticFeedbackEnabled);
-          setAudioStatusMsg('بانک اعضا با تمام جزئیات بازیابی شد (' + toPersianDigits(summary.totalCount) + ' عضو).');
+      }
+      if (incomingMembers.length === 0) {
+        const parsed = parseCafeMembersImport(txt);
+        const balIdx = headers.findIndex((h) => h === 'balance' || h.includes('مانده') || h.includes('حساب'));
+        incomingMembers = parsed.map((member, idx) => {
+          const cols = rows[idx + 1] || [];
+          const rawBal = balIdx !== -1 ? Number(String(cols[balIdx] ?? '').replace(/[^\d.-]/g, '')) : NaN;
+          return Number.isFinite(rawBal) ? { ...member, accountBalance: rawBal } : member;
+        });
+      }
+      if (importMergeMode === 'merge') {
+        const existingPhones = new Set(cafeMembers.map((m) => (m.phone || '').replace(/\D/g, '').slice(-10)).filter(Boolean));
+        const existingNames = new Set(cafeMembers.map((m) => m.name.trim().toLowerCase()));
+        const onlyNew = incomingMembers.filter((m) => {
+          const ph = (m.phone || '').replace(/\D/g, '').slice(-10);
+          const nm = (m.name || '').trim().toLowerCase();
+          return (ph ? !existingPhones.has(ph) : true) && (nm ? !existingNames.has(nm) : false);
+        });
+        if (onlyNew.length === 0) {
+          setAudioStatusMsg('عضو جدیدی برای افزودن یافت نشد (همه اعضا قبلاً ثبت شده‌اند).');
           return;
         }
+        onImportCafeMembers(onlyNew, 'merge');
+        triggerHaptic('confirm', preferences.hapticFeedbackEnabled);
+        setAudioStatusMsg(toPersianDigits(onlyNew.length) + ' عضو جدید به بانک اعضا اضافه شد.');
+      } else {
+        const summary = onImportCafeMembers(incomingMembers, 'replace');
+        triggerHaptic('confirm', preferences.hapticFeedbackEnabled);
+        setAudioStatusMsg('بانک اعضا جایگزین شد (' + toPersianDigits(summary.totalCount) + ' عضو).');
       }
-      const parsed = parseCafeMembersImport(txt);
-      const balIdx = headers.findIndex((h) => h === 'balance' || h.includes('مانده') || h.includes('حساب'));
-      const enriched = parsed.map((member, idx) => {
-        const cols = rows[idx + 1] || [];
-        const rawBal = balIdx !== -1 ? Number(String(cols[balIdx] ?? '').replace(/[^\d.-]/g, '')) : NaN;
-        return Number.isFinite(rawBal) ? { ...member, accountBalance: rawBal } : member;
-      });
-      const summary = onImportCafeMembers(enriched, 'replace');
-      triggerHaptic('confirm', preferences.hapticFeedbackEnabled);
-      setAudioStatusMsg('بانک اعضا و مانده حساب بازیابی شد (' + toPersianDigits(summary.totalCount) + ' عضو).');
     } else if (kind === 'menu') {
-      if (jsonColIdx !== -1) {
-        const fullMenu = rows.slice(1).map((r) => {
-          try { return r[jsonColIdx] ? JSON.parse(r[jsonColIdx]) : null; } catch { return null; }
-        }).filter(Boolean);
-        if (fullMenu.length > 0) {
-          onUpdateCafeMenu(fullMenu);
-          triggerHaptic('confirm', preferences.hapticFeedbackEnabled);
-          setAudioStatusMsg('منوی کافه با تمام جزئیات بازیابی شد (' + toPersianDigits(fullMenu.length) + ' آیتم).');
+      const nameIdx = headers.findIndex((h) => h === 'name' || h.includes('نام'));
+      const catIdx = headers.findIndex((h) => h === 'category' || h.includes('دسته'));
+      const priceIdx = headers.findIndex((h) => h === 'price' || h.includes('قیمت'));
+      const incomingMenu = rows.slice(1)
+        .filter((r) => (nameIdx !== -1 ? r[nameIdx] : r[0]))
+        .map((r, idx) => {
+          const itemName = String(nameIdx !== -1 ? r[nameIdx] : r[0]).trim();
+          const rawCat = String(catIdx !== -1 ? r[catIdx] : r[1] || '').trim();
+          const rawPrice = Number(String(priceIdx !== -1 ? r[priceIdx] : r[2] || '0').replace(/[^\d.-]/g, ''));
+          return {
+            id: 'menu-' + Date.now() + '-' + idx,
+            name: itemName,
+            category: normalizeMenuCat(rawCat) as any,
+            price: Number.isFinite(rawPrice) ? rawPrice : 0,
+          };
+        });
+      if (importMergeMode === 'merge') {
+        const existingNames = new Set(cafeMenu.map((it) => it.name.trim().toLowerCase()));
+        const onlyNew = incomingMenu.filter((it) => !existingNames.has(it.name.trim().toLowerCase()));
+        if (onlyNew.length === 0) {
+          setAudioStatusMsg('آیتم جدیدی در منو یافت نشد (همه موارد قبلاً ثبت شده‌اند).');
           return;
         }
+        onUpdateCafeMenu([...cafeMenu, ...onlyNew]);
+        triggerHaptic('confirm', preferences.hapticFeedbackEnabled);
+        setAudioStatusMsg(toPersianDigits(onlyNew.length) + ' آیتم جدید به منوی کافه اضافه شد.');
+      } else {
+        onUpdateCafeMenu(incomingMenu);
+        triggerHaptic('confirm', preferences.hapticFeedbackEnabled);
+        setAudioStatusMsg('منوی کافه جایگزین شد (' + toPersianDigits(incomingMenu.length) + ' آیتم).');
       }
-      const list = parseCafeMenuImport(txt);
-      onUpdateCafeMenu(list);
-      triggerHaptic('confirm', preferences.hapticFeedbackEnabled);
-      setAudioStatusMsg('منوی کافه بازیابی شد (' + toPersianDigits(list.length) + ' آیتم).');
     } else if (kind === 'scenarios') {
-      const nextScenarios = rows.slice(1).filter((r) => r[1]).map((r, i) => {
+      const incomingScenarios = rows.slice(1).filter((r) => r[1] || r[0]).map((r, i) => {
         if (jsonColIdx !== -1 && r[jsonColIdx]) {
           try { return JSON.parse(r[jsonColIdx]); } catch {}
         }
         return {
           id: r[0] || ('sc-' + Date.now() + '-' + i),
-          name: r[1].trim(),
+          name: (r[1] || r[0]).trim(),
           description: r[2] || '',
           roles: r[3] ? JSON.parse(r[3]) : [],
         };
       });
-      onRestoreFullBackup({ scenarios: nextScenarios, customBankRoles, cafeMembers, cafeOrderColumns: orderColumns, cafeMenu, homeLobbyPlayers, preferences });
-      triggerHaptic('confirm', preferences.hapticFeedbackEnabled);
-      setAudioStatusMsg('سناریوها و نقش‌ها بازیابی شدند (' + toPersianDigits(nextScenarios.length) + ' سناریو).');
+      if (importMergeMode === 'merge') {
+        const existingNames = new Set(scenarios.map((s) => s.name.trim().toLowerCase()));
+        const onlyNew = incomingScenarios.filter((s) => !existingNames.has(s.name.trim().toLowerCase()));
+        if (onlyNew.length === 0) {
+          setAudioStatusMsg('سناریوی جدیدی یافت نشد (همه سناریوها قبلاً وجود دارند).');
+          return;
+        }
+        onRestoreFullBackup({ scenarios: [...scenarios, ...onlyNew], customBankRoles, cafeMembers, cafeOrderColumns: orderColumns, cafeMenu, homeLobbyPlayers, preferences });
+        triggerHaptic('confirm', preferences.hapticFeedbackEnabled);
+        setAudioStatusMsg(toPersianDigits(onlyNew.length) + ' سناریوی جدید اضافه شد.');
+      } else {
+        onRestoreFullBackup({ scenarios: incomingScenarios, customBankRoles, cafeMembers, cafeOrderColumns: orderColumns, cafeMenu, homeLobbyPlayers, preferences });
+        triggerHaptic('confirm', preferences.hapticFeedbackEnabled);
+        setAudioStatusMsg('سناریوها جایگزین شدند (' + toPersianDigits(incomingScenarios.length) + ' سناریو).');
+      }
     }
   };
 
@@ -1258,7 +1320,7 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
                 { id: 'general' as SettingsTab, label: 'عمومی' },
                 { id: 'cafe' as SettingsTab, label: 'کافه و منو' },
                 { id: 'game' as SettingsTab, label: 'بازی و صدا' },
-                { id: 'data' as SettingsTab, label: 'پشتیبان و اشتراک' },
+                { id: 'data' as SettingsTab, label: 'سیستم' },
               ] as const
             ).map((tab) => {
               const selected = activeTab === tab.id;
@@ -2850,43 +2912,62 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
 
           {activeTab === 'data' && (
             <>
-              {/* بازیابی مستقیم از لینک اشتراک‌گذاری همکاران */}
-              <section className="rounded-xl border border-emerald-500/35 bg-emerald-500/8 p-3 space-y-2">
-                <label className="text-xs font-extrabold text-slate-900 dark:text-slate-100 flex items-center gap-1.5">
-                  <Link2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-                  <span>بازیابی مستقیم از لینک اشتراک‌گذاری Google Drive / Sheets</span>
-                </label>
-                <input
-                  type="url"
-                  dir="ltr"
-                  value={sharedLinkInput}
-                  onChange={(e) => setSharedLinkInput(e.target.value)}
-                  placeholder="https://google.com... یا لینک Google Sheets"
-                  className="w-full min-h-10 rounded-xl border border-slate-300 dark:border-white/12 bg-white dark:bg-[#121620] px-3 text-xs text-slate-900 dark:text-slate-100 text-left focus:outline-none focus:border-emerald-500"
-                />
-                <div className="grid grid-cols-2 gap-2">
+              {/* کادر مینیمال بازیابی مستقیم از لینک اشتراک‌گذاری */}
+              <section className="rounded-xl border border-emerald-500/30 bg-emerald-500/6 p-2.5 space-y-2">
+                <div className="flex items-center gap-1.5">
+                  <Link2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                  <input
+                    type="url"
+                    dir="ltr"
+                    value={sharedLinkInput}
+                    onChange={(e) => setSharedLinkInput(e.target.value)}
+                    placeholder="لینک اشتراک‌گذاری Google Drive یا Sheets..."
+                    className="flex-1 min-w-0 min-h-9 rounded-lg border border-slate-300 dark:border-white/12 bg-white dark:bg-[#121620] px-2.5 text-xs text-slate-900 dark:text-slate-100 text-left focus:outline-none focus:border-emerald-500"
+                  />
+                </div>
+                <div className="grid grid-cols-2 gap-1.5">
                   <select
                     value={sharedLinkKind}
                     onChange={(e) => setSharedLinkKind(e.target.value as any)}
-                    className="min-h-10 rounded-xl border border-slate-300 dark:border-white/12 bg-white dark:bg-[#121620] px-2.5 text-xs font-bold text-slate-900 dark:text-slate-100"
+                    className="min-h-9 rounded-lg border border-slate-300 dark:border-white/12 bg-white dark:bg-[#121620] px-2 text-xs font-bold text-slate-900 dark:text-slate-100"
                   >
-                    <option value="members">بانک اعضا و مانده حساب</option>
+                    <option value="members">بانک اعضا</option>
                     <option value="menu">منوی کافه</option>
-                    <option value="scenarios">سناریوها و نقش‌ها</option>
+                    <option value="scenarios">سناریوها</option>
                   </select>
                   <button
                     type="button"
                     disabled={isFetchingSharedLink}
                     onClick={() => void runSharedLinkRestore()}
-                    className="min-h-10 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-45 text-white font-extrabold text-xs inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                    className="min-h-9 px-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-45 text-white font-extrabold text-xs inline-flex items-center justify-center gap-1 cursor-pointer"
                   >
-                    <Download className="w-4 h-4" />
-                    <span>{isFetchingSharedLink ? 'در حال دریافت...' : 'بازیابی از لینک'}</span>
+                    <Download className="w-3.5 h-3.5" />
+                    <span>{isFetchingSharedLink ? 'در حال دریافت...' : 'دریافت از لینک'}</span>
                   </button>
                 </div>
               </section>
 
-              {/* مرکز یکپارچه پشتیبان، بازیابی، کپی و پیست CSV (۳ بخش اصلی) */}
+              {/* انتخابگر حالت بازیابی و پیست: ادغام (فقط موارد جدید) یا جایگزینی کامل */}
+              <div className="flex items-center justify-between rounded-xl border border-slate-200 dark:border-white/10 bg-slate-100/70 dark:bg-[#090B10] px-3 py-2">
+                <span className="text-xs font-extrabold text-slate-700 dark:text-slate-300">حالت بازیابی و پیست:</span>
+                <div className="inline-flex rounded-lg bg-white dark:bg-[#121620] p-0.5 border border-slate-200 dark:border-white/10">
+                  <button
+                    type="button"
+                    onClick={() => setImportMergeMode('merge')}
+                    className={`px-2.5 py-1 rounded-md text-[0.6875rem] font-extrabold cursor-pointer transition-colors ${importMergeMode === 'merge' ? 'bg-amber-500 text-slate-950' : 'text-slate-600 dark:text-slate-400'}`}
+                  >
+                    ادغام (فقط جدید)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setImportMergeMode('replace')}
+                    className={`px-2.5 py-1 rounded-md text-[0.6875rem] font-extrabold cursor-pointer transition-colors ${importMergeMode === 'replace' ? 'bg-rose-600 text-white' : 'text-slate-600 dark:text-slate-400'}`}
+                  >
+                    جایگزینی کامل
+                  </button>
+                </div>
+              </div>
+              {/* ۳ بخش پشتیبان، بازیابی، کپی و پیست */}
               <section className="space-y-2.5">
                 {[
                   {
@@ -2896,7 +2977,7 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
                     fileName: 'GodClub-Members.csv',
                     label: 'بانک اعضا و تراکنش‌ها',
                     rows: [
-                      ['Name', 'Mob', 'Gender', 'BirthDate', 'Balance', 'Des', 'ID', 'FullJSON'],
+                      ['Name', 'Mob', 'Gender', 'BirthDate', 'Balance', 'Des', 'FullJSON'],
                       ...cafeMembers.map((m) => [
                         m.name,
                         (m.phones && m.phones.length ? m.phones.join(', ') : m.phone) || '',
@@ -2904,7 +2985,6 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
                         m.birthDate || '',
                         m.accountBalance ?? 0,
                         m.notes || '',
-                        m.id,
                         JSON.stringify(m),
                       ]),
                     ],
@@ -2916,8 +2996,8 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
                     fileName: 'GodClub-CafeMenu.csv',
                     label: 'منوی کافه',
                     rows: [
-                      ['Name', 'Category', 'Price', 'ID', 'FullJSON'],
-                      ...cafeMenu.map((item) => [item.name, item.category, item.price, item.id, JSON.stringify(item)]),
+                      ['نام آیتم', 'دسته‌بندی', 'قیمت'],
+                      ...cafeMenu.map((item) => [item.name, CAFE_CAT_TO_FA[item.category] || item.category, item.price]),
                     ],
                   },
                   {
@@ -2978,7 +3058,7 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
                               ? nb.readClipboardText()
                               : await navigator.clipboard.readText();
                             if (!clipText || !clipText.trim()) { setAudioStatusMsg('حافظه کلیپ‌بورد خالی است.'); return; }
-                            applyFullCsvImport(box.kind, clipText.replace(/^﻿/, ''));
+                            applyFullCsvImport(box.kind, clipText.replace(/^\uFEFF/, ''));
                           } catch (e: any) {
                             setAudioStatusMsg(e?.message || 'متن کپی‌شده در حافظه معتبر نیست.');
                           }
@@ -2992,6 +3072,14 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
                   </div>
                 ))}
               </section>
+
+              {/* نوتیفیکشن عملکرد کلیدها دقیقاً زیر کادرهای بازیابی */}
+              {audioStatusMsg && (
+                <div className="rounded-xl border border-emerald-500/35 bg-emerald-500/10 px-3 py-2.5 text-xs font-extrabold text-emerald-800 dark:text-emerald-200 flex items-center justify-between gap-2">
+                  <span>{audioStatusMsg}</span>
+                  <button type="button" onClick={() => setAudioStatusMsg(null)} className="text-[0.6875rem] underline opacity-75 cursor-pointer shrink-0">بستن</button>
+                </div>
+              )}
 
               {/* Mobile Permissions (Minimal) */}
             <section className="space-y-2 pt-3 border-t border-slate-200 dark:border-white/8">
