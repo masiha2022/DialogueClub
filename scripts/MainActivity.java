@@ -54,6 +54,10 @@ public class MainActivity extends BridgeActivity {
   private final AtomicInteger smsReqCode = new AtomicInteger(2000);
   private BroadcastReceiver smsSentReceiver;
   private BroadcastReceiver smsDeliveredReceiver;
+  private volatile String lastFailedSmsPhone = null;
+  private volatile String lastFailedSmsBody = null;
+  private final java.util.concurrent.ConcurrentHashMap<String, String> pendingSmsBodies =
+    new java.util.concurrent.ConcurrentHashMap<>();
 
   private void applyImmersiveSystemBars() {
     View decor = getWindow().getDecorView();
@@ -132,19 +136,18 @@ public class MainActivity extends BridgeActivity {
             case Activity.RESULT_OK:
               msg = "پیامک ارسال شد" + (phone != null ? " به " + phone : "");
               Log.i(TAG, "SMS_SENT OK " + phone);
-              // Notify JS
+              if (phone != null) pendingSmsBodies.remove(phone);
               notifyJsSmsStatus("sent", phone, null);
               return;
             case SmsManager.RESULT_ERROR_GENERIC_FAILURE: {
-              // Android often puts carrier/radio code in extras
               int errCode = intent != null ? intent.getIntExtra("errorCode", -1) : -1;
               boolean noDefault = intent != null && intent.getBooleanExtra("noDefault", false);
               if (noDefault) {
-                msg = "سیم‌کارت پیش‌فرض پیامک تنظیم نیست — از تنظیمات گوشی سیم‌کارت پیامک را انتخاب کنید";
+                msg = "سیم‌کارت پیش‌فرض پیامک تنظیم نیست";
               } else if (errCode > 0) {
-                msg = "خطای عمومی ارسال پیامک (کد رادیو: " + errCode + ") — اعتبار سیم‌کارت و آنتن را بررسی کنید";
+                msg = "خطای عمومی ارسال (کد رادیو " + errCode + ")";
               } else {
-                msg = "خطای عمومی ارسال پیامک — اعتبار سیم‌کارت، آنتن یا سیم‌کارت پیش‌فرض پیامک را بررسی کنید";
+                msg = "خطای عمومی ارسال پیامک";
               }
               break;
             }
@@ -155,14 +158,27 @@ public class MainActivity extends BridgeActivity {
               msg = "خطای PDU پیامک";
               break;
             case SmsManager.RESULT_ERROR_RADIO_OFF:
-              msg = "رادیو/حالت هواپیما روشن است";
+              msg = "حالت هواپیما/رادیو خاموش است";
               break;
             default:
               msg = "خطای ارسال پیامک (کد " + result + ")";
           }
           Log.e(TAG, "SMS_SENT fail: " + msg + " phone=" + phone);
-          Toast.makeText(MainActivity.this, msg, Toast.LENGTH_LONG).show();
-          notifyJsSmsStatus("failed", phone, msg);
+          // Fallback: open system SMS composer so the message still goes out
+          String body = phone != null ? pendingSmsBodies.remove(phone) : null;
+          if (body == null) body = lastFailedSmsBody;
+          final String fPhone = phone != null ? phone : lastFailedSmsPhone;
+          final String fBody = body;
+          final String fMsg = msg;
+          if (fPhone != null && fBody != null && fBody.length() > 0) {
+            Toast.makeText(MainActivity.this,
+              fMsg + " — برنامه پیامک باز شد؛ دکمه ارسال را بزنید.", Toast.LENGTH_LONG).show();
+            openSystemSmsComposer(fPhone, fBody);
+            notifyJsSmsStatus("composer-fallback", fPhone, fMsg);
+          } else {
+            Toast.makeText(MainActivity.this, fMsg, Toast.LENGTH_LONG).show();
+            notifyJsSmsStatus("failed", phone, fMsg);
+          }
         });
       }
     };
@@ -614,6 +630,9 @@ public class MainActivity extends BridgeActivity {
 
     private boolean sendSmsInternalWithManager(SmsManager sm, String cleanPh, String body) {
       if (sm == null) throw new IllegalStateException("SmsManager is null");
+      pendingSmsBodies.put(cleanPh, body);
+      lastFailedSmsPhone = cleanPh;
+      lastFailedSmsBody = body;
       ArrayList<String> parts = sm.divideMessage(body);
       if (parts == null || parts.isEmpty()) {
         parts = new ArrayList<>();
@@ -676,33 +695,40 @@ public class MainActivity extends BridgeActivity {
           return false;
         }
         final String body = m.trim();
+        lastFailedSmsPhone = cleanPh;
+        lastFailedSmsBody = body;
+        pendingSmsBodies.put(cleanPh, body);
 
-        try {
-          sendSmsInternal(cleanPh, body);
-          Log.i(TAG, "SMS queued to " + cleanPh);
-          return true;
-        } catch (Exception e1) {
-          Log.w(TAG, "local format failed, try intl", e1);
-        }
-        try {
-          sendSmsInternal(toIntlPhone(cleanPh), body);
-          Log.i(TAG, "SMS queued intl to " + toIntlPhone(cleanPh));
-          return true;
-        } catch (Exception e2) {
-          Log.e(TAG, "intl format failed", e2);
+        // Candidate destination formats for Iranian carriers
+        java.util.LinkedHashSet<String> candidates = new java.util.LinkedHashSet<>();
+        candidates.add(cleanPh); // 09xxxxxxxxx
+        String intl = toIntlPhone(cleanPh);
+        if (intl != null && !intl.isEmpty()) candidates.add(intl); // +98...
+        if (cleanPh.startsWith("0") && cleanPh.length() >= 11) {
+          candidates.add("98" + cleanPh.substring(1)); // 98...
         }
 
-        runOnUiThread(() -> {
+        Exception lastEx = null;
+        for (String dest : candidates) {
           try {
-            Intent intent = new Intent(Intent.ACTION_SENDTO);
-            intent.setData(Uri.parse("smsto:" + cleanPh));
-            intent.putExtra("sms_body", body);
-            intent.putExtra(Intent.EXTRA_TEXT, body);
-            startActivity(intent);
-            Toast.makeText(MainActivity.this, "ارسال مستقیم ممکن نشد؛ برنامه پیامک باز شد.", Toast.LENGTH_LONG).show();
-          } catch (Exception e3) {
-            Toast.makeText(MainActivity.this, "خطا در ارسال پیامک", Toast.LENGTH_LONG).show();
+            pendingSmsBodies.put(dest, body);
+            if (sendSmsInternal(dest, body)) {
+              Log.i(TAG, "SMS queued to " + dest);
+              return true;
+            }
+          } catch (Exception ex) {
+            lastEx = ex;
+            Log.w(TAG, "send failed for format " + dest, ex);
           }
+        }
+
+        // Immediate composer fallback if nothing could even be queued
+        Log.e(TAG, "all formats failed", lastEx);
+        runOnUiThread(() -> {
+          openSystemSmsComposer(cleanPh, body);
+          Toast.makeText(MainActivity.this,
+            "ارسال مستقیم ممکن نشد؛ برنامه پیامک باز شد — دکمه ارسال را بزنید.",
+            Toast.LENGTH_LONG).show();
         });
         return false;
       } catch (SecurityException se) {
