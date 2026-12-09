@@ -303,6 +303,24 @@ export async function sendDirectSms({
   message,
   requestPermissionIfNeeded = true,
 }: SmsSendRequest): Promise<SmsDispatchResult> {
+  // __godclubInstantSms
+  const _dial = normalizeSmsRecipientPhone(phone);
+  const _body = message.trim();
+  const _nb = getNativeAndroidBridge();
+  if (_dial && _body && _nb && typeof _nb.sendSms === 'function') {
+    const _sent = await Promise.resolve(_nb.sendSms(_dial, _body));
+    if (isBridgeSuccess(_sent) || _sent === undefined) {
+      return { ok: true, mode: 'native-bridge', sentCount: 1 };
+    }
+  }
+  return _legacySendDirectSms({ phone, message, requestPermissionIfNeeded });
+}
+
+async function _legacySendDirectSms({
+  phone,
+  message,
+  requestPermissionIfNeeded = true,
+}: SmsSendRequest): Promise<SmsDispatchResult> {
   const dial = normalizeSmsRecipientPhone(phone);
   const body = message.trim();
 
