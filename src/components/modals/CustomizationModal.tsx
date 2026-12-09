@@ -2728,7 +2728,7 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
 
           {activeTab === 'data' && (
             <>
-              {/* مرکز یکپارچه پشتیبان، بازیابی، کپی و پیست CSV */}
+              {/* مرکز یکپارچه پشتیبان، بازیابی، کپی و پیست CSV با تمام جزئیات */}
               <section className="space-y-2.5">
                 {(() => {
                   const roleMap = new Map<string, any>();
@@ -2747,46 +2747,55 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
                   const boxes = [
                     {
                       kind: 'members' as const,
-                      title: '۱. بانک اعضا و مانده حساب',
+                      title: '۱. بانک اعضا، مانده حساب و تراکنش‌ها',
                       count: toPersianDigits(cafeMembers.length) + ' عضو',
                       fileName: 'GodClub-Members.csv',
-                      label: 'بانک اعضا و مانده حساب',
+                      label: 'بانک اعضا و تراکنش‌ها',
                       rows: [
-                        ['Name', 'Mob', 'Gender', 'BirthDate', 'Balance', 'Des', 'ID'],
-                        ...cafeMembers.map((m) => [m.name, (m.phones && m.phones.length ? m.phones.join(', ') : m.phone) || '', m.gender || '', m.birthDate || '', m.accountBalance ?? 0, m.notes || '', m.id]),
+                        ['Name', 'Mob', 'Gender', 'BirthDate', 'Balance', 'Des', 'ID', 'FullJSON'],
+                        ...cafeMembers.map((m) => [
+                          m.name,
+                          (m.phones && m.phones.length ? m.phones.join(', ') : m.phone) || '',
+                          m.gender || '',
+                          m.birthDate || '',
+                          m.accountBalance ?? 0,
+                          m.notes || '',
+                          m.id,
+                          JSON.stringify(m),
+                        ]),
                       ],
                     },
                     {
                       kind: 'menu' as const,
-                      title: '۲. منوی کافه',
+                      title: '۲. منوی کافه (با تمام جزئیات)',
                       count: toPersianDigits(cafeMenu.length) + ' آیتم',
                       fileName: 'GodClub-CafeMenu.csv',
                       label: 'منوی کافه',
                       rows: [
-                        ['Name', 'Category', 'Price', 'ID'],
-                        ...cafeMenu.map((item) => [item.name, item.category, item.price, item.id]),
+                        ['Name', 'Category', 'Price', 'ID', 'FullJSON'],
+                        ...cafeMenu.map((item) => [item.name, item.category, item.price, item.id, JSON.stringify(item)]),
                       ],
                     },
                     {
                       kind: 'scenarios' as const,
-                      title: '۳. سناریوها',
+                      title: '۳. سناریوها (با تنظیمات و نقش‌ها)',
                       count: toPersianDigits(scenarios.length) + ' سناریو',
                       fileName: 'GodClub-Scenarios.csv',
                       label: 'سناریوها',
                       rows: [
-                        ['ID', 'Name', 'Description', 'RolesJSON'],
-                        ...scenarios.map((s) => [s.id, s.name, s.description || '', JSON.stringify(s.roles || [])]),
+                        ['ID', 'Name', 'Description', 'RolesJSON', 'FullJSON'],
+                        ...scenarios.map((s) => [s.id, s.name, s.description || '', JSON.stringify(s.roles || []), JSON.stringify(s)]),
                       ],
                     },
                     {
                       kind: 'roles' as const,
-                      title: '۴. بانک نقش‌ها',
+                      title: '۴. بانک نقش‌ها (کامل)',
                       count: toPersianDigits(allRolesList.length) + ' نقش',
                       fileName: 'GodClub-RoleBank.csv',
                       label: 'بانک نقش‌ها',
                       rows: [
-                        ['ID', 'Name', 'Team', 'Description'],
-                        ...allRolesList.map((r: any) => [r.id, r.name, r.team, r.description || '']),
+                        ['ID', 'Name', 'Team', 'Description', 'FullJSON'],
+                        ...allRolesList.map((r: any) => [r.id, r.name, r.team, r.description || '', JSON.stringify(r)]),
                       ],
                     },
                   ];
@@ -2822,7 +2831,7 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
                           onClick={async () => {
                             await copyTextToClipboard(toCsvString(box.rows));
                             triggerHaptic('confirm', preferences.hapticFeedbackEnabled);
-                            setAudioStatusMsg('اطلاعات «' + box.label + '» در حافظه کپی شد؛ آماده ارسال است.');
+                            setAudioStatusMsg('اطلاعات کامل «' + box.label + '» در حافظه کپی شد.');
                           }}
                           className="min-h-10 px-1.5 rounded-xl border border-slate-300 dark:border-white/15 bg-white dark:bg-[#121620] hover:bg-slate-100 dark:hover:bg-white/10 text-slate-800 dark:text-slate-200 font-extrabold text-[0.6875rem] inline-flex items-center justify-center gap-1 cursor-pointer"
                         >
@@ -2833,11 +2842,14 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
                           type="button"
                           onClick={async () => {
                             try {
-                              const clipText = await navigator.clipboard.readText();
+                              const nb = (window as any).GodClubAndroid;
+                              const clipText = nb && typeof nb.readClipboardText === 'function'
+                                ? nb.readClipboardText()
+                                : await navigator.clipboard.readText();
                               if (!clipText || !clipText.trim()) { setAudioStatusMsg('حافظه کلیپ‌بورد خالی است.'); return; }
-                              applyImportedCsvByKind(box.kind, clipText.replace(/^﻿/, ''));
+                              applyImportedCsvByKind(box.kind, clipText.replace(/^\uFEFF/, ''));
                             } catch (e: any) {
-                              setAudioStatusMsg(e?.message || 'متن کپی‌شده در حافظه معتبر نیست یا دسترسی کلیپ‌بورد داده نشد.');
+                              setAudioStatusMsg(e?.message || 'متن کپی‌شده در حافظه معتبر نیست.');
                             }
                           }}
                           className="min-h-10 px-1.5 rounded-xl border border-amber-500/45 bg-amber-500/12 hover:bg-amber-500/20 text-amber-800 dark:text-amber-200 font-extrabold text-[0.6875rem] inline-flex items-center justify-center gap-1 cursor-pointer"
