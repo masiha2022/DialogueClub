@@ -52,6 +52,8 @@ public class MainActivity extends BridgeActivity {
   private static final String TAG = "GodClub";
   private static final String ACTION_SMS_SENT = "ir.dialogueclub.godclub.SMS_SENT";
   private final AtomicInteger smsReqSeq = new AtomicInteger(1000);
+  private final java.util.concurrent.ExecutorService smsExecutor =
+      java.util.concurrent.Executors.newSingleThreadExecutor();
   private String pendingFileCb = null;
   private int permAttemptCount = 0;
   private boolean openedSettingsForPerm = false;
@@ -506,12 +508,23 @@ public class MainActivity extends BridgeActivity {
       };
 
       try {
-        IntentFilter filter = new IntentFilter(token);
-        if (Build.VERSION.SDK_INT >= 33) {
-          registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED);
-        } else {
-          registerReceiver(receiver, filter);
-        }
+        // registerReceiver must run on main thread on many OEMs
+        final CountDownLatch regLatch = new CountDownLatch(1);
+        runOnUiThread(() -> {
+          try {
+            IntentFilter filter = new IntentFilter(token);
+            if (Build.VERSION.SDK_INT >= 33) {
+              registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED);
+            } else {
+              registerReceiver(receiver, filter);
+            }
+          } catch (Exception e) {
+            Log.e(TAG, "registerReceiver", e);
+          } finally {
+            regLatch.countDown();
+          }
+        });
+        regLatch.await(2, TimeUnit.SECONDS);
 
         ArrayList<PendingIntent> sentIntents = new ArrayList<>(partCount);
         for (int i = 0; i < partCount; i++) {
@@ -531,7 +544,7 @@ public class MainActivity extends BridgeActivity {
         }
 
         // Wait for modem result. Stay on bridge thread intentionally.
-        boolean completed = latch.await(12, TimeUnit.SECONDS);
+        boolean completed = latch.await(4, TimeUnit.SECONDS);
         if (!completed) {
           Log.e(TAG, "SMS timeout waiting radio ack phone=" + phone);
           return false;
@@ -548,10 +561,114 @@ public class MainActivity extends BridgeActivity {
         Log.e(TAG, "SMS send exception", e);
         return false;
       } finally {
-        try { unregisterReceiver(receiver); } catch (Exception ignored) {}
+        try {
+          runOnUiThread(() -> {
+            try { unregisterReceiver(receiver); } catch (Exception ignored) {}
+          });
+        } catch (Exception ignored) {}
       }
     }
 
+
+    private void evalSmsResult(String callbackId, boolean ok, String message) {
+      if (callbackId == null || callbackId.length() == 0) return;
+      final String safeMsg = message == null ? "" :
+          message.replace("\\", "\\\\").replace("'", "\\'").replace("\n", " ").replace("\r", " ");
+      final String js = "(function(){try{"
+          + "var cb=window['" + callbackId + "'];"
+          + "if(typeof cb==='function'){cb(" + (ok ? "true" : "false") + ",'" + safeMsg + "');}"
+          + "}catch(e){}})();";
+      runOnUiThread(() -> {
+        try {
+          if (MainActivity.this.bridge != null && MainActivity.this.bridge.getWebView() != null) {
+            MainActivity.this.bridge.getWebView().evaluateJavascript(js, null);
+          }
+        } catch (Exception e) {
+          Log.w(TAG, "evalSmsResult", e);
+        }
+      });
+    }
+
+    /**
+     * Preferred API: non-blocking. JS passes a window callback name.
+     * Example JS: window._sms_cb_1 = (ok,msg)=>{...}; GodClubAndroid.sendSmsAsync(phone, body, '_sms_cb_1');
+     */
+    @JavascriptInterface
+    public void sendSmsAsync(String ph, String m, String callbackId) {
+      final String phone = cleanPhoneNumber(ph);
+      final String body = m == null ? "" : m.trim();
+      final String cb = callbackId == null ? "" : callbackId;
+
+      smsExecutor.execute(() -> {
+        try {
+          if (!hasSmsPermission()) {
+            runOnUiThread(() -> {
+              ActivityCompat.requestPermissions(
+                  MainActivity.this,
+                  new String[]{ Manifest.permission.SEND_SMS, Manifest.permission.READ_PHONE_STATE },
+                  103
+              );
+              Toast.makeText(MainActivity.this,
+                  "مجوز ارسال پیامک لازم است — اجازه دهید و دوباره بفرستید.",
+                  Toast.LENGTH_LONG).show();
+            });
+            evalSmsResult(cb, false, "مجوز SEND_SMS لازم است");
+            return;
+          }
+          if (phone.length() < 8) {
+            evalSmsResult(cb, false, "شماره نامعتبر است");
+            return;
+          }
+          if (body.isEmpty()) {
+            evalSmsResult(cb, false, "متن پیام خالی است");
+            return;
+          }
+
+          int subId = resolveSmsSubscriptionId();
+          if (subId == SubscriptionManager.INVALID_SUBSCRIPTION_ID) {
+            runOnUiThread(() -> Toast.makeText(MainActivity.this,
+                "سیم‌کارت پیش‌فرض پیامک را روی یک سیم مشخص بگذارید (نه «هر بار بپرس»).",
+                Toast.LENGTH_LONG).show());
+            evalSmsResult(cb, false, "سیم‌کارت پیش‌فرض پیامک تنظیم نیست");
+            return;
+          }
+
+          String[] candidates;
+          if (phone.startsWith("0") && phone.length() >= 11) {
+            candidates = new String[]{ phone, "+98" + phone.substring(1), "98" + phone.substring(1) };
+          } else {
+            candidates = new String[]{ phone };
+          }
+
+          for (String dest : candidates) {
+            try {
+              if (sendDirectConfirmed(dest, body)) {
+                Log.i(TAG, "SMS CONFIRMED async -> " + dest);
+                evalSmsResult(cb, true, "ارسال تأیید شد");
+                return;
+              }
+            } catch (Exception e) {
+              Log.w(TAG, "async candidate fail " + dest, e);
+            }
+          }
+
+          runOnUiThread(() -> Toast.makeText(MainActivity.this,
+              "پیامک توسط شبکه تأیید نشد. اعتبار، آنتن و سیم پیش‌فرض پیامک را بررسی کنید.",
+              Toast.LENGTH_LONG).show());
+          evalSmsResult(cb, false, "پیامک توسط شبکه تأیید نشد");
+        } catch (Exception e) {
+          Log.e(TAG, "sendSmsAsync", e);
+          evalSmsResult(cb, false, e.getMessage() != null ? e.getMessage() : "خطای ارسال");
+        }
+      });
+    }
+
+
+    /**
+     * Sync API — returns immediately after queueing.
+     * Must NOT block the WebView/JS bridge thread (that was the UI freeze).
+     * Real radio result is shown via Toast; prefer sendSmsAsync for JS callbacks.
+     */
     @JavascriptInterface
     public boolean sendSms(String ph, String m) {
       try {
@@ -559,10 +676,7 @@ public class MainActivity extends BridgeActivity {
           runOnUiThread(() -> {
             ActivityCompat.requestPermissions(
                 MainActivity.this,
-                new String[]{
-                    Manifest.permission.SEND_SMS,
-                    Manifest.permission.READ_PHONE_STATE
-                },
+                new String[]{ Manifest.permission.SEND_SMS, Manifest.permission.READ_PHONE_STATE },
                 103
             );
             Toast.makeText(MainActivity.this,
@@ -585,37 +699,46 @@ public class MainActivity extends BridgeActivity {
         }
         final String body = m.trim();
 
-        int subId = resolveSmsSubscriptionId();
+        final int subId = resolveSmsSubscriptionId();
         if (subId == SubscriptionManager.INVALID_SUBSCRIPTION_ID) {
           runOnUiThread(() -> Toast.makeText(MainActivity.this,
-              "سیم‌کارت پیامک پیدا نشد. در تنظیمات گوشی، سیم‌کارت پیش‌فرض پیامک را روی یک سیم مشخص بگذارید (نه «هر بار بپرس»).",
+              "سیم‌کارت پیش‌فرض پیامک را روی یک سیم مشخص بگذارید (نه «هر بار بپرس»).",
               Toast.LENGTH_LONG).show());
           return false;
         }
 
-        // Try local 09… then +98… — only true if radio ACKs
-        String[] candidates;
-        if (phone.startsWith("0") && phone.length() >= 11) {
-          candidates = new String[]{ phone, "+98" + phone.substring(1), "98" + phone.substring(1) };
-        } else {
-          candidates = new String[]{ phone };
-        }
-
-        for (String dest : candidates) {
-          try {
-            if (sendDirectConfirmed(dest, body)) {
-              Log.i(TAG, "SMS CONFIRMED -> " + dest);
-              return true;
-            }
-          } catch (Exception e) {
-            Log.w(TAG, "candidate failed " + dest, e);
+        // Queue on background worker — return right away (no freeze)
+        smsExecutor.execute(() -> {
+          boolean ok = false;
+          String[] candidates;
+          if (phone.startsWith("0") && phone.length() >= 11) {
+            candidates = new String[]{ phone, "+98" + phone.substring(1), "98" + phone.substring(1) };
+          } else {
+            candidates = new String[]{ phone };
           }
-        }
-
-        runOnUiThread(() -> Toast.makeText(MainActivity.this,
-            "پیامک توسط شبکه تأیید نشد. اعتبار سیم‌کارت، آنتن و سیم پیش‌فرض پیامک را بررسی کنید.",
-            Toast.LENGTH_LONG).show());
-        return false;
+          for (String dest : candidates) {
+            try {
+              if (sendDirectConfirmed(dest, body)) {
+                ok = true;
+                Log.i(TAG, "SMS CONFIRMED -> " + dest);
+                break;
+              }
+            } catch (Exception e) {
+              Log.w(TAG, "sendSms bg fail " + dest, e);
+            }
+          }
+          final boolean fok = ok;
+          runOnUiThread(() -> {
+            if (fok) {
+              Toast.makeText(MainActivity.this, "پیامک ارسال شد", Toast.LENGTH_SHORT).show();
+            } else {
+              Toast.makeText(MainActivity.this,
+                  "پیامک توسط شبکه تأیید نشد. اعتبار، آنتن و سیم پیش‌فرض پیامک را بررسی کنید.",
+                  Toast.LENGTH_LONG).show();
+            }
+          });
+        });
+        return true; // accepted into send queue (UI stays responsive)
       } catch (SecurityException se) {
         runOnUiThread(() -> Toast.makeText(MainActivity.this,
             "مجوز SEND_SMS داده نشده. تنظیمات → برنامه‌ها → GodClub → مجوزها",
@@ -629,6 +752,7 @@ public class MainActivity extends BridgeActivity {
       }
     }
 
+
     @JavascriptInterface
     public boolean sendBatchSms(String json) {
       try {
@@ -636,42 +760,62 @@ public class MainActivity extends BridgeActivity {
           runOnUiThread(() -> {
             ActivityCompat.requestPermissions(
                 MainActivity.this,
-                new String[]{
-                    Manifest.permission.SEND_SMS,
-                    Manifest.permission.READ_PHONE_STATE
-                },
+                new String[]{ Manifest.permission.SEND_SMS, Manifest.permission.READ_PHONE_STATE },
                 104
             );
             Toast.makeText(MainActivity.this, "مجوز ارسال پیامک لازم است", Toast.LENGTH_LONG).show();
           });
           return false;
         }
-        JSONArray a = new JSONArray(json);
-        int successCount = 0;
-        for (int i = 0; i < a.length(); i++) {
-          JSONObject o = a.getJSONObject(i);
-          if (sendSms(o.optString("phone", ""), o.optString("message", ""))) {
-            successCount++;
+        final JSONArray a = new JSONArray(json);
+        if (a.length() == 0) return false;
+
+        // Entire batch on background thread — never block JS bridge
+        smsExecutor.execute(() -> {
+          int successCount = 0;
+          for (int i = 0; i < a.length(); i++) {
+            try {
+              JSONObject o = a.getJSONObject(i);
+              String phone = cleanPhoneNumber(o.optString("phone", ""));
+              String body = o.optString("message", "").trim();
+              if (phone.length() < 8 || body.isEmpty()) continue;
+
+              String[] candidates;
+              if (phone.startsWith("0") && phone.length() >= 11) {
+                candidates = new String[]{ phone, "+98" + phone.substring(1), "98" + phone.substring(1) };
+              } else {
+                candidates = new String[]{ phone };
+              }
+              boolean oneOk = false;
+              for (String dest : candidates) {
+                try {
+                  if (sendDirectConfirmed(dest, body)) {
+                    oneOk = true;
+                    break;
+                  }
+                } catch (Exception ignored) {}
+              }
+              if (oneOk) successCount++;
+              if (i < a.length() - 1) {
+                try { Thread.sleep(500); } catch (InterruptedException ie) { Thread.currentThread().interrupt(); }
+              }
+            } catch (Exception e) {
+              Log.w(TAG, "batch item fail", e);
+            }
           }
-          if (i < a.length() - 1) {
-            try { Thread.sleep(600); } catch (InterruptedException ie) { Thread.currentThread().interrupt(); }
-          }
-        }
-        final int fs = successCount;
-        final int total = a.length();
-        runOnUiThread(() -> {
-          if (fs == 0) {
-            Toast.makeText(MainActivity.this,
-                "هیچ پیامکی توسط شبکه تأیید نشد", Toast.LENGTH_LONG).show();
-          } else if (fs < total) {
-            Toast.makeText(MainActivity.this,
-                fs + " از " + total + " پیامک تأیید شد", Toast.LENGTH_LONG).show();
-          } else {
-            Toast.makeText(MainActivity.this,
-                total + " پیامک ارسال و تأیید شد", Toast.LENGTH_SHORT).show();
-          }
+          final int fs = successCount;
+          final int total = a.length();
+          runOnUiThread(() -> {
+            if (fs == 0) {
+              Toast.makeText(MainActivity.this, "هیچ پیامکی توسط شبکه تأیید نشد", Toast.LENGTH_LONG).show();
+            } else if (fs < total) {
+              Toast.makeText(MainActivity.this, fs + " از " + total + " پیامک تأیید شد", Toast.LENGTH_LONG).show();
+            } else {
+              Toast.makeText(MainActivity.this, total + " پیامک ارسال شد", Toast.LENGTH_SHORT).show();
+            }
+          });
         });
-        return successCount > 0;
+        return true; // batch accepted into queue
       } catch (Exception e) {
         runOnUiThread(() -> Toast.makeText(MainActivity.this,
             "خطا در ارسال گروهی", Toast.LENGTH_LONG).show());

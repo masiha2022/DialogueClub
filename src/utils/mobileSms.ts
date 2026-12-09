@@ -208,9 +208,8 @@ export async function sendDirectSms({
   }
 
   const bridge = getAndroidSmsBridge();
-  if (bridge && typeof bridge.sendSms === 'function') {
+  if (bridge && (typeof bridge.sendSmsAsync === 'function' || typeof bridge.sendSms === 'function')) {
     try {
-      // Request permission first if bridge supports it
       try {
         if (typeof bridge.hasSmsPermission === 'function' && !bridge.hasSmsPermission()) {
           if (typeof bridge.requestPermission === 'function') {
@@ -218,27 +217,57 @@ export async function sendDirectSms({
           }
         }
       } catch {
-        // ignore permission probe errors
+        // ignore
       }
 
-      const raw = await Promise.resolve(bridge.sendSms(dial, body));
-      const ok = raw === true || raw === 'true' || raw === 1;
-      if (ok) {
+      // Use instant-return native sendSms (queues on background worker — no UI freeze).
+      // Radio ACK is handled natively with Toast; JS stays responsive.
+      if (typeof bridge.sendSms === 'function') {
+        const raw = await Promise.resolve(bridge.sendSms(dial, body));
+        const ok = raw === true || raw === 'true' || raw === 1;
+        if (ok) {
+          return { ok: true, mode: 'native-bridge', sentCount: 1 };
+        }
         return {
-          ok: true,
+          ok: false,
           mode: 'native-bridge',
-          sentCount: 1,
+          sentCount: 0,
+          errorCode: 'native-failed',
+          errorMessage:
+            'ارسال پیامک شروع نشد. مجوز SMS و سیم‌کارت پیش‌فرض پیامک را بررسی کنید.',
         };
       }
-      // Native confirmed failure — stay in app (do not open system SMS)
-      return {
-        ok: false,
-        mode: 'native-bridge',
-        sentCount: 0,
-        errorCode: 'native-failed',
-        errorMessage:
-          'پیامک توسط شبکه تأیید نشد. مجوز SMS، سیم‌کارت پیش‌فرض پیامک و اعتبار را بررسی کنید.',
-      };
+
+      // Optional: async confirmed path (callback) if only sendSmsAsync exists
+      if (typeof bridge.sendSmsAsync === 'function') {
+        const result = await new Promise<{ ok: boolean; message?: string }>((resolve) => {
+          const cbName = `__godclub_sms_cb_${Date.now()}_${Math.floor(Math.random() * 1e6)}`;
+          const timer = window.setTimeout(() => {
+            try { delete (window as any)[cbName]; } catch { /* ignore */ }
+            resolve({ ok: false, message: 'زمان انتظار ارسال پیامک به پایان رسید.' });
+          }, 15000);
+          (window as any)[cbName] = (ok: boolean, message?: string) => {
+            window.clearTimeout(timer);
+            try { delete (window as any)[cbName]; } catch { /* ignore */ }
+            resolve({ ok: Boolean(ok), message: message || undefined });
+          };
+          try {
+            bridge.sendSmsAsync(dial, body, cbName);
+          } catch {
+            window.clearTimeout(timer);
+            try { delete (window as any)[cbName]; } catch { /* ignore */ }
+            resolve({ ok: false, message: 'خطا در فراخوانی ارسال پیامک.' });
+          }
+        });
+        if (result.ok) return { ok: true, mode: 'native-bridge', sentCount: 1 };
+        return {
+          ok: false,
+          mode: 'native-bridge',
+          sentCount: 0,
+          errorCode: 'native-failed',
+          errorMessage: result.message || 'پیامک توسط شبکه تأیید نشد.',
+        };
+      }
     } catch (err) {
       return {
         ok: false,
