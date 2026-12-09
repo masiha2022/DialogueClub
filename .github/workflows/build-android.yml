@@ -36,21 +36,22 @@ jobs:
           accept-android-sdk-licenses: true
           packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
 
-      - name: Install Dependencies & Fix Settings Tab
+      - name: Install Dependencies & Upgrade Backup Details
         run: |
           npm install --legacy-peer-deps --no-audit --no-fund
           npm install @capacitor/device@^6.0.1 capacitor-native-settings@^6.0.1 --legacy-peer-deps --no-audit --no-fund
-          if [ -f "scripts/fix-black-screen.mjs" ]; then
-            npx tsx scripts/fix-black-screen.mjs
-            rm -f scripts/fix-black-screen.mjs
+          if [ -f "scripts/upgrade-full-backup.mjs" ]; then
+            npx tsx scripts/upgrade-full-backup.mjs
+            rm -f scripts/upgrade-full-backup.mjs
             git config user.name "github-actions[bot]"
             git config user.email "github-actions[bot]@https://github.com"
             git add -A
             if ! git diff --cached --quiet; then
-              git commit -m "fix: resolve black screen in backup tab and compute all scenario roles"
+              git commit -m "feat: full detail backup, direct Google Drive picker, and native clipboard paste"
               git push
             fi
           fi
+
 
 
 
