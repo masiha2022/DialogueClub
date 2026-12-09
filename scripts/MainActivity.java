@@ -331,6 +331,7 @@ public class MainActivity extends BridgeActivity {
     }
 
 
+
     @JavascriptInterface
     public boolean sendBatchSms(String json) {
       try {
