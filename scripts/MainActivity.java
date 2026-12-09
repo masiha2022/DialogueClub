@@ -2,7 +2,6 @@ package ir.dialogueclub.godclub;
 
 import android.Manifest;
 import android.app.Activity;
-import android.content.ActivityNotFoundException;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
@@ -13,6 +12,7 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.provider.DocumentsContract;
 import android.provider.Settings;
 import android.telephony.SmsManager;
 import android.util.Base64;
@@ -116,7 +116,7 @@ public class MainActivity extends BridgeActivity {
             String b64 = Base64.encodeToString(bos.toByteArray(), Base64.NO_WRAP);
             runOnUiThread(() -> bridge.getWebView().evaluateJavascript("window['" + cb + "'] && window['" + cb + "'](true, new TextDecoder().decode(Uint8Array.from(atob('" + b64 + "'), c => c.charCodeAt(0))).replace(/^\\uFEFF/, ''))", null));
           } catch (Exception e) {
-            runOnUiThread(() -> bridge.getWebView().evaluateJavascript("window['" + cb + "'] && window['" + cb + "'](false, 'خطا در خواندن فایل از Google Drive.')", null));
+            runOnUiThread(() -> bridge.getWebView().evaluateJavascript("window['" + cb + "'] && window['" + cb + "'](false, 'خطا در خواندن فایل.')", null));
           }
         }).start();
       } else {
@@ -219,18 +219,13 @@ public class MainActivity extends BridgeActivity {
     public void openDocument(String cbId) {
       pendingFileCb = cbId;
       runOnUiThread(() -> {
-        try {
-          Intent drivePick = new Intent(Intent.ACTION_GET_CONTENT);
-          drivePick.addCategory(Intent.CATEGORY_OPENABLE);
-          drivePick.setType("*/*");
-          drivePick.setPackage("com.google.android.apps.docs");
-          startActivityForResult(drivePick, 302);
-        } catch (ActivityNotFoundException anf) {
-          Intent fallback = new Intent(Intent.ACTION_OPEN_DOCUMENT);
-          fallback.addCategory(Intent.CATEGORY_OPENABLE);
-          fallback.setType("*/*");
-          startActivityForResult(fallback, 302);
+        Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        i.addCategory(Intent.CATEGORY_OPENABLE);
+        i.setType("*/*");
+        if (Build.VERSION.SDK_INT >= 26) {
+          i.putExtra(DocumentsContract.EXTRA_INITIAL_URI, Uri.parse("content://com.google.android.apps.docs.storage/document/acc%3D1%3Bdoc%3Droot"));
         }
+        startActivityForResult(i, 302);
       });
     }
 
