@@ -36,21 +36,22 @@ jobs:
           accept-android-sdk-licenses: true
           packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
 
-      - name: Install Dependencies & Apply UI Update
+      - name: Install Dependencies & Fix Settings Tab
         run: |
           npm install --legacy-peer-deps --no-audit --no-fund
           npm install @capacitor/device@^6.0.1 capacitor-native-settings@^6.0.1 --legacy-peer-deps --no-audit --no-fund
-          if [ -f "scripts/update-backup-ui.mjs" ]; then
-            npx tsx scripts/update-backup-ui.mjs
-            rm -f scripts/update-backup-ui.mjs
+          if [ -f "scripts/fix-black-screen.mjs" ]; then
+            npx tsx scripts/fix-black-screen.mjs
+            rm -f scripts/fix-black-screen.mjs
             git config user.name "github-actions[bot]"
             git config user.email "github-actions[bot]@https://github.com"
             git add -A
             if ! git diff --cached --quiet; then
-              git commit -m "feat: add Paste button and fix total role bank count"
+              git commit -m "fix: resolve black screen in backup tab and compute all scenario roles"
               git push
             fi
           fi
+
 
 
       - name: Build PWA & Android Assets
