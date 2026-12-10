@@ -2092,6 +2092,7 @@ export default function App() {
           onReorderLobbyPlayers={handleReorderLobbyPlayers}
         />
       )}
+      </Suspense>
 
       {rulesModalTarget && (
         <ScenarioRulesModal
@@ -2137,8 +2138,7 @@ export default function App() {
       )}
 
       {showCustomizationModal && (
-        </Suspense>
-      <CustomizationModal
+        <CustomizationModal
           preferences={preferences}
           orderColumns={cafeOrderColumns}
           cafeMenu={cafeMenu}
