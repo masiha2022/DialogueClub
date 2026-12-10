@@ -1,3 +1,8 @@
+/**
+ * Google Sheets/Drive helpers — OPTIONAL backup & colleague share only.
+ * Not required for daily play. Local device storage remains source of truth.
+ * @see offlineFirst.ts
+ */
 import { CafeMember } from '../types/game';
 import {
   findMemberCsvColumnIndices,

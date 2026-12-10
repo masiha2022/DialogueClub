@@ -1,23 +1,9 @@
 @media (prefers-reduced-motion: no-preference) {
-  .gc-screen-enter {
-    animation: gc-fade-up 220ms ease-out;
-  }
-  .gc-modal-enter {
-    animation: gc-fade-up 180ms ease-out;
-  }
-  .gc-tap-scale:active {
-    transform: scale(0.98);
-    transition: transform 80ms ease-out;
-  }
+  .gc-screen-enter { animation: gc-fade-up 220ms ease-out; }
+  .gc-modal-enter { animation: gc-fade-up 180ms ease-out; }
+  .gc-tap-scale:active { transform: scale(0.98); transition: transform 80ms ease-out; }
 }
-
 @keyframes gc-fade-up {
-  from {
-    opacity: 0;
-    transform: translateY(8px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
 }

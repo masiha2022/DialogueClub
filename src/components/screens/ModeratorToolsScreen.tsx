@@ -65,7 +65,7 @@ export const ModeratorToolsScreen: React.FC<ModeratorToolsScreenProps> = ({
   const hasPlayedLastWordsBellRef = useRef<boolean>(false);
 
   // Keep phone screen awake while using timer and night audio
-  useWakeLock(true);
+  useWakeLock(isRunning || isAmbientPlaying);
 
   useEffect(() => {
     setAmbientVolume(preferences.nightVolume);

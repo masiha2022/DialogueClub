@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 
 interface WakeLockSentinelLike {
   released: boolean;
@@ -13,64 +13,70 @@ interface NavigatorWithWakeLock {
 }
 
 /**
- * Keeps the mobile screen awake during Role Reveal and Moderator Console sessions
- * using the standard Screen Wake Lock API, gracefully ignoring unsupported browsers.
+ * Keep screen awake only while `enabled` is true (timer running / night audio).
+ * Releases on disable, tab hide, and unmount to save battery.
  */
 export function useWakeLock(enabled: boolean) {
-  const [isActive, setIsActive] = useState(false);
   const sentinelRef = useRef<WakeLockSentinelLike | null>(null);
 
   useEffect(() => {
-    const nav = typeof navigator !== 'undefined' ? (navigator as unknown as NavigatorWithWakeLock) : null;
-    if (!enabled || !nav?.wakeLock?.request) {
-      if (sentinelRef.current && !sentinelRef.current.released) {
-        sentinelRef.current.release().catch(() => {});
-      }
-      sentinelRef.current = null;
-      setIsActive(false);
-      return;
-    }
+    const nav =
+      typeof navigator !== 'undefined' ? (navigator as unknown as NavigatorWithWakeLock) : null;
+    if (!nav?.wakeLock?.request) return;
 
     let cancelled = false;
 
-    const acquire = async () => {
+    const release = async () => {
+      const s = sentinelRef.current;
+      sentinelRef.current = null;
+      if (s && !s.released) {
+        try {
+          await s.release();
+        } catch {
+          /* ignore */
+        }
+      }
+    };
+
+    const request = async () => {
+      if (!enabled || cancelled) return;
+      if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
       try {
-        if (document.visibilityState !== 'visible' || cancelled) return;
+        await release();
         const sentinel = await nav.wakeLock!.request('screen');
-        if (cancelled) {
-          sentinel.release().catch(() => {});
+        if (cancelled || !enabled) {
+          try {
+            await sentinel.release();
+          } catch {
+            /* ignore */
+          }
           return;
         }
         sentinelRef.current = sentinel;
-        setIsActive(true);
         sentinel.addEventListener?.('release', () => {
-          if (!cancelled) setIsActive(false);
+          if (sentinelRef.current === sentinel) sentinelRef.current = null;
         });
       } catch {
-        if (!cancelled) setIsActive(false);
+        /* unsupported / denied */
       }
     };
 
-    void acquire();
+    if (enabled) {
+      void request();
+    } else {
+      void release();
+    }
 
-    const handleVisibility = () => {
-      if (document.visibilityState === 'visible' && enabled && !cancelled) {
-        void acquire();
-      }
+    const onVis = () => {
+      if (document.visibilityState === 'visible' && enabled) void request();
+      else void release();
     };
-
-    document.addEventListener('visibilitychange', handleVisibility);
+    document.addEventListener('visibilitychange', onVis);
 
     return () => {
       cancelled = true;
-      document.removeEventListener('visibilitychange', handleVisibility);
-      if (sentinelRef.current && !sentinelRef.current.released) {
-        sentinelRef.current.release().catch(() => {});
-      }
-      sentinelRef.current = null;
-      setIsActive(false);
+      document.removeEventListener('visibilitychange', onVis);
+      void release();
     };
   }, [enabled]);
-
-  return isActive;
 }

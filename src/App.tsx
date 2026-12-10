@@ -3,22 +3,47 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { useEffect, useState } from 'react';
+import { useEffect, useState, lazy, Suspense } from 'react';
 import { CustomizationModal } from './components/modals/CustomizationModal';
 import { ImportScenarioModal } from './components/modals/ImportScenarioModal';
 import { InAppGuideModal } from './components/modals/InAppGuideModal';
 import { ScenarioRulesModal } from './components/modals/ScenarioRulesModal';
 import { ShareScenarioModal } from './components/modals/ShareScenarioModal';
-import { CafeMembersScreen, createCafeMember } from './components/screens/CafeMembersScreen';
-import { DistributionCompleteScreen } from './components/screens/DistributionCompleteScreen';
-import { GameSetupScreen } from './components/screens/GameSetupScreen';
-import { HomeScreen } from './components/screens/HomeScreen';
-import { ModeratorReadyScreen } from './components/screens/ModeratorReadyScreen';
-import { ModeratorToolsScreen } from './components/screens/ModeratorToolsScreen';
-import { RoleBankScreen } from './components/screens/RoleBankScreen';
-import { RoleRevealScreen } from './components/screens/RoleRevealScreen';
-import { ScenarioEditorScreen } from './components/screens/ScenarioEditorScreen';
-import { ScenariosScreen } from './components/screens/ScenariosScreen';
+import { createCafeMember } from './components/screens/CafeMembersScreen';
+import { markAppBootEnd, trackScreen } from './utils/appMetrics';
+
+const HomeScreen = lazy(() =>
+  import('./components/screens/HomeScreen').then((m) => ({ default: m.HomeScreen }))
+);
+const CafeMembersScreen = lazy(() =>
+  import('./components/screens/CafeMembersScreen').then((m) => ({ default: m.CafeMembersScreen }))
+);
+const DistributionCompleteScreen = lazy(() =>
+  import('./components/screens/DistributionCompleteScreen').then((m) => ({
+    default: m.DistributionCompleteScreen,
+  }))
+);
+const GameSetupScreen = lazy(() =>
+  import('./components/screens/GameSetupScreen').then((m) => ({ default: m.GameSetupScreen }))
+);
+const ModeratorReadyScreen = lazy(() =>
+  import('./components/screens/ModeratorReadyScreen').then((m) => ({ default: m.ModeratorReadyScreen }))
+);
+const ModeratorToolsScreen = lazy(() =>
+  import('./components/screens/ModeratorToolsScreen').then((m) => ({ default: m.ModeratorToolsScreen }))
+);
+const RoleBankScreen = lazy(() =>
+  import('./components/screens/RoleBankScreen').then((m) => ({ default: m.RoleBankScreen }))
+);
+const RoleRevealScreen = lazy(() =>
+  import('./components/screens/RoleRevealScreen').then((m) => ({ default: m.RoleRevealScreen }))
+);
+const ScenarioEditorScreen = lazy(() =>
+  import('./components/screens/ScenarioEditorScreen').then((m) => ({ default: m.ScenarioEditorScreen }))
+);
+const ScenariosScreen = lazy(() =>
+  import('./components/screens/ScenariosScreen').then((m) => ({ default: m.ScenariosScreen }))
+);
 import {
   ActiveGameSession,
   AppPreferences,
@@ -97,11 +122,29 @@ import {
   saveScenarios,
 } from './utils/storage';
 
+
+function MobileRouteFallback() {
+  return (
+    <div className="min-h-dvh flex items-center justify-center bg-[#F4F5F7] dark:bg-[#090B10] text-slate-700 dark:text-slate-200 text-sm font-bold">
+      در حال آماده‌سازی…
+    </div>
+  );
+}
+
 export default function App() {
   const [scenarios, setScenarios] = useState<Scenario[]>(() => loadScenarios());
   const [customBankRoles, setCustomBankRoles] = useState<RoleBankItem[]>(() => loadCustomRoleBank());
   const [preferences, setPreferences] = useState<AppPreferences>(() => loadAppPreferences());
   const [screen, setScreen] = useState<AppScreen>('home');
+
+  useEffect(() => {
+    markAppBootEnd();
+  }, []);
+
+  useEffect(() => {
+    trackScreen(screen);
+  }, [screen]);
+
   const [permissionDeniedInfo, setPermissionDeniedInfo] = useState<PermissionDeniedInfo | null>(null);
   const [toolsReturnScreen, setToolsReturnScreen] = useState<'home' | 'scenarios' | 'complete'>('home');
   const [toolsWithSession, setToolsWithSession] = useState<boolean>(false);
@@ -1703,6 +1746,7 @@ export default function App() {
         />
       )}
 
+      <Suspense fallback={<MobileRouteFallback />}>
       {screen === 'editor' ? (
         <ScenarioEditorScreen
           initialScenario={editingScenario}
@@ -2093,7 +2137,8 @@ export default function App() {
       )}
 
       {showCustomizationModal && (
-        <CustomizationModal
+        </Suspense>
+      <CustomizationModal
           preferences={preferences}
           orderColumns={cafeOrderColumns}
           cafeMenu={cafeMenu}

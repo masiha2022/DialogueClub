@@ -5,7 +5,10 @@ import './index.css';
 import { installMobileViewportGuards } from './utils/mobileViewport';
 import { isCapacitorNativeRuntime } from './utils/mobilePermissions';
 import { installCrashReporter } from './utils/crashReporter';
+import { markAppBootStart } from './utils/appMetrics';
+import './styles/motion.css';
 
+markAppBootStart();
 installMobileViewportGuards();
 installCrashReporter();
 

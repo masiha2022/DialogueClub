@@ -1,3 +1,4 @@
+import { idbGet, idbSet } from './idbKV';
 import { DEFAULT_CAFE_MEMBERS } from '../data/defaultCafeMembers';
 import { DEFAULT_CAFE_MENU } from '../data/defaultCafeMenu';
 import { DEFAULT_SCENARIOS } from '../data/defaultScenarios';
@@ -913,5 +914,22 @@ export function saveHomeLobbyPlayers(players: HomeLobbyPlayer[]): void {
     window.localStorage.setItem(HOME_LOBBY_PLAYERS_KEY, JSON.stringify(players));
   } catch {
     // ignore
+  }
+}
+
+
+/** Prefer IndexedDB for large member lists (item 7). Sync localStorage still used by existing callers. */
+export async function persistLargeJson(key: string, value: unknown): Promise<void> {
+  const raw = JSON.stringify(value);
+  await idbSet(key, raw);
+}
+
+export async function readLargeJson<T>(key: string, fallback: T): Promise<T> {
+  const raw = await idbGet(key);
+  if (!raw) return fallback;
+  try {
+    return JSON.parse(raw) as T;
+  } catch {
+    return fallback;
   }
 }
