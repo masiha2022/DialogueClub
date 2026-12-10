@@ -2,7 +2,7 @@
  * Lightweight crash / error reporting for GodClub (PWA + Capacitor Native).
  * - Captures window errors and unhandled rejections
  * - Stores last N events in localStorage for support
- * - Optionally forwards to a webhook / Sentry DSN if configured via env
+ * - Optionally forwards to webhook (VITE_CRASH_WEBHOOK or window.__GODCLUB_CRASH_ENDPOINT__)
  */
 
 const STORAGE_KEY = 'godclub_crash_log_v1';
@@ -47,8 +47,12 @@ export function recordCrashEvent(event: Omit<CrashEvent, 'at'> & { at?: string }
   log.push(full);
   writeLog(log);
 
-  // Optional remote: set VITE_CRASH_WEBHOOK in .env
-  const webhook = (import.meta as any)?.env?.VITE_CRASH_WEBHOOK as string | undefined;
+  const webhook =
+    ((import.meta as any)?.env?.VITE_CRASH_WEBHOOK as string | undefined) ||
+    (typeof window !== 'undefined'
+      ? (window as unknown as { __GODCLUB_CRASH_ENDPOINT__?: string }).__GODCLUB_CRASH_ENDPOINT__
+      : undefined);
+
   if (webhook && typeof fetch === 'function') {
     try {
       void fetch(webhook, {
@@ -70,12 +74,27 @@ export function getCrashLog(): CrashEvent[] {
   return readLog();
 }
 
+/** Alias used by newer call sites */
+export function getRecentCrashEvents(): CrashEvent[] {
+  return readLog();
+}
+
 export function clearCrashLog() {
   try {
     localStorage.removeItem(STORAGE_KEY);
   } catch {
     //
   }
+}
+
+/** Persist a raw event map into the same ring buffer */
+export function persistCrashEvent(event: Record<string, unknown>): void {
+  recordCrashEvent({
+    type: (event.type as CrashEvent['type']) || 'manual',
+    message: String(event.message ?? ''),
+    stack: event.stack ? String(event.stack) : undefined,
+    source: event.source ? String(event.source) : undefined,
+  });
 }
 
 let installed = false;
@@ -102,7 +121,6 @@ export function installCrashReporter() {
     });
   });
 
-  // Native SMS / crash bridge callback
   (window as any).__onSmsStatus = (status: string, phone: string, error: string) => {
     if (status === 'failed' || status === 'crash') {
       recordCrashEvent({
@@ -114,59 +132,7 @@ export function installCrashReporter() {
   };
 }
 
-
-const MAX_EVENTS = 50;
-const STORAGE_KEY = "godclub_crash_ring";
-
-export function getRecentCrashEvents(): unknown[] {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    return raw ? JSON.parse(raw) : [];
-  } catch {
-    return [];
-  }
-}
-
-export function persistCrashEvent(event: Record<string, unknown>): void {
-  try {
-    const list = getRecentCrashEvents();
-    list.unshift({ ...event, at: new Date().toISOString() });
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(list.slice(0, MAX_EVENTS)));
-  } catch {
-    /* ignore quota */
-  }
-}
-
-/** Optional: set window.__GODCLUB_CRASH_ENDPOINT__ to a POST URL for remote ingest */
+/** Alias — same as installCrashReporter */
 export function installGlobalErrorHandlers(): void {
-  if (typeof window === "undefined") return;
-  window.addEventListener("error", (ev) => {
-    const payload = {
-      type: "window.onerror",
-      message: String(ev.message || ""),
-      source: String(ev.filename || ""),
-      line: ev.lineno,
-      col: ev.colno,
-    };
-    persistCrashEvent(payload);
-    const endpoint = (window as unknown as { __GODCLUB_CRASH_ENDPOINT__?: string }).__GODCLUB_CRASH_ENDPOINT__;
-    if (endpoint) {
-      try {
-        void fetch(endpoint, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(payload),
-        });
-      } catch {
-        /* ignore */
-      }
-    }
-  });
-  window.addEventListener("unhandledrejection", (ev) => {
-    const payload = {
-      type: "unhandledrejection",
-      message: String((ev.reason && (ev.reason as Error).message) || ev.reason || ""),
-    };
-    persistCrashEvent(payload);
-  });
+  installCrashReporter();
 }
