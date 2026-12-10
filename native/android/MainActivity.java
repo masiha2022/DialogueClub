@@ -108,8 +108,56 @@ public class MainActivity extends BridgeActivity {
 
 
   private void openAppSettingsInternal() {
+    // Open the app Permissions screen when possible (not just App Info).
+    final String pkg = getPackageName();
+
+    // 1) OEM / AOSP dedicated permissions activity
+    try {
+      Intent perm = new Intent("android.settings.APP_PERMISSIONS_SETTINGS");
+      perm.putExtra(Intent.EXTRA_PACKAGE_NAME, pkg);
+      perm.putExtra("android.intent.extra.PACKAGE_NAME", pkg);
+      perm.putExtra("packageName", pkg);
+      perm.setData(Uri.fromParts("package", pkg, null));
+      perm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+      startActivity(perm);
+      return;
+    } catch (Exception ignored) {
+      // fall through
+    }
+
+    // 2) MIUI / some OEM permission editor
+    try {
+      Intent miui = new Intent("miui.intent.action.APP_PERM_EDITOR");
+      miui.setClassName(
+          "com.miui.securitycenter",
+          "com.miui.permcenter.permissions.PermissionsEditorActivity");
+      miui.putExtra("extra_pkgname", pkg);
+      miui.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+      startActivity(miui);
+      return;
+    } catch (Exception ignored) {
+      // fall through
+    }
+
+    // 3) App details with fragment highlight on Permissions
+    try {
+      Intent i = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
+      i.setData(Uri.fromParts("package", pkg, null));
+      i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+      Bundle args = new Bundle();
+      args.putString(":settings:fragment_args_key", "permission_settings");
+      i.putExtra(":settings:fragment_args_key", "permission_settings");
+      i.putExtra(":settings:show_fragment_args", args);
+      startActivity(i);
+      return;
+    } catch (Exception ignored) {
+      // fall through
+    }
+
+    // 4) Fallback: application details (user taps Permissions)
     Intent i = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
-    i.setData(Uri.fromParts("package", getPackageName(), null));
+    i.setData(Uri.fromParts("package", pkg, null));
+    i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
     startActivity(i);
   }
 

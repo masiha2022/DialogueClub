@@ -1405,18 +1405,21 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
 
           {activeTab === 'cafe' && (
             <>
-              <section className="space-y-2">
+                            <section className="space-y-2.5 pb-3 border-b border-slate-200 dark:border-white/8">
                 <h3 className="text-xs font-bold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
                   <Wallet className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
                   <span>تنظیمات صندوق</span>
                 </h3>
 
-                <div className="rounded-xl border border-slate-200/90 dark:border-white/8 bg-slate-50/70 dark:bg-[#0A0908] p-3 space-y-2.5">
-                  <div className="grid grid-cols-2 gap-2">
-                    <div className="sm:col-span-2 grid grid-cols-1 sm:grid-cols-3 gap-2">
-                    <label className="space-y-1">
-                      <span className="block text-[0.6875rem] font-bold text-slate-700 dark:text-slate-300">
-                        ورودی ۱۰ نفره (تومان)
+                <div className="rounded-xl border border-slate-200/90 dark:border-white/8 bg-slate-50/70 dark:bg-[#0A0908] p-3 space-y-3">
+                  <p className="text-[0.625rem] font-bold text-slate-500 dark:text-slate-400 leading-relaxed">
+                    ورودی بر اساس تعداد بازیکن میز · بانک کافه حداقل هزینه کافه در بازه ۱۲ ساعته (یک‌بار برای هر بازیکن)
+                  </p>
+
+                  <div className="grid grid-cols-1 gap-2">
+                    <label className="flex items-center gap-2 min-h-11">
+                      <span className="w-[7.5rem] shrink-0 text-[0.6875rem] font-bold text-slate-700 dark:text-slate-300">
+                        ورودی ۱۰ نفره
                       </span>
                       <input
                         type="text"
@@ -1431,12 +1434,12 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
                             gameEntryUnitFee: Math.max(0, Math.min(5_000_000, val)),
                           });
                         }}
-                        className="w-full min-h-10 rounded-xl border border-slate-200 dark:border-white/12 bg-white dark:bg-[#0A0908] px-3 text-sm font-extrabold text-slate-900 dark:text-slate-100 text-left tabular-nums focus:outline-none focus:border-amber-500"
+                        className="flex-1 min-w-0 min-h-10 rounded-xl border border-slate-200 dark:border-white/12 bg-white dark:bg-[#141210] px-3 text-sm font-extrabold text-slate-900 dark:text-slate-100 text-left tabular-nums focus:outline-none focus:border-amber-500"
                       />
                     </label>
-                    <label className="space-y-1">
-                      <span className="block text-[0.6875rem] font-bold text-slate-700 dark:text-slate-300">
-                        ورودی ۱۲ نفره (تومان)
+                    <label className="flex items-center gap-2 min-h-11">
+                      <span className="w-[7.5rem] shrink-0 text-[0.6875rem] font-bold text-slate-700 dark:text-slate-300">
+                        ورودی ۱۲ نفره
                       </span>
                       <input
                         type="text"
@@ -1448,12 +1451,12 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
                           const val = digits ? Number.parseInt(digits, 10) : 0;
                           update({ gameEntryFee12: Math.max(0, Math.min(5_000_000, val)) });
                         }}
-                        className="w-full min-h-10 rounded-xl border border-slate-200 dark:border-white/12 bg-white dark:bg-[#0A0908] px-3 text-sm font-extrabold text-slate-900 dark:text-slate-100 text-left tabular-nums focus:outline-none focus:border-amber-500"
+                        className="flex-1 min-w-0 min-h-10 rounded-xl border border-slate-200 dark:border-white/12 bg-white dark:bg-[#141210] px-3 text-sm font-extrabold text-slate-900 dark:text-slate-100 text-left tabular-nums focus:outline-none focus:border-amber-500"
                       />
                     </label>
-                    <label className="space-y-1">
-                      <span className="block text-[0.6875rem] font-bold text-slate-700 dark:text-slate-300">
-                        ورودی ۱۵ نفر به بالا (تومان)
+                    <label className="flex items-center gap-2 min-h-11">
+                      <span className="w-[7.5rem] shrink-0 text-[0.6875rem] font-bold text-slate-700 dark:text-slate-300">
+                        ورودی ۱۵ به بالا
                       </span>
                       <input
                         type="text"
@@ -1465,14 +1468,15 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
                           const val = digits ? Number.parseInt(digits, 10) : 0;
                           update({ gameEntryFee15: Math.max(0, Math.min(5_000_000, val)) });
                         }}
-                        className="w-full min-h-10 rounded-xl border border-slate-200 dark:border-white/12 bg-white dark:bg-[#0A0908] px-3 text-sm font-extrabold text-slate-900 dark:text-slate-100 text-left tabular-nums focus:outline-none focus:border-amber-500"
+                        className="flex-1 min-w-0 min-h-10 rounded-xl border border-slate-200 dark:border-white/12 bg-white dark:bg-[#141210] px-3 text-sm font-extrabold text-slate-900 dark:text-slate-100 text-left tabular-nums focus:outline-none focus:border-amber-500"
                       />
                     </label>
                   </div>
 
-                    <label className="space-y-1">
-                      <span className="block text-[0.6875rem] font-bold text-slate-700 dark:text-slate-300">
-                        حداقل بانک کافه (تومان)
+                  <div className="pt-1 border-t border-slate-200/80 dark:border-white/8 space-y-2">
+                    <label className="flex items-center gap-2 min-h-11">
+                      <span className="w-[7.5rem] shrink-0 text-[0.6875rem] font-bold text-slate-700 dark:text-slate-300">
+                        بانک کافه
                       </span>
                       <input
                         type="text"
@@ -1484,135 +1488,43 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
                           const val = digits ? Number.parseInt(digits, 10) : 0;
                           update({ cafeBankAmount: Math.max(0, Math.min(10_000_000, val)) });
                         }}
-                        className="w-full min-h-9 rounded-lg border border-slate-300 dark:border-white/12 bg-white dark:bg-[#141210] px-2.5 text-xs font-extrabold text-left tabular-nums text-slate-900 dark:text-slate-100 focus:outline-none focus:border-amber-500"
+                        className="flex-1 min-w-0 min-h-10 rounded-xl border border-slate-200 dark:border-white/12 bg-white dark:bg-[#141210] px-3 text-sm font-extrabold text-slate-900 dark:text-slate-100 text-left tabular-nums focus:outline-none focus:border-amber-500"
                       />
                     </label>
-                  </div>
 
-                  <div className="grid grid-cols-2 gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        triggerHaptic('tap', preferences.hapticFeedbackEnabled);
-                        update({ cafeBankEnabled: !(preferences.cafeBankEnabled ?? true) });
-                      }}
-                      className={`min-h-9 px-2.5 rounded-lg border text-[0.6875rem] font-extrabold flex items-center justify-between gap-1 cursor-pointer transition-colors ${
-                        preferences.cafeBankEnabled !== false
-                          ? 'border-emerald-500/45 bg-emerald-500/12 text-emerald-800 dark:text-emerald-200'
-                          : 'border-slate-300 dark:border-white/12 bg-white dark:bg-[#141210] text-slate-600 dark:text-slate-400'
-                      }`}
-                    >
-                      <span>بانک کافه</span>
-                      <span>{preferences.cafeBankEnabled !== false ? 'فعال' : 'غیرفعال'}</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => {
-                        triggerHaptic('tap', preferences.hapticFeedbackEnabled);
-                        update({
-                          cafeBankDisabledForWomen: !(preferences.cafeBankDisabledForWomen ?? false)
-});
-                      }}
-                      className={`min-h-9 px-2.5 rounded-lg border text-[0.6875rem] font-extrabold flex items-center justify-between gap-1 cursor-pointer transition-colors ${
-                        preferences.cafeBankDisabledForWomen
-                          ? 'border-rose-500/45 bg-rose-500/12 text-rose-700 dark:text-rose-200'
-                          : 'border-slate-300 dark:border-white/12 bg-white dark:bg-[#141210] text-slate-600 dark:text-slate-400'
-                      }`}
-                    >
-                      <span>بانوان</span>
-                      <span>{preferences.cafeBankDisabledForWomen ? 'معاف' : 'مشمول'}</span>
-                    </button>
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-1 p-1 rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#141210]">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        triggerHaptic('tap', preferences.hapticFeedbackEnabled);
-                        update({ cashierSettleImmediately: false });
-                      }}
-                      className={`min-h-8 px-2 rounded-lg text-[0.6875rem] font-extrabold transition-colors cursor-pointer whitespace-nowrap ${
-                        !preferences.cashierSettleImmediately
-                          ? 'bg-amber-500 text-slate-950 shadow-xs'
-                          : 'text-slate-600 dark:text-slate-300'
-                      }`}
-                    >
-                      ثبت در حساب بازیکن
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => {
-                        triggerHaptic('tap', preferences.hapticFeedbackEnabled);
-                        update({ cashierSettleImmediately: true });
-                      }}
-                      className={`min-h-8 px-2 rounded-lg text-[0.6875rem] font-extrabold transition-colors cursor-pointer whitespace-nowrap ${
-                        preferences.cashierSettleImmediately
-                          ? 'bg-emerald-500 text-slate-950 shadow-xs'
-                          : 'text-slate-600 dark:text-slate-300'
-                      }`}
-                    >
-                      تسویه فوری در صندوق
-                    </button>
-                  </div>
-                </div>
-              </section>
-<section className="space-y-1.5 pb-3 border-b border-slate-200 dark:border-white/8">
-                <h3 className="text-xs font-bold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
-                  <Phone className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
-                  <span>نحوه تماس اعضا</span>
-                </h3>
-
-                <div className="grid grid-cols-4 gap-1 p-1 rounded-xl border border-slate-200 dark:border-white/8 bg-slate-50 dark:bg-[#0A0908]">
-                  {(
-                    [
-                      {
-                        id: 'phone' as MemberContactMethod,
-                        label: 'تلفن',
-                        icon: <Phone className="w-3.5 h-3.5" />
-},
-                      {
-                        id: 'bale' as MemberContactMethod,
-                        label: 'بله',
-                        icon: <MessageCircleMore className="w-3.5 h-3.5" />
-},
-                      {
-                        id: 'telegram' as MemberContactMethod,
-                        label: 'تلگرام',
-                        icon: <Send className="w-3.5 h-3.5" />
-},
-                      {
-                        id: 'whatsapp' as MemberContactMethod,
-                        label: 'واتساپ',
-                        icon: <MessageCircle className="w-3.5 h-3.5" />
-},
-                    ] as const
-                  ).map((opt) => {
-                    const selected =
-                      (preferences.memberContactMethod ?? 'phone') === opt.id;
-                    return (
+                    <div className="grid grid-cols-2 gap-2">
                       <button
-                        key={opt.id}
                         type="button"
                         onClick={() => {
                           triggerHaptic('tap', preferences.hapticFeedbackEnabled);
-                          update({ memberContactMethod: opt.id });
+                          update({ cafeBankEnabled: !preferences.cafeBankEnabled });
                         }}
-                        className={`min-h-9 rounded-lg text-xs font-bold inline-flex items-center justify-center gap-1 transition-all cursor-pointer ${
-                          selected
-                            ? 'bg-amber-500 text-slate-950 shadow-xs font-extrabold'
-                            : 'text-slate-700 dark:text-slate-300 hover:bg-white dark:hover:bg-white/5'
+                        className={`min-h-10 px-2 rounded-xl border text-[0.6875rem] font-extrabold cursor-pointer transition-colors ${
+                          preferences.cafeBankEnabled
+                            ? 'border-emerald-500/50 bg-emerald-500/15 text-emerald-800 dark:text-emerald-200'
+                            : 'border-slate-300 dark:border-white/12 bg-white dark:bg-[#141210] text-slate-600 dark:text-slate-400'
                         }`}
                       >
-                        {opt.icon}
-                        <span>{opt.label}</span>
+                        {preferences.cafeBankEnabled ? 'بانک فعال' : 'بانک غیرفعال'}
                       </button>
-                    );
-                  })}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          triggerHaptic('tap', preferences.hapticFeedbackEnabled);
+                          update({ cafeBankDisabledForWomen: !preferences.cafeBankDisabledForWomen });
+                        }}
+                        className={`min-h-10 px-2 rounded-xl border text-[0.6875rem] font-extrabold cursor-pointer transition-colors ${
+                          preferences.cafeBankDisabledForWomen
+                            ? 'border-rose-500/45 bg-rose-500/12 text-rose-700 dark:text-rose-200'
+                            : 'border-slate-300 dark:border-white/12 bg-white dark:bg-[#141210] text-slate-600 dark:text-slate-400'
+                        }`}
+                      >
+                        {preferences.cafeBankDisabledForWomen ? 'بانوان معاف' : 'بانوان مشمول'}
+                      </button>
+                    </div>
+                  </div>
                 </div>
               </section>
-
 
               {/* Cafe Menu Quick Columns & Full Cafe Menu */}
               <section className="space-y-2 pb-3 border-b border-slate-200 dark:border-white/8">
@@ -2183,6 +2095,61 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
                       );
                     })}
                   </div>
+                </div>
+              </section>
+
+              <section className="space-y-1.5 pb-3 border-b border-slate-200 dark:border-white/8">
+                <h3 className="text-xs font-bold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
+                  <Phone className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
+                  <span>نحوه تماس اعضا</span>
+                </h3>
+
+                <div className="grid grid-cols-4 gap-1 p-1 rounded-xl border border-slate-200 dark:border-white/8 bg-slate-50 dark:bg-[#0A0908]">
+                  {(
+                    [
+                      {
+                        id: 'phone' as MemberContactMethod,
+                        label: 'تلفن',
+                        icon: <Phone className="w-3.5 h-3.5" />
+},
+                      {
+                        id: 'bale' as MemberContactMethod,
+                        label: 'بله',
+                        icon: <MessageCircleMore className="w-3.5 h-3.5" />
+},
+                      {
+                        id: 'telegram' as MemberContactMethod,
+                        label: 'تلگرام',
+                        icon: <Send className="w-3.5 h-3.5" />
+},
+                      {
+                        id: 'whatsapp' as MemberContactMethod,
+                        label: 'واتساپ',
+                        icon: <MessageCircle className="w-3.5 h-3.5" />
+},
+                    ] as const
+                  ).map((opt) => {
+                    const selected =
+                      (preferences.memberContactMethod ?? 'phone') === opt.id;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => {
+                          triggerHaptic('tap', preferences.hapticFeedbackEnabled);
+                          update({ memberContactMethod: opt.id });
+                        }}
+                        className={`min-h-9 rounded-lg text-xs font-bold inline-flex items-center justify-center gap-1 transition-all cursor-pointer ${
+                          selected
+                            ? 'bg-amber-500 text-slate-950 shadow-xs font-extrabold'
+                            : 'text-slate-700 dark:text-slate-300 hover:bg-white dark:hover:bg-white/5'
+                        }`}
+                      >
+                        {opt.icon}
+                        <span>{opt.label}</span>
+                      </button>
+                    );
+                  })}
                 </div>
               </section>
             </>

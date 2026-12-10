@@ -1067,9 +1067,12 @@ export default function App() {
     >();
 
     charges.forEach((charge, idx) => {
+      // اگر بانک اعمال شده، به‌جای سفارشات همان مبلغ بانک لحاظ می‌شود
+      const cafePart =
+        charge.cafeBankFee > 0 ? charge.cafeBankFee : charge.cafeOrdersTotal;
       const totalBill = Math.max(
         0,
-        Math.round(charge.entryFee + charge.cafeOrdersTotal + charge.cafeBankFee)
+        Math.round(charge.entryFee + cafePart)
       );
       if (totalBill <= 0) return;
 
@@ -1105,16 +1108,15 @@ export default function App() {
       const entryTxs: MemberAccountTransaction[] = [chargeTx];
       let netDelta = -totalBill;
 
-      if (charge.settleImmediately) {
-        entryTxs.unshift({
-          id: generateLocalId('tx'),
-          type: 'payment',
-          amount: totalBill,
-          note: 'تسویه کامل در صندوق',
-          createdAt: txTimestamp + 1,
-        });
-        netDelta = 0;
-      }
+      // همیشه تسویه فوری — موجودی صفر می‌ماند؛ تراکنش فقط برای منطق بانک ۱۲ ساعته نگه داشته می‌شود
+      entryTxs.unshift({
+        id: generateLocalId('tx'),
+        type: 'payment',
+        amount: totalBill,
+        note: 'تسویه کامل در صندوق',
+        createdAt: txTimestamp + 1,
+      });
+      netDelta = 0;
 
       const prevBucket = txUpdatesByMemberId.get(targetId);
       if (prevBucket) {
@@ -1131,10 +1133,14 @@ export default function App() {
           const update = txUpdatesByMemberId.get(m.id);
           if (!update) return m;
           const nextBalance = sanitizeMemberAccountBalance((m.accountBalance ?? 0) + update.delta);
-          const nextTxs = sanitizeMemberAccountTransactions([
+          const mergedTxs = sanitizeMemberAccountTransactions([
             ...update.txs,
             ...(m.accountTransactions ?? []),
           ]);
+          const cutoff = Date.now() - 12 * 60 * 60 * 1000;
+          const nextTxs = mergedTxs
+            ? mergedTxs.filter((tx) => typeof tx.createdAt === 'number' && tx.createdAt >= cutoff)
+            : undefined;
           return {
             ...m,
             ...(nextBalance !== undefined ? { accountBalance: nextBalance } : { accountBalance: undefined }),
@@ -1146,10 +1152,14 @@ export default function App() {
           const update = txUpdatesByMemberId.get(m.id);
           if (!update) return m;
           const nextBalance = sanitizeMemberAccountBalance((m.accountBalance ?? 0) + update.delta);
-          const nextTxs = sanitizeMemberAccountTransactions([
+          const mergedTxs = sanitizeMemberAccountTransactions([
             ...update.txs,
             ...(m.accountTransactions ?? []),
           ]);
+          const cutoff = Date.now() - 12 * 60 * 60 * 1000;
+          const nextTxs = mergedTxs
+            ? mergedTxs.filter((tx) => typeof tx.createdAt === 'number' && tx.createdAt >= cutoff)
+            : undefined;
           return {
             ...m,
             ...(nextBalance !== undefined ? { accountBalance: nextBalance } : { accountBalance: undefined }),
