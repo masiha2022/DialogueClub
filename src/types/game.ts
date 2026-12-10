@@ -114,6 +114,12 @@ export interface AppPreferences {
   baristaMessageMethod?: BaristaMessageMethod;
   cardDistributionMethod?: BaristaMessageMethod;
   gameEntryUnitFee: number;
+  /** Entry fee per player for tables up to 10 */
+  gameEntryFee10?: number;
+  /** Entry fee per player for 11–14 player tables */
+  gameEntryFee12?: number;
+  /** Entry fee per player for 15+ player tables */
+  gameEntryFee15?: number;
   cafeBankEnabled: boolean;
   cafeBankDisabledForWomen: boolean;
   cafeBankAmount: number;

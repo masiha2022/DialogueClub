@@ -205,6 +205,7 @@ export default function App() {
   const [shareModalTarget, setShareModalTarget] = useState<Scenario | null>(null);
   const [showImportModal, setShowImportModal] = useState(false);
   const [showCustomizationModal, setShowCustomizationModal] = useState(false);
+  const [customizationInitialTab, setCustomizationInitialTab] = useState<'cafe' | 'game' | 'data' | undefined>(undefined);
   const [showGuideModal, setShowGuideModal] = useState(false);
   const [guideInitialStep, setGuideInitialStep] = useState(0);
 
@@ -1778,7 +1779,10 @@ export default function App() {
             setToolsReturnScreen('scenarios');
             setScreen('tools');
           }}
-          onOpenCustomization={() => setShowCustomizationModal(true)}
+          onOpenCustomization={() => {
+            setCustomizationInitialTab(undefined);
+            setShowCustomizationModal(true);
+          }}
           onOpenRoleBank={() => setScreen('role-bank')}
         />
       ) : screen === 'role-bank' ? (
@@ -1989,7 +1993,10 @@ export default function App() {
           }
           onResetLastMoveDeck={() => setUsedLastMoveCardIds([])}
           onUpdatePreferences={setPreferences}
-          onOpenCustomization={() => setShowCustomizationModal(true)}
+          onOpenCustomization={() => {
+            setCustomizationInitialTab('game');
+            setShowCustomizationModal(true);
+          }}
           onBack={() => setScreen(toolsReturnScreen)}
           onOpenRules={toolsWithSession && activeSession ? openSessionRules : undefined}
           onOpenGuide={() => {
@@ -2034,6 +2041,9 @@ export default function App() {
           baristaPhone={preferences.baristaPhone}
           baristaMessageMethod={preferences.baristaMessageMethod}
           gameEntryUnitFee={preferences.gameEntryUnitFee}
+          gameEntryFee10={preferences.gameEntryFee10}
+          gameEntryFee12={preferences.gameEntryFee12}
+          gameEntryFee15={preferences.gameEntryFee15}
           cafeBankEnabled={preferences.cafeBankEnabled}
           cafeBankDisabledForWomen={preferences.cafeBankDisabledForWomen}
           cafeBankAmount={preferences.cafeBankAmount}
@@ -2139,6 +2149,7 @@ export default function App() {
 
       {showCustomizationModal && (
         <CustomizationModal
+          initialTab={customizationInitialTab}
           preferences={preferences}
           orderColumns={cafeOrderColumns}
           cafeMenu={cafeMenu}
@@ -2154,7 +2165,10 @@ export default function App() {
           onUpdateLastMoveCards={setLastMoveCards}
           onImportCafeMembers={handleImportCafeMembers}
           onRestoreFullBackup={handleRestoreFullBackup}
-          onClose={() => setShowCustomizationModal(false)}
+          onClose={() => {
+            setShowCustomizationModal(false);
+            setCustomizationInitialTab(undefined);
+          }}
         />
       )}
 

@@ -557,32 +557,7 @@ export const GameSetupScreen: React.FC<GameSetupScreenProps> = ({
                           <Pencil className="w-3 h-3" />
                         </button>
                       </div>
-                      {(cardMeta.alternateNames.length > 0 ||
-                        cardMeta.counterpartRole ||
-                        cardMeta.specialAbility) && (
-                        <div className="space-y-0.5 text-[0.6875rem] leading-snug">
-                          {cardMeta.alternateNames.length > 0 && (
-                            <div className="inline-flex items-center gap-1 text-slate-500 dark:text-slate-400">
-                              <Tag className="w-2.5 h-2.5 shrink-0" />
-                              <span className="truncate">
-                                نام‌های دیگر: {cardMeta.alternateNames.join('، ')}
-                              </span>
-                            </div>
-                          )}
-                          {cardMeta.counterpartRole && (
-                            <div className="flex items-start gap-1 text-rose-700 dark:text-rose-300 font-semibold">
-                              <ArrowLeftRight className="w-3 h-3 shrink-0 mt-0.5" />
-                              <span>نقش مقابل: {cardMeta.counterpartRole}</span>
-                            </div>
-                          )}
-                          {cardMeta.specialAbility && (
-                            <div className="flex items-start gap-1 text-purple-700 dark:text-purple-300 font-semibold">
-                              <Sparkles className="w-3 h-3 shrink-0 mt-0.5" />
-                              <span>{cardMeta.specialAbility}</span>
-                            </div>
-                          )}
-                        </div>
-                      )}
+
                     </div>
                   </div>
 

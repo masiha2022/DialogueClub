@@ -71,6 +71,9 @@ export const DEFAULT_APP_PREFERENCES: AppPreferences = {
   baristaMessageMethod: 'sms',
   cardDistributionMethod: 'sms',
   gameEntryUnitFee: 5000,
+  gameEntryFee10: 5000,
+  gameEntryFee12: 6000,
+  gameEntryFee15: 7500,
   cafeBankEnabled: true,
   cafeBankDisabledForWomen: false,
   cafeBankAmount: 50000,
@@ -192,6 +195,18 @@ export function loadAppPreferences(): AppPreferences {
           ? parsed.cardDistributionMethod
           : DEFAULT_APP_PREFERENCES.cardDistributionMethod,
       gameEntryUnitFee: unitFee,
+      gameEntryFee10:
+        typeof parsed.gameEntryFee10 === 'number' && Number.isFinite(parsed.gameEntryFee10)
+          ? Math.max(0, Math.round(parsed.gameEntryFee10))
+          : unitFee,
+      gameEntryFee12:
+        typeof parsed.gameEntryFee12 === 'number' && Number.isFinite(parsed.gameEntryFee12)
+          ? Math.max(0, Math.round(parsed.gameEntryFee12))
+          : Math.round(unitFee * 1.2),
+      gameEntryFee15:
+        typeof parsed.gameEntryFee15 === 'number' && Number.isFinite(parsed.gameEntryFee15)
+          ? Math.max(0, Math.round(parsed.gameEntryFee15))
+          : Math.round(unitFee * 1.5),
       cafeBankEnabled:
         typeof parsed.cafeBankEnabled === 'boolean'
           ? parsed.cafeBankEnabled

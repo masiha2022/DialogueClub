@@ -1361,8 +1361,7 @@ export const CafeMembersScreen: React.FC<CafeMembersScreenProps> = ({
               title="فیلتر نمایش اعضا"
             >
               <Filter className="w-4 h-4" />
-              {bulkDeleteMode && (<div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs"><div className="flex items-center gap-2"><button type="button" onClick={() => setBulkDeleteIds(bulkDeleteIds.length === filteredMembers.length ? [] : filteredMembers.map((m) => m.id))} className="px-2 py-1 rounded-lg bg-white dark:bg-[#141210] border border-rose-500/30 font-bold text-rose-700 dark:text-rose-300 cursor-pointer">{bulkDeleteIds.length === filteredMembers.length ? 'لغو همه' : 'انتخاب همه'}</button><span className="font-extrabold text-rose-800 dark:text-rose-200 tabular-nums">{toPersianDigits(bulkDeleteIds.length)} نفر انتخاب شده</span></div><button type="button" disabled={bulkDeleteIds.length === 0} onClick={() => { if (!window.confirm(`آیا از حذف ${toPersianDigits(bulkDeleteIds.length)} عضو انتخاب‌شده مطمئن هستید؟`)) return; bulkDeleteIds.forEach((id) => onDeleteMember(id)); setBackupBanner(`${toPersianDigits(bulkDeleteIds.length)} عضو با موفقیت حذف شدند.`); setBulkDeleteIds([]); setBulkDeleteMode(false); }} className="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 disabled:opacity-40 text-white font-extrabold cursor-pointer inline-flex items-center gap-1"><Trash2 className="w-3.5 h-3.5" /><span>حذف انتخاب‌شده‌ها</span></button></div>)}
-            {hasAnyListFilter && (
+              {hasAnyListFilter && (
                 <span className="absolute top-1.5 right-1.5 w-1.5 h-1.5 rounded-full bg-amber-500" />
               )}
             </button>

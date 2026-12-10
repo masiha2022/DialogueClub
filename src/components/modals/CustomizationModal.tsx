@@ -186,6 +186,7 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
   const [newPresetSec, setNewPresetSec] = useState('120');
   const [audioStatusMsg, setAudioStatusMsg] = useState<string | null>(null);
   const [editingIconColIndex, setEditingIconColIndex] = useState<number | null>(null);
+  const [editingQuickMenuColIndex, setEditingQuickMenuColIndex] = useState<number | null>(null);
   const [showCafeMenuEditor, setShowCafeMenuEditor] = useState(false);
   const [menuEditorCategory, setMenuEditorCategory] = useState<'all' | CafeMenuCategory>('all');
   const [newMenuItemName, setNewMenuItemName] = useState('');
@@ -1412,23 +1413,62 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
 
                 <div className="rounded-xl border border-slate-200/90 dark:border-white/8 bg-slate-50/70 dark:bg-[#0A0908] p-3 space-y-2.5">
                   <div className="grid grid-cols-2 gap-2">
+                    <div className="sm:col-span-2 grid grid-cols-1 sm:grid-cols-3 gap-2">
                     <label className="space-y-1">
                       <span className="block text-[0.6875rem] font-bold text-slate-700 dark:text-slate-300">
-                        ورودی هر بازیکن (تومان)
+                        ورودی ۱۰ نفره (تومان)
                       </span>
                       <input
                         type="text"
                         inputMode="numeric"
                         dir="ltr"
-                        value={String(preferences.gameEntryUnitFee ?? 5000)}
+                        value={String(preferences.gameEntryFee10 ?? preferences.gameEntryUnitFee ?? 5000)}
                         onChange={(e) => {
                           const digits = toEnglishDigits(e.target.value).replace(/\D/g, '');
                           const val = digits ? Number.parseInt(digits, 10) : 0;
-                          update({ gameEntryUnitFee: Math.max(0, Math.min(5_000_000, val)) });
+                          update({
+                            gameEntryFee10: Math.max(0, Math.min(5_000_000, val)),
+                            gameEntryUnitFee: Math.max(0, Math.min(5_000_000, val)),
+                          });
                         }}
-                        className="w-full min-h-9 rounded-lg border border-slate-300 dark:border-white/12 bg-white dark:bg-[#141210] px-2.5 text-xs font-extrabold text-left tabular-nums text-slate-900 dark:text-slate-100 focus:outline-none focus:border-amber-500"
+                        className="w-full min-h-10 rounded-xl border border-slate-200 dark:border-white/12 bg-white dark:bg-[#0A0908] px-3 text-sm font-extrabold text-slate-900 dark:text-slate-100 text-left tabular-nums focus:outline-none focus:border-amber-500"
                       />
                     </label>
+                    <label className="space-y-1">
+                      <span className="block text-[0.6875rem] font-bold text-slate-700 dark:text-slate-300">
+                        ورودی ۱۲ نفره (تومان)
+                      </span>
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        dir="ltr"
+                        value={String(preferences.gameEntryFee12 ?? Math.round((preferences.gameEntryUnitFee ?? 5000) * 1.2))}
+                        onChange={(e) => {
+                          const digits = toEnglishDigits(e.target.value).replace(/\D/g, '');
+                          const val = digits ? Number.parseInt(digits, 10) : 0;
+                          update({ gameEntryFee12: Math.max(0, Math.min(5_000_000, val)) });
+                        }}
+                        className="w-full min-h-10 rounded-xl border border-slate-200 dark:border-white/12 bg-white dark:bg-[#0A0908] px-3 text-sm font-extrabold text-slate-900 dark:text-slate-100 text-left tabular-nums focus:outline-none focus:border-amber-500"
+                      />
+                    </label>
+                    <label className="space-y-1">
+                      <span className="block text-[0.6875rem] font-bold text-slate-700 dark:text-slate-300">
+                        ورودی ۱۵ نفر به بالا (تومان)
+                      </span>
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        dir="ltr"
+                        value={String(preferences.gameEntryFee15 ?? Math.round((preferences.gameEntryUnitFee ?? 5000) * 1.5))}
+                        onChange={(e) => {
+                          const digits = toEnglishDigits(e.target.value).replace(/\D/g, '');
+                          const val = digits ? Number.parseInt(digits, 10) : 0;
+                          update({ gameEntryFee15: Math.max(0, Math.min(5_000_000, val)) });
+                        }}
+                        className="w-full min-h-10 rounded-xl border border-slate-200 dark:border-white/12 bg-white dark:bg-[#0A0908] px-3 text-sm font-extrabold text-slate-900 dark:text-slate-100 text-left tabular-nums focus:outline-none focus:border-amber-500"
+                      />
+                    </label>
+                  </div>
 
                     <label className="space-y-1">
                       <span className="block text-[0.6875rem] font-bold text-slate-700 dark:text-slate-300">
@@ -1583,29 +1623,99 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
 
                 <div className="grid grid-cols-2 gap-2">
                   {orderColumns.slice(0, 2).map((col, idx) => {
+                    const isPickingMenu = editingQuickMenuColIndex === idx;
                     const isPickingIcon = editingIconColIndex === idx;
                     return (
-                      <button
-                        key={col.id}
-                        type="button"
-                        onClick={() => {
-                          triggerHaptic('tap', preferences.hapticFeedbackEnabled);
-                          setEditingIconColIndex(isPickingIcon ? null : idx);
-                        }}
-                        className={`min-h-10 px-3 rounded-xl border flex items-center justify-center gap-1.5 text-xs font-bold transition-colors cursor-pointer ${
-                          isPickingIcon
-                            ? 'border-amber-500 bg-amber-500 text-slate-950 shadow-xs'
-                            : 'border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#0A0908] text-amber-600 dark:text-amber-400 hover:border-amber-500/50'
-                        }`}
-                        aria-label={`ستون ${toPersianDigits(idx + 1)}: تغییر آیکون`}
-                        title={`تغییر آیکون ستون ${toPersianDigits(idx + 1)}`}
-                      >
-                        <CafeColumnIcon icon={col.icon} className="w-3.5 h-3.5 shrink-0" />
-                        <span>{col.label}</span>
-                      </button>
+                      <div key={col.id} className="flex flex-col gap-1">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            triggerHaptic('tap', preferences.hapticFeedbackEnabled);
+                            setEditingIconColIndex(null);
+                            setEditingQuickMenuColIndex(isPickingMenu ? null : idx);
+                          }}
+                          className={`min-h-10 px-3 rounded-xl border flex items-center justify-center gap-1.5 text-xs font-bold transition-colors cursor-pointer ${
+                            isPickingMenu
+                              ? 'border-amber-500 bg-amber-500 text-slate-950 shadow-xs'
+                              : 'border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#0A0908] text-amber-600 dark:text-amber-400 hover:border-amber-500/50'
+                          }`}
+                          aria-label={`ستون سریع ${toPersianDigits(idx + 1)}: انتخاب از منو`}
+                          title="انتخاب آیتم از منوی کافه"
+                        >
+                          <CafeColumnIcon icon={col.icon} className="w-3.5 h-3.5 shrink-0" />
+                          <span className="truncate">{col.label}</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            triggerHaptic('tap', preferences.hapticFeedbackEnabled);
+                            setEditingQuickMenuColIndex(null);
+                            setEditingIconColIndex(isPickingIcon ? null : idx);
+                          }}
+                          className="text-[0.625rem] font-bold text-slate-500 dark:text-slate-400 hover:text-amber-600 cursor-pointer"
+                        >
+                          تغییر آیکون
+                        </button>
+                      </div>
                     );
                   })}
                 </div>
+
+                {editingQuickMenuColIndex !== null && orderColumns[editingQuickMenuColIndex] && (
+                  <div className="rounded-xl border border-amber-500/35 bg-amber-500/8 p-2.5 space-y-2 max-h-48 overflow-y-auto">
+                    <div className="flex items-center justify-between gap-2 text-xs font-bold text-slate-800 dark:text-slate-200">
+                      <span>
+                        انتخاب آیتم منو برای سفارش سریع {toPersianDigits(editingQuickMenuColIndex + 1)}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setEditingQuickMenuColIndex(null)}
+                        className="text-[0.6875rem] text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 cursor-pointer"
+                      >
+                        بستن
+                      </button>
+                    </div>
+                    <div className="grid grid-cols-1 gap-1">
+                      {(cafeMenu ?? []).filter((m) => m && m.name).map((item) => {
+                        const selected = orderColumns[editingQuickMenuColIndex].label === item.name;
+                        return (
+                          <button
+                            key={item.id}
+                            type="button"
+                            onClick={() => {
+                              triggerHaptic('tap', preferences.hapticFeedbackEnabled);
+                              onUpdateOrderColumns(
+                                orderColumns.map((col, i) =>
+                                  i === editingQuickMenuColIndex
+                                    ? { ...col, label: item.name }
+                                    : col
+                                )
+                              );
+                              setEditingQuickMenuColIndex(null);
+                            }}
+                            className={`min-h-9 px-2.5 rounded-lg border text-right text-xs font-bold cursor-pointer transition-colors ${
+                              selected
+                                ? 'border-amber-500 bg-amber-500 text-slate-950'
+                                : 'border-slate-200 dark:border-white/10 bg-white dark:bg-[#0A0908] text-slate-800 dark:text-slate-100 hover:border-amber-500/40'
+                            }`}
+                          >
+                            {item.name}
+                            {typeof item.price === 'number' ? (
+                              <span className="mr-2 text-[0.625rem] opacity-70 tabular-nums">
+                                {item.price.toLocaleString('en-US')}
+                              </span>
+                            ) : null}
+                          </button>
+                        );
+                      })}
+                      {(cafeMenu ?? []).length === 0 && (
+                        <p className="text-[0.6875rem] text-slate-500 dark:text-slate-400">
+                          منوی کافه خالی است. ابتدا آیتم به منو اضافه کنید.
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                )}
 
                 {editingIconColIndex !== null && orderColumns[editingIconColIndex] && (
                   <div className="rounded-xl border border-amber-500/35 bg-amber-500/8 p-2.5 space-y-2">

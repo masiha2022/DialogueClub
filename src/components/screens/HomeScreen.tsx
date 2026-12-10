@@ -70,6 +70,9 @@ interface HomeScreenProps {
   baristaPhone?: string;
   baristaMessageMethod?: BaristaMessageMethod;
   gameEntryUnitFee?: number;
+  gameEntryFee10?: number;
+  gameEntryFee12?: number;
+  gameEntryFee15?: number;
   cafeBankEnabled?: boolean;
   cafeBankDisabledForWomen?: boolean;
   cafeBankAmount?: number;
@@ -82,6 +85,9 @@ interface HomeScreenProps {
   }) => void;
   onUpdateCashierConfig?: (next: {
     gameEntryUnitFee?: number;
+  gameEntryFee10?: number;
+  gameEntryFee12?: number;
+  gameEntryFee15?: number;
     cafeBankEnabled?: boolean;
     cafeBankDisabledForWomen?: boolean;
     cafeBankAmount?: number;
@@ -122,6 +128,9 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   baristaPhone = '',
   baristaMessageMethod = 'sms',
   gameEntryUnitFee = 5000,
+  gameEntryFee10,
+  gameEntryFee12,
+  gameEntryFee15,
   cafeBankEnabled = true,
   cafeBankDisabledForWomen = false,
   cafeBankAmount = 50000,
@@ -423,15 +432,11 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
 
     triggerHaptic('confirm', hapticEnabled);
     const selectedCount = activeSeatedPlayers.length;
-    const safeUnitFee = Math.max(0, Math.round(gameEntryUnitFee));
-    // Tiered entry fee: base (≤10), mid (11–14), advanced (≥15)
-    // gameEntryUnitFee is treated as the base (10-player) unit fee.
+    const fee10 = Math.max(0, Math.round(gameEntryFee10 ?? gameEntryUnitFee));
+    const fee12 = Math.max(0, Math.round(gameEntryFee12 ?? Math.round(gameEntryUnitFee * 1.2)));
+    const fee15 = Math.max(0, Math.round(gameEntryFee15 ?? Math.round(gameEntryUnitFee * 1.5)));
     const entryFeePerPlayer =
-      selectedCount >= 15
-        ? Math.round(safeUnitFee * 1.5)
-        : selectedCount >= 12
-        ? Math.round(safeUnitFee * 1.2)
-        : safeUnitFee;
+      selectedCount >= 15 ? fee15 : selectedCount >= 12 ? fee12 : fee10;
     const safeBankAmount = Math.max(0, Math.round(cafeBankAmount));
     const TWELVE_HOURS_MS = 12 * 60 * 60 * 1000;
     const now = Date.now();
