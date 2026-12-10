@@ -2153,7 +2153,7 @@ export const CafeMembersScreen: React.FC<CafeMembersScreenProps> = ({
       </main>
 
       {/* Bottom Ready Bar */}
-      <div className="fixed bottom-0 left-0 right-0 z-30 border-t border-slate-200 dark:border-white/10 bg-white/95 dark:bg-[#090B10]/95 backdrop-blur-md px-3.5 py-2.5 pb-safe">
+      <div className="fixed bottom-keyboard-safe left-0 right-0 z-30 border-t border-slate-200 dark:border-white/10 bg-white/95 dark:bg-[#090B10]/95 backdrop-blur-md px-3.5 py-2.5 pb-keyboard-safe">
         <div className="w-full max-w-4xl mx-auto flex items-center justify-between gap-2">
           <div className="text-xs sm:text-sm font-bold text-slate-800 dark:text-slate-200 tabular-nums whitespace-nowrap">
             آماده:{' '}

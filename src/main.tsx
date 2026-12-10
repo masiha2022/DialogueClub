@@ -2,11 +2,11 @@ import { createRoot } from 'react-dom/client';
 import { registerSW } from 'virtual:pwa-register';
 import App from './App.tsx';
 import './index.css';
-import { installMobileZoomLock } from './utils/mobileViewport';
+import { installMobileViewportGuards } from './utils/mobileViewport';
 import { isCapacitorNativeRuntime } from './utils/mobilePermissions';
 import { installCrashReporter } from './utils/crashReporter';
 
-installMobileZoomLock();
+installMobileViewportGuards();
 installCrashReporter();
 
 if (

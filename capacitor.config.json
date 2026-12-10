@@ -8,7 +8,7 @@
   "plugins": {
     "Keyboard": {
       "resize": "body",
-      "resizeOnFullScreen": false
+      "resizeOnFullScreen": true
     },
     "SplashScreen": {
       "splashFullScreen": true,

@@ -476,7 +476,7 @@ export const ScenarioEditorScreen: React.FC<ScenarioEditorScreenProps> = ({
   };
 
   return (
-    <div className="relative z-10 min-h-dvh flex flex-col bg-transparent pb-28 sm:pb-12 transition-colors">
+    <div className="relative z-10 min-h-dvh flex flex-col bg-transparent pb-28 keyboard-scroll-pad sm:pb-12 transition-colors">
       {/* Sticky Top Bar */}
       <header className="sticky top-0 z-30 pt-safe min-h-[calc(3.5rem+env(safe-area-inset-top))] py-1 bg-white/85 dark:bg-[#090B10]/85 backdrop-blur-md border-b border-slate-200 dark:border-white/8 px-4 sm:px-6 flex items-center justify-between gap-2">
         <div className="flex items-center gap-3 min-w-0">
@@ -962,7 +962,7 @@ export const ScenarioEditorScreen: React.FC<ScenarioEditorScreenProps> = ({
       </main>
 
       {/* Mobile Sticky Save CTA */}
-      <div className="sm:hidden fixed bottom-0 left-0 right-0 z-30 px-4 pt-4 pb-safe bg-gradient-to-t from-[#F4F5F7] via-[#F4F5F7]/95 dark:from-[#090B10] dark:via-[#090B10]/95 to-transparent">
+      <div className="sm:hidden fixed bottom-keyboard-safe left-0 right-0 z-30 px-4 pt-4 pb-keyboard-safe bg-gradient-to-t from-[#F4F5F7] via-[#F4F5F7]/95 dark:from-[#090B10] dark:via-[#090B10]/95 to-transparent">
         <button
           type="button"
           onClick={handleSaveScenario}

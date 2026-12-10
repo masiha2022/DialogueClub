@@ -196,3 +196,35 @@
   background-color: #ffffff;
   opacity: 0.1;
 }
+
+
+/* --- Soft keyboard safe areas (set by installKeyboardInsetSync) --- */
+:root {
+  --app-keyboard-inset: 0px;
+}
+
+/* Use on fixed bottom bars instead of bottom-0 alone */
+.bottom-keyboard-safe {
+  bottom: var(--app-keyboard-inset, 0px);
+}
+
+/* Padding under sticky footers / page ends */
+.pb-keyboard-safe {
+  padding-bottom: calc(max(0.75rem, env(safe-area-inset-bottom, 0px)) + var(--app-keyboard-inset, 0px));
+}
+
+/* Fixed bars that already use pb-safe: lift with keyboard */
+.fixed.bottom-0 {
+  bottom: var(--app-keyboard-inset, 0px) !important;
+}
+
+/* Sticky modal footers */
+.sticky.bottom-0 {
+  bottom: var(--app-keyboard-inset, 0px);
+  padding-bottom: max(0.75rem, env(safe-area-inset-bottom, 0px));
+}
+
+/* Extra scroll room when keyboard is open so last fields aren't under the bar */
+html.keyboard-open .keyboard-scroll-pad {
+  padding-bottom: calc(5.5rem + var(--app-keyboard-inset, 0px));
+}

@@ -893,7 +893,7 @@ export const RoleEditModal: React.FC<RoleEditModalProps> = ({
           )}
         </div>
 
-        <div className="mt-6 flex items-center gap-3">
+        <div className="mt-4 sticky bottom-0 z-10 -mx-5 sm:-mx-6 px-5 sm:px-6 pt-3 pb-keyboard-safe border-t border-slate-200 dark:border-white/10 bg-white dark:bg-[#121620] flex items-center gap-3">
           <button
             type="button"
             onClick={handleConfirm}

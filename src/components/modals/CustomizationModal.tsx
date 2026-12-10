@@ -1384,7 +1384,7 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
 
         {/* Body — same surface as active tab so it reads as one connected sheet */}
         <div
-          className="flex-1 overflow-y-auto p-3.5 sm:p-4 space-y-3.5 border-t border-slate-200 dark:border-white/12 bg-white dark:bg-[#121620]"
+          className="flex-1 overflow-y-auto p-3.5 sm:p-4 space-y-3.5 border-t border-slate-200 dark:border-white/12 bg-white dark:bg-[#121620] keyboard-scroll-pad"
           role="tabpanel"
         >
           {audioStatusMsg && (
@@ -3219,7 +3219,7 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
         </div>
 
         {/* Footer – stays above keyboard via sticky + safe-area padding */}
-        <div className="px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] border-t border-slate-200 dark:border-white/8 bg-slate-50 dark:bg-[#0E121B] flex items-center justify-between gap-3 shrink-0 sticky bottom-0 z-10">
+        <div className="px-4 pt-3 pb-keyboard-safe border-t border-slate-200 dark:border-white/8 bg-slate-50 dark:bg-[#0E121B] flex items-center justify-between gap-3 shrink-0 sticky bottom-0 z-10">
           <button
             type="button"
             onClick={() => {
