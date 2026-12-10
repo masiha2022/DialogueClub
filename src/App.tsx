@@ -9,7 +9,7 @@ import { ImportScenarioModal } from './components/modals/ImportScenarioModal';
 import { InAppGuideModal } from './components/modals/InAppGuideModal';
 import { ScenarioRulesModal } from './components/modals/ScenarioRulesModal';
 import { ShareScenarioModal } from './components/modals/ShareScenarioModal';
-import { createCafeMember } from './components/screens/CafeMembersScreen';
+import { createCafeMember } from './utils/cafeMemberFactory';
 import { markAppBootEnd, trackScreen } from './utils/appMetrics';
 
 const HomeScreen = lazy(() =>

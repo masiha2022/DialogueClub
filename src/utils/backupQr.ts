@@ -1,3 +1,4 @@
+import { buildOfflineQrSvgDataUrl } from './offlineQr';
 /**
  * Compact shareable backup tokens + QR image URL helpers.
  * Large full-club JSON is not QR-friendly; we support:
@@ -41,6 +42,9 @@ export type QrBuildResult =
   | { ok: false; reason: string; chars: number };
 
 export function buildQrImageUrl(data: string, size = 280): string {
+  const offline = buildOfflineQrSvgDataUrl(data);
+  if (offline) return offline;
+  // Online fallback only if offline SVG unavailable
   const encoded = encodeURIComponent(data);
   return `https://api.qrserver.com/v1/create-qr-code/?size=${size}x${size}&margin=8&data=${encoded}`;
 }

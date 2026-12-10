@@ -32,9 +32,9 @@ import {
   Wallet,
   X,
 } from 'lucide-react';
+import { MemberLobbyChip } from '../members/MemberLobbyChip';
 import { DuplicateMembersHint } from '../members/DuplicateMembersHint';
 import { MembersSearchBar } from '../members/MembersSearchBar';
-import { MemberLobbyChip } from '../members/MemberLobbyChip';
 import { buildPortraitAvatarDataUrl } from '../../data/defaultCafeMembers';
 import {
   BaristaMessageMethod,
@@ -4346,28 +4346,4 @@ export const CafeMembersScreen: React.FC<CafeMembersScreenProps> = ({
   );
 };
 
-export function createCafeMember(
-  name: string,
-  phone: string,
-  avatarUrl?: string,
-  fallbackVariant = 0,
-  notes?: string,
-  gender?: MemberGender,
-  birthDate?: string,
-  phones?: string[]
-): CafeMember {
-  const syncedPhones = syncMemberPhoneFields(
-    phones && phones.length > 0 ? phones : parsePhoneListInput(phone)
-  );
-  return {
-    id: generateLocalId('member'),
-    name: name.trim(),
-    phone: syncedPhones.phone,
-    ...(syncedPhones.phones ? { phones: syncedPhones.phones } : {}),
-    gender,
-    birthDate,
-    avatarUrl: avatarUrl || buildPortraitAvatarDataUrl(fallbackVariant),
-    notes: notes?.trim() || undefined,
-    createdAt: Date.now(),
-  };
-}
+export { createCafeMember } from '../../utils/cafeMemberFactory';
