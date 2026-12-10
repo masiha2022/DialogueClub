@@ -417,6 +417,21 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
     [lobbyPlayers, menuItemById]
   );
 
+
+  const TWELVE_HOURS_MS = 12 * 60 * 60 * 1000;
+
+  /** Café bank is once per member per 12h window (covers a set of games), not per game. */
+  const memberHasCafeBankInLast12h = (member: CafeMember | undefined, now = Date.now()): boolean => {
+    if (!member?.accountTransactions?.length) return false;
+    return member.accountTransactions.some(
+      (tx) =>
+        typeof tx.cafeBankFee === 'number' &&
+        tx.cafeBankFee > 0 &&
+        typeof tx.createdAt === 'number' &&
+        now - tx.createdAt < TWELVE_HOURS_MS
+    );
+  };
+
   const handleInstantCashier = () => {
     if (activeSeatedPlayers.length === 0) {
       if (hasAnyCheck) {
@@ -438,7 +453,6 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
     const entryFeePerPlayer =
       selectedCount >= 15 ? fee15 : selectedCount >= 12 ? fee12 : fee10;
     const safeBankAmount = Math.max(0, Math.round(cafeBankAmount));
-    const TWELVE_HOURS_MS = 12 * 60 * 60 * 1000;
     const now = Date.now();
 
     const charges: CashierChargeEntry[] = activeSeatedPlayers.map((player) => {
@@ -447,17 +461,8 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
       const cafeOrdersTotal = getPlayerTotalCafeCost(player);
       const exemptByGender = cafeBankDisabledForWomen && isFemale;
 
-      // Café bank: only charge once within any 12-hour window per member
-      let recentlyChargedBank = false;
-      if (linkedMember?.accountTransactions?.length) {
-        recentlyChargedBank = linkedMember.accountTransactions.some(
-          (tx) =>
-            typeof tx.cafeBankFee === 'number' &&
-            tx.cafeBankFee > 0 &&
-            typeof tx.createdAt === 'number' &&
-            now - tx.createdAt < TWELVE_HOURS_MS
-        );
-      }
+      // بانک کافه: یک‌بار برای هر بازیکن در بازه ۱۲ ساعته (مجموعه بازی‌ها)، نه برای هر بازی
+      const recentlyChargedBank = memberHasCafeBankInLast12h(linkedMember, now);
 
       const cafeBankFee =
         cafeBankEnabled &&
@@ -485,10 +490,24 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
       (sum, c) => sum + c.entryFee + c.cafeOrdersTotal + c.cafeBankFee,
       0
     );
+    const bankChargedCount = charges.filter((c) => c.cafeBankFee > 0).length;
+    const bankSkippedCount = charges.filter((c) => {
+      if (!cafeBankEnabled || c.cafeBankFee > 0) return false;
+      const linked = c.memberId ? cafeMemberById.get(c.memberId) : undefined;
+      const isFemale = linked?.gender === 'female';
+      if (cafeBankDisabledForWomen && isFemale) return false;
+      return memberHasCafeBankInLast12h(linked, now);
+    }).length;
     onApplyCashierCharges?.(charges, true);
     const modeNote = cashierSettleImmediately ? 'ثبت و تسویه شد' : 'در حساب بازیکنان ثبت شد';
+    const bankNote =
+      bankSkippedCount > 0
+        ? `؛ بانک کافه برای ${toPersianDigits(bankSkippedCount)} نفر به‌دلیل محاسبه قبلی در ۱۲ ساعت اخیر اعمال نشد`
+        : bankChargedCount > 0
+        ? `؛ بانک کافه برای ${toPersianDigits(bankChargedCount)} نفر محاسبه شد`
+        : '';
     showCashierBanner(
-      `صندوق ${toPersianDigits(selectedCount)} بازیکن (${formatTomanPrice(grandTotal)}) ${modeNote}؛ تیک‌ها صفر و سفارش آزاد شد.`
+      `صندوق ${toPersianDigits(selectedCount)} بازیکن (${formatTomanPrice(grandTotal)}) ${modeNote}${bankNote}؛ تیک‌ها صفر و سفارش آزاد شد.`
     );
   };
 
@@ -1888,8 +1907,12 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
               const isFemaleExempt =
                 cafeBankDisabledForWomen && linked?.gender === 'female';
               const safeBankAmount = Math.max(0, Math.round(cafeBankAmount));
+              const bankAlreadyInWindow = memberHasCafeBankInLast12h(linked);
               const bankShortfall =
-                cafeBankEnabled && !isFemaleExempt && safeBankAmount > 0
+                cafeBankEnabled &&
+                !isFemaleExempt &&
+                !bankAlreadyInWindow &&
+                safeBankAmount > 0
                   ? Math.max(0, safeBankAmount - totalCost)
                   : 0;
 
@@ -1908,6 +1931,10 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                         {isFemaleExempt ? (
                           <span className="text-rose-600 dark:text-rose-300">
                             بانک کافه برای بانوان غیرفعال است
+                          </span>
+                        ) : bankAlreadyInWindow ? (
+                          <span className="text-slate-500 dark:text-slate-400">
+                            بانک کافه در بازه ۱۲ ساعته قبلاً برای این بازیکن محاسبه شده
                           </span>
                         ) : bankShortfall === 0 ? (
                           <span className="text-emerald-600 dark:text-emerald-400">
