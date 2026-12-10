@@ -89,7 +89,7 @@ import {
   importFromShareUrl,
   type DetectedPackage,
 } from '../../utils/dataHub';
-import { buildMembersQrToken, buildFullBackupQrToken } from '../../utils/backupQr';
+import { buildMembersQrToken, buildFullBackupQrToken, copyQrTokenToClipboard } from '../../utils/backupQr';
 import {
   clearAccessToken,
   getAccessToken,
@@ -221,6 +221,7 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
   const [autoSnapshots, setAutoSnapshots] = useState(() => listAutoSnapshots());
   const [backupQrUrl, setBackupQrUrl] = useState<string | null>(null);
   const [backupQrMsg, setBackupQrMsg] = useState<string | null>(null);
+  const [backupQrToken, setBackupQrToken] = useState<string | null>(null);
   const [backupRestoreError, setBackupRestoreError] = useState<string | null>(null);
   const [copiedFullBackup, setCopiedFullBackup] = useState(false);
 
@@ -3293,7 +3294,8 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
                         return;
                       }
                       setBackupQrUrl(r.qrImageUrl);
-                      setBackupQrMsg(`QR اعضا آماده است (${r.chars} نویسه). همکار می‌تواند اسکن یا توکن را پیست کند.`);
+                      setBackupQrToken(r.token);
+                      setBackupQrMsg(`QR اعضا آماده است (${r.chars} نویسه). آفلاین: توکن را کپی کنید.`);
                     }}
                   >
                     QR اعضا
@@ -3318,7 +3320,8 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
                         return;
                       }
                       setBackupQrUrl(r.qrImageUrl);
-                      setBackupQrMsg('QR بکاپ کامل (فقط بسته‌های کوچک).');
+                      setBackupQrToken(r.token);
+                      setBackupQrMsg('QR بکاپ کامل (بسته‌های کوچک). آفلاین: توکن را کپی کنید.');
                     }}
                   >
                     QR بکاپ کامل
@@ -3328,8 +3331,27 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
                   <p className="text-[0.625rem] font-bold text-slate-600 dark:text-slate-300">{backupQrMsg}</p>
                 )}
                 {backupQrUrl && (
-                  <div className="flex justify-center rounded-xl border border-slate-200 dark:border-white/10 bg-white p-2">
-                    <img src={backupQrUrl} alt="QR پشتیبان" width={220} height={220} className="rounded-lg" />
+                  <div className="space-y-2">
+                    <div className="flex justify-center rounded-xl border border-slate-200 dark:border-white/10 bg-white p-2">
+                      <img src={backupQrUrl} alt="QR پشتیبان" width={220} height={220} className="rounded-lg" />
+                    </div>
+                    {backupQrToken && (
+                      <button
+                        type="button"
+                        className="w-full min-h-9 rounded-xl border border-slate-300 dark:border-white/15 font-extrabold text-[0.6875rem] cursor-pointer"
+                        onClick={() => {
+                          void copyQrTokenToClipboard(backupQrToken).then((ok) => {
+                            setBackupQrMsg(
+                              ok
+                                ? 'توکن QR در کلیپ‌بورد کپی شد (قابل استفاده آفلاین).'
+                                : 'کپی توکن ناموفق بود.'
+                            );
+                          });
+                        }}
+                      >
+                        کپی توکن (آفلاین)
+                      </button>
+                    )}
                   </div>
                 )}
 

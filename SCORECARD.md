@@ -44,3 +44,9 @@
 - [x] تست vitest برای detectDataPackage / QR
 - [x] backupQr.ts + UI QR در تب داده
 - [x] MembersSearchBar
+
+### ادامه بدون توقف
+- [x] MemberLobbyChip
+- [x] VirtualWindow (کامپوننت آماده)
+- [x] لیست تخصصی با max-height + content-visibility
+- [x] کپی توکن QR آفلاین

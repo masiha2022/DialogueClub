@@ -101,3 +101,17 @@ export function tryParseQrToken(raw: string): { kind: 'members' | 'full'; json: 
   }
   return null;
 }
+
+
+/** Prefer sharing the raw token offline (no network QR image). */
+export async function copyQrTokenToClipboard(token: string): Promise<boolean> {
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(token);
+      return true;
+    }
+  } catch {
+    /* ignore */
+  }
+  return false;
+}

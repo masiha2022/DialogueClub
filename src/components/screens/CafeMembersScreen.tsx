@@ -34,6 +34,7 @@ import {
 } from 'lucide-react';
 import { DuplicateMembersHint } from '../members/DuplicateMembersHint';
 import { MembersSearchBar } from '../members/MembersSearchBar';
+import { MemberLobbyChip } from '../members/MemberLobbyChip';
 import { buildPortraitAvatarDataUrl } from '../../data/defaultCafeMembers';
 import {
   BaristaMessageMethod,
@@ -1897,27 +1898,17 @@ export const CafeMembersScreen: React.FC<CafeMembersScreenProps> = ({
             if (isMinimalView) {
               return (
                 <div className="flex flex-wrap items-center gap-1.5 leading-relaxed">
-                  {visibleMembers.map((member) => {
-                    const isInLobby = lobbyMemberIds.has(member.id);
-                    return (
-                      <button
-                        key={member.id}
-                        type="button"
-                        aria-pressed={isInLobby}
-                        onClick={() => {
-                          triggerHaptic('tap', hapticEnabled);
-                          onToggleLobbyMember(member);
-                        }}
-                        className={`min-h-10 pr-[3px] pl-[3px] pt-1.5 pb-[6px] rounded-xl border text-xs sm:text-sm whitespace-nowrap transition-colors cursor-pointer ${
-                          isInLobby
-                            ? 'border-emerald-500/50 bg-emerald-500/18 text-emerald-900 dark:text-emerald-200 font-extrabold'
-                            : 'border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#0A0908] hover:bg-slate-100 dark:hover:bg-white/8 text-slate-800 dark:text-slate-100 font-bold'
-                        }`}
-                      >
-                        {member.name}
-                      </button>
-                    );
-                  })}
+                  {visibleMembers.map((member) => (
+                    <MemberLobbyChip
+                      key={member.id}
+                      member={member}
+                      isInLobby={lobbyMemberIds.has(member.id)}
+                      onToggle={() => {
+                        triggerHaptic('tap', hapticEnabled);
+                        onToggleLobbyMember(member);
+                      }}
+                    />
+                  ))}
                 </div>
               );
             }
@@ -1968,7 +1959,7 @@ export const CafeMembersScreen: React.FC<CafeMembersScreenProps> = ({
                 </button>
               </div>
             )}
-              <div className="divide-y divide-slate-200 dark:divide-white/8">
+              <div className="divide-y divide-slate-200 dark:divide-white/8 max-h-[min(70dvh,560px)] overflow-y-auto overscroll-contain [content-visibility:auto]">
                 {visibleMembers.map((member, idx) => {
                   const isInLobby = lobbyMemberIds.has(member.id);
                   const hasValidBirthDate = Boolean(parseBirthDate(member.birthDate));
