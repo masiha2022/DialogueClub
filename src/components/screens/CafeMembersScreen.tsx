@@ -32,6 +32,7 @@ import {
   Wallet,
   X,
 } from 'lucide-react';
+import { DuplicateMembersHint } from '../members/DuplicateMembersHint';
 import { buildPortraitAvatarDataUrl } from '../../data/defaultCafeMembers';
 import {
   BaristaMessageMethod,
@@ -1703,6 +1704,22 @@ export const CafeMembersScreen: React.FC<CafeMembersScreenProps> = ({
           </div>
         </div>
       </header>
+      <div className="w-full max-w-5xl mx-auto px-3 sm:px-6 pt-2">
+        <DuplicateMembersHint
+          members={members}
+          onMerge={(keep, drop) => {
+            onMergeMembers([
+              {
+                keepId: keep.id,
+                removeIds: [drop.id],
+                mergedMember: keep,
+              },
+            ]);
+            setBackupBanner(`پروفایل «${drop.name}» در «${keep.name}» ادغام شد.`);
+          }}
+        />
+      </div>
+
 
       <main className="w-full max-w-4xl mx-auto px-3.5 sm:px-6 pt-3.5 flex-1 flex flex-col gap-3">
         {backupBanner && (

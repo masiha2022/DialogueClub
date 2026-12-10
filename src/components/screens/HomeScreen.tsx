@@ -59,7 +59,8 @@ import {
 } from '../../utils/persian';
 import { BrandLogo } from '../BrandLogo';
 import { computeSessionCafeCharge, CAFE_BANK_WINDOW_MS } from '../../utils/cafeBankLogic';
-import { buildMemberPhoneIndex, findMemberByPhone } from '../../utils/memberIndex';
+import { buildMemberPhoneIndex, findMemberByPhone, frequentMembersByRecentActivity } from '../../utils/memberIndex';
+import { FrequentPlayersBar } from '../lobby/FrequentPlayersBar';
 import { CafeColumnIcon } from '../CafeColumnIcon';
 import { OfflineBanner } from '../OfflineBanner';
 
@@ -358,6 +359,11 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
           .map((item) => item.id)
       ),
     [quickMenuItems]
+  );
+
+  const frequentLobbySuggestions = useMemo(
+    () => frequentMembersByRecentActivity(cafeMembers, 7).slice(0, 12),
+    [cafeMembers]
   );
 
   const activeSeatedPlayers = useMemo(
@@ -976,6 +982,23 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
 
           {/* Seat rows (remove enabled when more than 10 seats) */}
           <div className="divide-y divide-slate-200/70 dark:divide-white/6">
+            
+            {frequentLobbySuggestions.length > 0 && (
+              <div className="mb-1.5">
+                <div className="text-[0.625rem] font-bold text-slate-500 dark:text-slate-400 mb-1">
+                  پرتکرار (۷ روز)
+                </div>
+                <FrequentPlayersBar
+                  members={frequentLobbySuggestions}
+                  onPick={(member) => {
+                    const emptyIdx = lobbyPlayers.findIndex((p) => p.isSeatPlaceholder);
+                    const targetIdx = emptyIdx >= 0 ? emptyIdx : 0;
+                    triggerHaptic('tap', hapticEnabled);
+                    onAssignSeatMember(lobbyPlayers[targetIdx].id, member);
+                  }}
+                />
+              </div>
+            )}
             {lobbyPlayers.map((player, idx) => {
               const showClearBtn =
                 !isReorderMode && (!player.isSeatPlaceholder || lobbyPlayers.length > 10);

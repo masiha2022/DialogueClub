@@ -39,3 +39,12 @@
 npm test   # یا npx vitest run src/utils/cafeBankLogic.test.ts
 npm run build
 ```
+
+
+## ادامه (بعدی)
+
+- SMS rationale داخل `ensurePermission` قبل از درخواست سیستم
+- `FrequentPlayersBar` روی جدول لابی HomeScreen
+- `DuplicateMembersHint` زیر هدر CafeMembersScreen با ادغام واقعی
+- `LobbySeatRow` استخراج‌شده (آماده جایگزینی تدریجی در map)
+- breadcrumb روی درخواست مجوز

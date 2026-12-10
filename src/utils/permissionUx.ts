@@ -1,4 +1,5 @@
 import type { MobilePermissionKey } from './mobilePermissions';
+import { nativeBreadcrumb } from './nativeBreadcrumb';
 import {
   checkMobilePermission,
   openAppPermissionSettings,
@@ -15,6 +16,29 @@ export type PermissionGateResult =
       message: string;
     };
 
+
+const SMS_RATIONALE_SEEN_KEY = 'godclub_sms_rationale_seen_v1';
+
+/** One-time short explanation before first SMS permission prompt. */
+export function shouldShowSmsRationale(): boolean {
+  try {
+    return window.localStorage.getItem(SMS_RATIONALE_SEEN_KEY) !== '1';
+  } catch {
+    return true;
+  }
+}
+
+export function markSmsRationaleSeen(): void {
+  try {
+    window.localStorage.setItem(SMS_RATIONALE_SEEN_KEY, '1');
+  } catch {
+    /* ignore */
+  }
+}
+
+export const SMS_RATIONALE_TEXT =
+  'برای ارسال مستقیم پیامک نقش و سفارش، دسترسی پیامک لازم است. می‌توانید از تنظیمات دستگاه آن را فعال یا بعداً لغو کنید.';
+
 /**
  * Unified permission gate for SMS/contacts/phone actions.
  * Callers should open PermissionDeniedModal when ok === false && needsSettings.
@@ -25,8 +49,27 @@ export async function ensurePermission(
   let status = await checkMobilePermission(key);
   if (status === 'granted') return { ok: true };
 
+  // One-time in-app explanation before the system SMS prompt
+  if (key === 'sms' && (status === 'prompt' || status === 'denied') && shouldShowSmsRationale()) {
+    const proceed =
+      typeof window !== 'undefined' &&
+      window.confirm(`${SMS_RATIONALE_TEXT}\n\nادامه برای درخواست مجوز؟`);
+    markSmsRationaleSeen();
+    if (!proceed) {
+      return {
+        ok: false,
+        key,
+        status: status || 'denied',
+        needsSettings: false,
+        message: 'برای ارسال پیامک، مجوز لازم است.',
+      };
+    }
+  }
+
   if (status === 'prompt' || status === 'denied') {
+    nativeBreadcrumb('permission', 'request', { key, status });
     status = await requestMobilePermission(key);
+    nativeBreadcrumb('permission', 'result', { key, status });
     if (status === 'granted') return { ok: true };
   }
 
@@ -58,26 +101,3 @@ export async function openSystemPermissionSettings(): Promise<void> {
     /* ignore */
   }
 }
-
-
-const SMS_RATIONALE_SEEN_KEY = 'godclub_sms_rationale_seen_v1';
-
-/** One-time short explanation before first SMS permission prompt. */
-export function shouldShowSmsRationale(): boolean {
-  try {
-    return window.localStorage.getItem(SMS_RATIONALE_SEEN_KEY) !== '1';
-  } catch {
-    return true;
-  }
-}
-
-export function markSmsRationaleSeen(): void {
-  try {
-    window.localStorage.setItem(SMS_RATIONALE_SEEN_KEY, '1');
-  } catch {
-    /* ignore */
-  }
-}
-
-export const SMS_RATIONALE_TEXT =
-  'برای ارسال مستقیم پیامک نقش و سفارش، دسترسی پیامک لازم است. می‌توانید از تنظیمات دستگاه آن را فعال یا بعداً لغو کنید.';
