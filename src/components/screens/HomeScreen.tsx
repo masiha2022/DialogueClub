@@ -440,32 +440,37 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   };
 
   /**
-   * بانک کافه در بازه ۱۲ ساعته برای بازیکن «پوشش داده شده» است اگر:
-   * - حداقل یک‌بار cafeBankFee > 0 ثبت شده، یا
-   * - مجموع سفارشات کافه در همان بازه ≥ مبلغ بانک باشد.
-   * در این صورت تا پایان ۱۲ ساعت دیگر حداقل بانک اعمال نمی‌شود.
+   * آمار کافه/بانک بازیکن در بازه ۱۲ ساعته (برای مجموعه بازی‌ها).
+   * - ordersSum: مجموع سفارشات واقعی ثبت‌شده
+   * - bankSum: مجموع مبالغ بانک ثبت‌شده
+   * قاعده نهایی کافه در بازه: max(ordersSum, bankAmount) در صورت فعال بودن بانک
+   *   ⇒ اگر ordersSum >= bankAmount بانک اضافه نمی‌شود.
    */
-  const memberCafeBankCoveredInLast12h = (
+  const memberCafeWindowStats = (
     member: CafeMember | undefined,
-    bankAmount: number,
     now = Date.now()
-  ): boolean => {
-    if (!member?.accountTransactions?.length) return false;
+  ): { ordersSum: number; bankSum: number } => {
     let ordersSum = 0;
+    let bankSum = 0;
+    if (!member?.accountTransactions?.length) return { ordersSum, bankSum };
     for (const tx of member.accountTransactions) {
       if (typeof tx.createdAt !== 'number' || now - tx.createdAt >= TWELVE_HOURS_MS) continue;
-      if (typeof tx.cafeBankFee === 'number' && tx.cafeBankFee > 0) return true;
-      if (typeof tx.note === 'string' && tx.note.includes('بانک کافه') && tx.type === 'charge') return true;
       if (typeof tx.cafeOrdersTotal === 'number' && tx.cafeOrdersTotal > 0) {
         ordersSum += tx.cafeOrdersTotal;
       }
+      if (typeof tx.cafeBankFee === 'number' && tx.cafeBankFee > 0) {
+        bankSum += tx.cafeBankFee;
+      }
     }
-    return bankAmount > 0 && ordersSum >= bankAmount;
+    return { ordersSum, bankSum };
   };
 
-  /** سازگاری با نام قبلی */
-  const memberHasCafeBankInLast12h = (member: CafeMember | undefined, now = Date.now()): boolean =>
-    memberCafeBankCoveredInLast12h(member, Math.max(0, Math.round(cafeBankAmount)), now);
+  const memberHasCafeBankInLast12h = (member: CafeMember | undefined, now = Date.now()): boolean => {
+    const { ordersSum, bankSum } = memberCafeWindowStats(member, now);
+    const bank = Math.max(0, Math.round(cafeBankAmount));
+    // پوشش یعنی یا بانک ثبت شده، یا مجموع سفارشات به حد بانک رسیده/زده بالاتر
+    return bankSum > 0 || (bank > 0 && ordersSum >= bank);
+  };
 
   const handleInstantCashier = () => {
     if (activeSeatedPlayers.length === 0) {
@@ -496,26 +501,29 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
       const cafeOrdersTotal = getPlayerTotalCafeCost(player);
       const exemptByGender = cafeBankDisabledForWomen && isFemale;
 
-      // هر کدام بیشتر: max(سفارشات این دور، بانک) — بانک فقط اگر هنوز در ۱۲ ساعت پوشش نشده
-      const bankCovered = memberCafeBankCoveredInLast12h(linkedMember, safeBankAmount, now);
+      // قاعده مجموعه بازی‌ها در ۱۲ ساعت:
+      // بدهی کافه = max(مجموع سفارشات، مبلغ بانک) وقتی بانک فعال است.
+      // در هر «ثبت»: همیشه سفارش همین دور ثبت می‌شود؛
+      // بانک فقط یک‌بار به‌صورت مابه‌التفاوت اضافه می‌شود اگر هنوز مجموع سفارشات < بانک باشد.
+      // مثال: ۳۵+۱۵+۱۵=۶۵ > ۵۰ ⇒ بانک ۰ و فقط سفارشات + ورودی‌ها.
+      const { ordersSum: priorOrders, bankSum: priorBank } = memberCafeWindowStats(
+        linkedMember,
+        now
+      );
+      const cumulativeOrders = priorOrders + cafeOrdersTotal;
 
       let cafeBankFee = 0;
-      let billedCafeOrders = cafeOrdersTotal;
-      if (cafeBankEnabled && !exemptByGender && !bankCovered && safeBankAmount > 0) {
-        if (cafeOrdersTotal >= safeBankAmount) {
-          // سفارش بیشتر یا مساوی بانک → فقط سفارش
-          billedCafeOrders = cafeOrdersTotal;
-          cafeBankFee = 0;
-        } else {
-          // بانک بیشتر → مبلغ بانک برای بازیکن حساب می‌شود
-          billedCafeOrders = 0;
-          cafeBankFee = safeBankAmount;
-        }
-      } else {
-        // بانک پوشش‌داده‌شده / غیرفعال: فقط سفارش واقعی
-        billedCafeOrders = cafeOrdersTotal;
-        cafeBankFee = 0;
+      if (
+        cafeBankEnabled &&
+        !exemptByGender &&
+        safeBankAmount > 0 &&
+        priorBank <= 0 &&
+        cumulativeOrders < safeBankAmount
+      ) {
+        // هنوز به حد بانک نرسیده → مابه‌التفاوت تا سقف بانک (یک‌بار)
+        cafeBankFee = safeBankAmount - cumulativeOrders;
       }
+      // اگر cumulativeOrders >= safeBankAmount ⇒ بانک صفر (حتی اگر priorBank هم صفر باشد)
 
       return {
         seatId: player.id,
@@ -523,7 +531,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         playerName: player.name,
         phone: player.phone,
         entryFee: entryFeePerPlayer,
-        cafeOrdersTotal: cafeOrdersTotal > 0 ? cafeOrdersTotal : billedCafeOrders,
+        cafeOrdersTotal,
         cafeBankFee,
         playerCount: selectedCount,
         settleImmediately: false,
@@ -531,8 +539,8 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
     });
 
     const grandTotal = charges.reduce((sum, c) => {
-      const cafePart = c.cafeBankFee > 0 ? c.cafeBankFee : c.cafeOrdersTotal;
-      return sum + c.entryFee + cafePart;
+      // سفارش واقعی + مابه‌التفاوت بانک (اگر باشد)
+      return sum + c.entryFee + c.cafeOrdersTotal + c.cafeBankFee;
     }, 0);
     const bankChargedCount = charges.filter((c) => c.cafeBankFee > 0).length;
     const bankSkippedCount = charges.filter((c) => {
@@ -1977,7 +1985,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                           </span>
                         ) : bankAlreadyInWindow ? (
                           <span className="text-slate-500 dark:text-slate-400">
-                            بانک کافه تا ۱۲ ساعت اعتبار دارد و قبلاً ثبت شده — دیگر تکرار نمی‌شود
+                            حداقل بانک کافه در این ۱۲ ساعت پوشش داده شده — فقط سفارش و ورودی
                           </span>
                         ) : bankShortfall === 0 ? (
                           <span className="text-emerald-600 dark:text-emerald-400">
@@ -1985,7 +1993,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                           </span>
                         ) : (
                           <span className="text-amber-700 dark:text-amber-300">
-                            با ثبت، بین سفارش و بانک کافه ({formatTomanPrice(safeBankAmount)}) هر کدام بیشتر باشد حساب می‌شود
+                            مجموع کافه در ۱۲ ساعت با بانک مقایسه می‌شود؛ هر کدام بیشتر باشد ملاک است
                           </span>
                         )}
                       </div>

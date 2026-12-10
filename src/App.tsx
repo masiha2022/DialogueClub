@@ -1067,12 +1067,10 @@ export default function App() {
     >();
 
     charges.forEach((charge, idx) => {
-      // بین سفارش و بانک هر کدام بیشتر باشد (بانک فقط وقتی در فیش آمده)
-      const cafePart =
-        charge.cafeBankFee > 0 ? charge.cafeBankFee : charge.cafeOrdersTotal;
+      // سفارش واقعی + مابه‌التفاوت بانک (اگر مجموع کافه ۱۲ساعته هنوز زیر سقف بانک باشد)
       const totalBill = Math.max(
         0,
-        Math.round(charge.entryFee + cafePart)
+        Math.round(charge.entryFee + charge.cafeOrdersTotal + charge.cafeBankFee)
       );
       if (totalBill <= 0) return;
 
