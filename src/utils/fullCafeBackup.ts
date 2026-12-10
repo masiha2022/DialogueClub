@@ -179,8 +179,10 @@ export function parseFullCafeBackup(rawText: string): FullCafeBackupPayload {
     ? (rawData.scenarios as Scenario[])
     : [];
 
-  if (scenarios.length === 0) {
-    throw new Error('لیست سناریوها در فایل بکاپ خالی یا نامعتبر است.');
+  const hasMembers = Array.isArray(rawData.cafeMembers) && rawData.cafeMembers.length > 0;
+  const hasPrefs = rawData.preferences && typeof rawData.preferences === 'object';
+  if (scenarios.length === 0 && !hasMembers && !hasPrefs) {
+    throw new Error('فایل بکاپ نه سناریو دارد، نه عضو، نه تنظیمات.');
   }
 
   const customBankRoles: RoleBankItem[] = Array.isArray(rawData.customBankRoles)

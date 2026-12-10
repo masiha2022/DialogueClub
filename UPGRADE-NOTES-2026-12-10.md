@@ -48,3 +48,11 @@ npm run build
 - `DuplicateMembersHint` زیر هدر CafeMembersScreen با ادغام واقعی
 - `LobbySeatRow` استخراج‌شده (آماده جایگزینی تدریجی در map)
 - breadcrumb روی درخواست مجوز
+
+
+## مرکز داده هوشمند (Data Hub)
+
+- `src/utils/dataHub.ts`: تشخیص نوع بسته، بکاپ v2 با meta، اسنپ‌شات محلی (۵ نسخه)، export هوشمند
+- `parseFullCafeBackup` نرم‌تر: بکاپ فقط‌اعضا/تنظیمات بدون سناریو
+- تب داده در تنظیمات: پنل اسنپ‌شات + تشخیص فایل
+- `scheduleAutoSnapshot` در App با تأخیر ۸ ثانیه پس از تغییر داده

@@ -80,6 +80,15 @@ import {
   formatCafeBackupMergeReport
 } from '../../utils/fullCafeBackup';
 import {
+  detectDataPackage,
+  exportSmartBackup,
+  listAutoSnapshots,
+  loadAutoSnapshot,
+  formatSnapshotLabel,
+  saveAutoSnapshot,
+  type DetectedPackage,
+} from '../../utils/dataHub';
+import {
   clearAccessToken,
   getAccessToken,
   googleSignIn,
@@ -206,6 +215,8 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
   const [editLastMoveDesc, setEditLastMoveDesc] = useState('');
   const [backupRestoreMode, setBackupRestoreMode] = useState<'replace' | 'merge'>('merge');
   const [pendingBackupRestore, setPendingBackupRestore] = useState<FullCafeBackupPayload | null>(null);
+  const [detectedImport, setDetectedImport] = useState<DetectedPackage | null>(null);
+  const [autoSnapshots, setAutoSnapshots] = useState(() => listAutoSnapshots());
   const [backupRestoreError, setBackupRestoreError] = useState<string | null>(null);
   const [copiedFullBackup, setCopiedFullBackup] = useState(false);
 
@@ -770,17 +781,22 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
 
   const handleDownloadFullBackup = async () => {
     triggerHaptic('confirm', preferences.hapticFeedbackEnabled);
-    const res = await downloadFullCafeBackup({
+    const payload = {
       scenarios,
       customBankRoles,
       cafeMembers,
       cafeOrderColumns: orderColumns,
       cafeMenu,
       homeLobbyPlayers,
-      preferences
-});
+      preferences,
+    };
+    const res = await exportSmartBackup(payload);
+    try {
+      saveAutoSnapshot(payload, 'دستی');
+      setAutoSnapshots(listAutoSnapshots());
+    } catch { /* ignore */ }
     if (res.ok) {
-      setAudioStatusMsg('فایل بکاپ کامل کافه با موفقیت ذخیره شد.');
+      setAudioStatusMsg('پشتیبان حرفه‌ای GodClub ذخیره/اشتراک شد.');
     } else if (res.errorMessage) {
       setAudioStatusMsg(res.errorMessage);
     }
@@ -817,11 +833,26 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
       return;
     }
     try {
-      const parsed = parseFullCafeBackup(readRes.content);
-      setPendingBackupRestore(parsed);
-      setBackupRestoreError(null);
+      const detected = detectDataPackage(readRes.content);
+      setDetectedImport(detected);
+      if (detected.kind === 'full-cafe-backup' && detected.full) {
+        setPendingBackupRestore(detected.full);
+        setBackupRestoreError(null);
+      } else if (detected.kind === 'members-backup') {
+        setPendingBackupRestore(null);
+        setMembersImportText(readRes.content);
+        setBackupRestoreError(null);
+        setAudioStatusMsg('فایل به‌عنوان پشتیبان اعضا تشخیص داده شد — از بخش اعضا بازیابی کنید یا ادغام کامل را انتخاب کنید.');
+      } else if (detected.kind === 'scenario-share') {
+        setPendingBackupRestore(null);
+        setBackupRestoreError('این کد اشتراک سناریو است. از صفحه سناریوها → درون‌ریزی استفاده کنید.');
+      } else {
+        setPendingBackupRestore(null);
+        setBackupRestoreError(detected.summary.join(' · ') || 'فرمت پشتیبانی نمی‌شود.');
+      }
     } catch (err) {
       setPendingBackupRestore(null);
+      setDetectedImport(null);
       setBackupRestoreError(
         err instanceof Error ? err.message : 'خطا در خواندن فایل بکاپ.'
       );
@@ -3027,6 +3058,88 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
 
           {activeTab === 'data' && (
             <>
+              {/* مرکز داده — اسنپ‌شات خودکار و تشخیص هوشمند */}
+              <section className="rounded-xl border border-amber-500/30 bg-amber-500/8 p-2.5 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="text-xs font-extrabold text-slate-900 dark:text-slate-100">
+                    مرکز پشتیبان هوشمند
+                  </h3>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      saveAutoSnapshot(
+                        {
+                          scenarios,
+                          customBankRoles,
+                          cafeMembers,
+                          cafeOrderColumns: orderColumns,
+                          cafeMenu,
+                          homeLobbyPlayers,
+                          preferences,
+                        },
+                        'دستی'
+                      );
+                      setAutoSnapshots(listAutoSnapshots());
+                      setAudioStatusMsg('اسنپ‌شات محلی ذخیره شد.');
+                      triggerHaptic('confirm', preferences.hapticFeedbackEnabled);
+                    }}
+                    className="min-h-8 px-2.5 rounded-lg bg-amber-500 text-slate-950 text-[0.6875rem] font-extrabold cursor-pointer"
+                  >
+                    اسنپ‌شات الان
+                  </button>
+                </div>
+                <p className="text-[0.625rem] text-slate-600 dark:text-slate-400 leading-relaxed">
+                  تا ۵ نسخه محلی نگه داشته می‌شود. بازیابی بدون فایل خارجی ممکن است.
+                </p>
+                {autoSnapshots.length === 0 ? (
+                  <p className="text-[0.6875rem] text-slate-500">هنوز اسنپ‌شاتی نیست.</p>
+                ) : (
+                  <ul className="space-y-1 max-h-36 overflow-y-auto">
+                    {autoSnapshots.map((s) => (
+                      <li
+                        key={s.id}
+                        className="flex items-center gap-2 text-[0.6875rem] font-bold text-slate-800 dark:text-slate-200"
+                      >
+                        <span className="min-w-0 flex-1 truncate">{formatSnapshotLabel(s)}</span>
+                        <button
+                          type="button"
+                          className="shrink-0 px-2 py-1 rounded-md border border-emerald-500/40 text-emerald-800 dark:text-emerald-300 cursor-pointer"
+                          onClick={() => {
+                            const loaded = loadAutoSnapshot(s.id);
+                            if (!loaded) {
+                              setAudioStatusMsg('اسنپ‌شات خوانده نشد.');
+                              return;
+                            }
+                            setPendingBackupRestore(loaded);
+                            setDetectedImport({
+                              kind: 'full-cafe-backup',
+                              label: 'اسنپ‌شات محلی',
+                              summary: [formatSnapshotLabel(s)],
+                              raw: '',
+                              full: loaded,
+                            });
+                            setAudioStatusMsg('اسنپ‌شات آماده بازیابی — تأیید را بزنید.');
+                          }}
+                        >
+                          بازیابی
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                {detectedImport && (
+                  <div className="rounded-lg border border-slate-200 dark:border-white/10 bg-white/70 dark:bg-[#141210] px-2 py-1.5 text-[0.6875rem]">
+                    <span className="font-extrabold text-amber-800 dark:text-amber-200">
+                      تشخیص: {detectedImport.label}
+                    </span>
+                    <span className="text-slate-600 dark:text-slate-400">
+                      {' '}
+                      — {detectedImport.summary.join(' · ')}
+                    </span>
+                  </div>
+                )}
+              </section>
+
               {/* کادر مینیمال بازیابی مستقیم از لینک اشتراک‌گذاری */}
               <section className="rounded-xl border border-emerald-500/30 bg-emerald-500/6 p-2.5 space-y-2">
                 <div className="flex items-center gap-1.5">

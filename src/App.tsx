@@ -85,6 +85,7 @@ import {
   sanitizeScenarioVariants,
   variantMatchesScenario,
 } from './utils/roleBank';
+import { scheduleAutoSnapshot } from './utils/dataHub';
 import { NativeServices } from './services/nativeServices';
 import { PermissionDeniedModal, type PermissionDeniedInfo } from './components/modals/PermissionDeniedModal';
 import {
@@ -93,6 +94,7 @@ import {
   createDefaultSeat,
   DEFAULT_SEAT_COUNT,
   runStorageMigrations,
+
   ensureUniqueSeatIds,
   loadActiveSession,
   loadAppPreferences,
@@ -249,6 +251,18 @@ export default function App() {
   useEffect(() => {
     saveCafeMembers(cafeMembers);
   }, [cafeMembers]);
+
+  useEffect(() => {
+    scheduleAutoSnapshot({
+      scenarios,
+      customBankRoles,
+      cafeMembers,
+      cafeOrderColumns,
+      cafeMenu,
+      homeLobbyPlayers,
+      preferences,
+    });
+  }, [cafeMembers, scenarios, cafeMenu, cafeOrderColumns, homeLobbyPlayers, customBankRoles, preferences]);
 
   useEffect(() => {
     saveCafeOrderColumns(cafeOrderColumns);
