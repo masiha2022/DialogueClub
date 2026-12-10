@@ -40,7 +40,7 @@ import {
   UtensilsCrossed,
   Volume2,
   Wallet,
-  X,
+  X
 } from 'lucide-react';
 import { CAFE_MENU_CATEGORIES, DEFAULT_CAFE_MENU } from '../../data/defaultCafeMenu';
 import { DEFAULT_LAST_MOVE_CARDS } from '../../data/lastMoveCards';
@@ -57,41 +57,41 @@ import {
   MemberContactMethod,
   NightTrackId,
   RoleBankItem,
-  Scenario,
+  Scenario
 } from '../../types/game';
 import { deleteCustomAudioFile, saveCustomAudioFile } from '../../utils/audioStorage';
 import {
   downloadCafeMembersBackup,
   parseCafeMembersImport,
   serializeCafeMembersBackup,
-  serializeCafeMembersCsv,
+  serializeCafeMembersCsv
 } from '../../utils/cafeMembersBackup';
 import {
   downloadCafeMenuCsv,
-  parseCafeMenuImport,
+  parseCafeMenuImport
 } from '../../utils/cafeMenuBackup';
 import {
   downloadFullCafeBackup,
   FullCafeBackupData,
   FullCafeBackupPayload,
   parseFullCafeBackup,
-  serializeFullCafeBackup,,
+  serializeFullCafeBackup,
   mergeFullCafeBackupWithReport,
-  formatCafeBackupMergeReport,
+  formatCafeBackupMergeReport
 } from '../../utils/fullCafeBackup';
 import {
   clearAccessToken,
   getAccessToken,
   googleSignIn,
   initAuth,
-  logout as googleLogout,
+  logout as googleLogout
 } from '../../utils/googleAuth';
 import {
   executeGoogleSheetSyncPlan,
   GoogleSheetsAuthExpiredError,
   GoogleSheetSyncPlan,
   isGoogleSheetsUrl,
-  prepareGoogleSheetSyncPlan,
+  prepareGoogleSheetSyncPlan
 } from '../../utils/googleSheetsSync';
 import { triggerHaptic } from '../../utils/haptics';
 import { copyTextToClipboard } from '../../utils/mobileClipboard';
@@ -103,7 +103,7 @@ import {
   MobilePermissionItem,
   MobilePermissionKey,
   requestEssentialMobilePermissions,
-  resolveBackendApiUrl,
+  resolveBackendApiUrl
 } from '../../utils/mobilePermissions';
 import { NativeServices } from '../../services/nativeServices';
 import {
@@ -111,18 +111,18 @@ import {
   generateLocalId,
   hexToRgba,
   toEnglishDigits,
-  toPersianDigits,
+  toPersianDigits
 } from '../../utils/persian';
 import {
   getThemePatternBackground,
   getThemePatternSize,
   SCENARIO_THEME_OPTIONS,
-  SCENARIO_VISUAL_THEMES,
+  SCENARIO_VISUAL_THEMES
 } from '../../utils/scenarioTheme';
 import {
   nightAmbient,
   playLastWordsAlarm,
-  playTimerEndAlarm,
+  playTimerEndAlarm
 } from '../../utils/soundEngine';
 import {
   clampUiScale,
@@ -130,11 +130,11 @@ import {
   DEFAULT_CAFE_ORDER_COLUMNS,
   MAX_UI_SCALE,
   MIN_UI_SCALE,
-  UI_SCALE_STEP,
+  UI_SCALE_STEP
 } from '../../utils/storage';
 import {
   CAFE_COLUMN_ICON_OPTIONS,
-  CafeColumnIcon,
+  CafeColumnIcon
 } from '../CafeColumnIcon';
 
 type SettingsTab = 'general' | 'cafe' | 'game' | 'data';
@@ -177,7 +177,7 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
   onUpdateLastMoveCards,
   onImportCafeMembers,
   onRestoreFullBackup,
-  onClose,
+  onClose
 }) => {
   const [activeTab, setActiveTab] = useState<SettingsTab>('cafe');
   const [previewingNight, setPreviewingNight] = useState(false);
@@ -227,8 +227,8 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
     dessert: 'کیک و دسر',
     snack: 'میان‌وعده و غذا',
     hookah: 'قلیان',
-    other: 'سایر',
-  };
+    other: 'سایر'
+};
   const normalizeMenuCat = (raw: string): string => {
     const v = String(raw || '').trim();
     const low = v.toLowerCase();
@@ -319,8 +319,8 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
             id: 'menu-' + Date.now() + '-' + idx,
             name: itemName,
             category: normalizeMenuCat(rawCat) as any,
-            price: Number.isFinite(rawPrice) ? rawPrice : 0,
-          };
+            price: Number.isFinite(rawPrice) ? rawPrice : 0
+};
         });
       if (importMergeMode === 'merge') {
         const existingNames = new Set(cafeMenu.map((it) => it.name.trim().toLowerCase()));
@@ -346,8 +346,8 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
           id: r[0] || ('sc-' + Date.now() + '-' + i),
           name: (r[1] || r[0]).trim(),
           description: r[2] || '',
-          roles: r[3] ? JSON.parse(r[3]) : [],
-        };
+          roles: r[3] ? JSON.parse(r[3]) : []
+};
       });
       if (importMergeMode === 'merge') {
         const existingNames = new Set(scenarios.map((s) => s.name.trim().toLowerCase()));
@@ -638,8 +638,8 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
         await saveCustomAudioFile(`night_custom_${id}`, file);
         addedTracks.push({
           id,
-          name: file.name.replace(/\.[^/.]+$/, '') || file.name,
-        });
+          name: file.name.replace(/\.[^/.]+$/, '') || file.name
+});
       } catch {
         // ignore single failure
       }
@@ -654,8 +654,8 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
     const nextTrackId: NightTrackId = `custom:${addedTracks[0].id}`;
     update({
       customNightTracks: nextTracks,
-      nightTrackId: nextTrackId,
-    });
+      nightTrackId: nextTrackId
+});
     setAudioStatusMsg(
       addedTracks.length === 1
         ? `آهنگ «${addedTracks[0].name}» به فهرست آهنگ‌های دلخواه اضافه شد.`
@@ -671,8 +671,8 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
       await saveCustomAudioFile('timer_alarm', file);
       update({
         alarmSoundId: 'custom',
-        alarmCustomName: file.name,
-      });
+        alarmCustomName: file.name
+});
       setAudioStatusMsg(`صدای آلارم «${file.name}» برای استفاده آفلاین ذخیره شد.`);
     } catch {
       setAudioStatusMsg('خطا در ذخیره فایل آلارم.');
@@ -695,8 +695,8 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
         : preferences.nightTrackId;
     update({
       customNightTracks: nextTracks,
-      nightTrackId: nextSelected,
-    });
+      nightTrackId: nextSelected
+});
   };
 
   const handleClearLegacyCustomNight = async () => {
@@ -713,16 +713,16 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
             ? `custom:${customTracks[0].id}`
             : 'custom'
           : preferences.nightTrackId,
-      nightCustomTrackName: '',
-    });
+      nightCustomTrackName: ''
+});
   };
 
   const handleClearCustomAlarm = async () => {
     await deleteCustomAudioFile('timer_alarm');
     update({
       alarmSoundId: 'bell',
-      alarmCustomName: '',
-    });
+      alarmCustomName: ''
+});
   };
 
   const handleUploadLastWordsAudio = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -733,8 +733,8 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
       await saveCustomAudioFile('last_words_alarm', file);
       update({
         lastWordsSoundId: 'custom',
-        lastWordsCustomName: file.name,
-      });
+        lastWordsCustomName: file.name
+});
       setAudioStatusMsg(`زنگ کلام آخر «${file.name}» برای استفاده آفلاین ذخیره شد.`);
     } catch {
       setAudioStatusMsg('خطا در ذخیره فایل زنگ کلام آخر.');
@@ -745,8 +745,8 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
     await deleteCustomAudioFile('last_words_alarm');
     update({
       lastWordsSoundId: 'bell',
-      lastWordsCustomName: '',
-    });
+      lastWordsCustomName: ''
+});
   };
 
   const handleAddTimerPreset = () => {
@@ -761,8 +761,8 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
   const handleRemoveTimerPreset = (sec: number) => {
     if (preferences.customTimerPresets.length <= 1) return;
     update({
-      customTimerPresets: preferences.customTimerPresets.filter((s) => s !== sec),
-    });
+      customTimerPresets: preferences.customTimerPresets.filter((s) => s !== sec)
+});
   };
 
   const handleDownloadFullBackup = async () => {
@@ -774,8 +774,8 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
       cafeOrderColumns: orderColumns,
       cafeMenu,
       homeLobbyPlayers,
-      preferences,
-    });
+      preferences
+});
     if (res.ok) {
       setAudioStatusMsg('فایل بکاپ کامل کافه با موفقیت ذخیره شد.');
     } else if (res.errorMessage) {
@@ -791,8 +791,8 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
       cafeOrderColumns: orderColumns,
       cafeMenu,
       homeLobbyPlayers,
-      preferences,
-    });
+      preferences
+});
     const res = await copyTextToClipboard(json);
     if (!res.ok) {
       setAudioStatusMsg(res.errorMessage || 'امکان کپی در کلیپ‌بورد وجود ندارد.');
@@ -840,8 +840,8 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
           cafeOrderColumns: orderColumns,
           cafeMenu,
           homeLobbyPlayers,
-          preferences,
-        },
+          preferences
+},
         pendingBackupRestore.data,
         { preferIncomingOnConflict: true }
       );
@@ -863,8 +863,8 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
     } catch (err) {
       return {
         members: null,
-        error: err instanceof Error ? err.message : 'فایل معتبر نیست',
-      };
+        error: err instanceof Error ? err.message : 'فایل معتبر نیست'
+};
     }
   }, [membersImportText]);
 
@@ -939,8 +939,8 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
       const plan = await prepareGoogleSheetSyncPlan({
         spreadsheetUrl: targetUrl,
         localMembers: cafeMembers,
-        accessToken: token,
-      });
+        accessToken: token
+});
 
       const hasSheetWrites =
         plan.isEmptySheet ||
@@ -1091,8 +1091,8 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
         const response = await fetch(endpoint, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ url: trimmed }),
-        });
+          body: JSON.stringify({ url: trimmed })
+});
         const payload = (await response.json().catch(() => ({}))) as {
           text?: string;
           error?: string;
@@ -1189,9 +1189,9 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
           jsonText,
           csvText,
           ...(nextSlug ? { slug: nextSlug } : {}),
-          ...(savedExportSlug ? { previousToken: savedExportSlug } : {}),
-        }),
-      });
+          ...(savedExportSlug ? { previousToken: savedExportSlug } : {})
+})
+});
       const payload = (await response.json().catch(() => ({}))) as {
         token?: string;
         jsonPath?: string;
@@ -1209,8 +1209,8 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
 
       update({
         membersExportSlug: payload.token,
-        membersExportFormat: exportLinkFormat,
-      });
+        membersExportFormat: exportLinkFormat
+});
       setExportSlugDraft(payload.token);
       setIsEditingExportSlug(false);
       setCopiedExportLink(false);
@@ -1239,8 +1239,8 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
       );
       if (endpoint) {
         await fetch(endpoint, {
-          method: 'DELETE',
-        });
+          method: 'DELETE'
+});
       }
     } catch {
       // ignore network error on cleanup
@@ -1291,8 +1291,8 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
       const response = await fetch(endpoint, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ url: trimmed, format, payloadText }),
-      });
+        body: JSON.stringify({ url: trimmed, format, payloadText })
+});
       const payload = (await response.json().catch(() => ({}))) as {
         error?: string;
       };
@@ -1469,8 +1469,8 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
                       onClick={() => {
                         triggerHaptic('tap', preferences.hapticFeedbackEnabled);
                         update({
-                          cafeBankDisabledForWomen: !(preferences.cafeBankDisabledForWomen ?? false),
-                        });
+                          cafeBankDisabledForWomen: !(preferences.cafeBankDisabledForWomen ?? false)
+});
                       }}
                       className={`min-h-9 px-2.5 rounded-lg border text-[0.6875rem] font-extrabold flex items-center justify-between gap-1 cursor-pointer transition-colors ${
                         preferences.cafeBankDisabledForWomen
@@ -1528,23 +1528,23 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
                       {
                         id: 'phone' as MemberContactMethod,
                         label: 'تلفن',
-                        icon: <Phone className="w-3.5 h-3.5" />,
-                      },
+                        icon: <Phone className="w-3.5 h-3.5" />
+},
                       {
                         id: 'bale' as MemberContactMethod,
                         label: 'بله',
-                        icon: <MessageCircleMore className="w-3.5 h-3.5" />,
-                      },
+                        icon: <MessageCircleMore className="w-3.5 h-3.5" />
+},
                       {
                         id: 'telegram' as MemberContactMethod,
                         label: 'تلگرام',
-                        icon: <Send className="w-3.5 h-3.5" />,
-                      },
+                        icon: <Send className="w-3.5 h-3.5" />
+},
                       {
                         id: 'whatsapp' as MemberContactMethod,
                         label: 'واتساپ',
-                        icon: <MessageCircle className="w-3.5 h-3.5" />,
-                      },
+                        icon: <MessageCircle className="w-3.5 h-3.5" />
+},
                     ] as const
                   ).map((opt) => {
                     const selected =
@@ -1825,8 +1825,8 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
                                 id: generateLocalId('menu'),
                                 name: cleanName,
                                 category: newMenuItemCategory,
-                                price: safePrice,
-                              },
+                                price: safePrice
+},
                             ]);
                             setNewMenuItemName('');
                             setNewMenuItemPrice('');
@@ -1940,8 +1940,8 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
                                                 ...m,
                                                 name: clean,
                                                 category: editMenuCategory,
-                                                price: safePrice,
-                                              }
+                                                price: safePrice
+}
                                             : m
                                         )
                                       );
@@ -2030,23 +2030,23 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
                         {
                           id: 'sms' as BaristaMessageMethod,
                           label: 'پیامک',
-                          icon: <MessageSquare className="w-3.5 h-3.5" />,
-                        },
+                          icon: <MessageSquare className="w-3.5 h-3.5" />
+},
                         {
                           id: 'bale' as BaristaMessageMethod,
                           label: 'بله',
-                          icon: <MessageCircleMore className="w-3.5 h-3.5" />,
-                        },
+                          icon: <MessageCircleMore className="w-3.5 h-3.5" />
+},
                         {
                           id: 'telegram' as BaristaMessageMethod,
                           label: 'تلگرام',
-                          icon: <Send className="w-3.5 h-3.5" />,
-                        },
+                          icon: <Send className="w-3.5 h-3.5" />
+},
                         {
                           id: 'whatsapp' as BaristaMessageMethod,
                           label: 'واتساپ',
-                          icon: <MessageCircle className="w-3.5 h-3.5" />,
-                        },
+                          icon: <MessageCircle className="w-3.5 h-3.5" />
+},
                       ] as const
                     ).map((opt) => {
                       const selected =
@@ -2163,8 +2163,8 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
                             onClick={() => {
                               triggerHaptic('tap', preferences.hapticFeedbackEnabled);
                               update({
-                                uiScale: Math.max(MIN_UI_SCALE, uiScale - UI_SCALE_STEP),
-                              });
+                                uiScale: Math.max(MIN_UI_SCALE, uiScale - UI_SCALE_STEP)
+});
                             }}
                             className="w-9 h-9 rounded-lg bg-white dark:bg-[#121620] border border-slate-200 dark:border-white/10 hover:border-amber-500/60 disabled:opacity-35 text-slate-800 dark:text-slate-200 flex items-center justify-center cursor-pointer disabled:cursor-not-allowed shrink-0"
                             aria-label="کوچک‌نمایی"
@@ -2201,8 +2201,8 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
                             onClick={() => {
                               triggerHaptic('tap', preferences.hapticFeedbackEnabled);
                               update({
-                                uiScale: Math.min(MAX_UI_SCALE, uiScale + UI_SCALE_STEP),
-                              });
+                                uiScale: Math.min(MAX_UI_SCALE, uiScale + UI_SCALE_STEP)
+});
                             }}
                             className="w-9 h-9 rounded-lg bg-white dark:bg-[#121620] border border-slate-200 dark:border-white/10 hover:border-amber-500/60 disabled:opacity-35 text-slate-800 dark:text-slate-200 flex items-center justify-center cursor-pointer disabled:cursor-not-allowed shrink-0"
                             aria-label="بزرگنمایی"
@@ -2254,8 +2254,8 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
                           isSelected
                             ? {
                                 borderColor: previewAccent,
-                                boxShadow: `0 0 0 1px ${hexToRgba(previewAccent, 0.35)}`,
-                              }
+                                boxShadow: `0 0 0 1px ${hexToRgba(previewAccent, 0.35)}`
+}
                             : undefined
                         }
                       >
@@ -2265,15 +2265,15 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
                             background: isDark
                               ? previewTheme.darkCardBg
                               : previewTheme.lightCardBg,
-                            borderColor: hexToRgba(previewAccent, 0.45),
-                          }}
+                            borderColor: hexToRgba(previewAccent, 0.45)
+}}
                         >
                           <div
                             className="absolute inset-0"
                             style={{
                               backgroundImage: getThemePatternBackground(previewTheme, isDark),
-                              backgroundSize: getThemePatternSize(previewTheme.pattern),
-                            }}
+                              backgroundSize: getThemePatternSize(previewTheme.pattern)
+}}
                           />
                           {isSelected && (
                             <span
@@ -2485,8 +2485,8 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
                           type="button"
                           onClick={() =>
                             update({
-                              alarmSoundId: preferences.alarmSoundId === 'custom' ? 'bell' : 'custom',
-                            })
+                              alarmSoundId: preferences.alarmSoundId === 'custom' ? 'bell' : 'custom'
+})
                           }
                           className="flex-1 flex items-center gap-1.5 text-right min-w-0 cursor-pointer"
                         >
@@ -2562,8 +2562,8 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
                           onClick={() =>
                             update({
                               lastWordsSoundId:
-                                preferences.lastWordsSoundId === 'custom' ? 'bell' : 'custom',
-                            })
+                                preferences.lastWordsSoundId === 'custom' ? 'bell' : 'custom'
+})
                           }
                           className="flex-1 flex items-center gap-1.5 text-right min-w-0 cursor-pointer"
                         >
@@ -2627,8 +2627,8 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
                           type="button"
                           onClick={() =>
                             update({
-                              defaultSpeechSeconds: Math.max(10, preferences.defaultSpeechSeconds - 5),
-                            })
+                              defaultSpeechSeconds: Math.max(10, preferences.defaultSpeechSeconds - 5)
+})
                           }
                           className="w-8 h-8 rounded-lg bg-white dark:bg-[#121620] border border-slate-300 dark:border-white/10 text-slate-800 dark:text-slate-200 font-bold cursor-pointer"
                         >
@@ -2641,8 +2641,8 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
                           type="button"
                           onClick={() =>
                             update({
-                              defaultSpeechSeconds: Math.min(300, preferences.defaultSpeechSeconds + 5),
-                            })
+                              defaultSpeechSeconds: Math.min(300, preferences.defaultSpeechSeconds + 5)
+})
                           }
                           className="w-8 h-8 rounded-lg bg-white dark:bg-[#121620] border border-slate-300 dark:border-white/10 text-slate-800 dark:text-slate-200 font-bold cursor-pointer"
                         >
@@ -2797,8 +2797,8 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
                               title,
                               description: newLastMoveDesc.trim() || 'کارت حرکت آخر سفارشی',
                               enabled: true,
-                              isBuiltIn: false,
-                            },
+                              isBuiltIn: false
+},
                           ]);
                           setNewLastMoveTitle('');
                           setNewLastMoveDesc('');
@@ -2859,8 +2859,8 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
                                           ? {
                                               ...c,
                                               title: cleanTitle,
-                                              description: editLastMoveDesc.trim(),
-                                            }
+                                              description: editLastMoveDesc.trim()
+}
                                           : c
                                       )
                                     );
@@ -3022,8 +3022,8 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
                         m.notes || '',
                         JSON.stringify(m),
                       ]),
-                    ],
-                  },
+                    ]
+},
                   {
                     kind: 'menu' as const,
                     title: '۲. منوی کافه',
@@ -3033,8 +3033,8 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
                     rows: [
                       ['نام آیتم', 'دسته‌بندی', 'قیمت'],
                       ...cafeMenu.map((item) => [item.name, CAFE_CAT_TO_FA[item.category] || item.category, item.price]),
-                    ],
-                  },
+                    ]
+},
                   {
                     kind: 'scenarios' as const,
                     title: '۳. سناریوها و نقش‌ها',
@@ -3044,8 +3044,8 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
                     rows: [
                       ['ID', 'Name', 'Description', 'RolesJSON', 'FullJSON'],
                       ...scenarios.map((s) => [s.id, s.name, s.description || '', JSON.stringify(s.roles || []), JSON.stringify(s)]),
-                    ],
-                  },
+                    ]
+},
                 ].map((box) => (
                   <div key={box.title} className="rounded-xl border border-slate-200/90 dark:border-white/8 bg-slate-50/70 dark:bg-[#090B10] p-3 space-y-2">
                     <div className="flex items-center justify-between text-xs font-extrabold text-slate-900 dark:text-slate-100">
