@@ -33,6 +33,7 @@ import {
   X,
 } from 'lucide-react';
 import { DuplicateMembersHint } from '../members/DuplicateMembersHint';
+import { MembersSearchBar } from '../members/MembersSearchBar';
 import { buildPortraitAvatarDataUrl } from '../../data/defaultCafeMembers';
 import {
   BaristaMessageMethod,
@@ -1741,16 +1742,7 @@ export const CafeMembersScreen: React.FC<CafeMembersScreenProps> = ({
           <div className="space-y-2">
             {members.length > 0 && (
               <div className="flex items-center gap-1.5 sm:gap-2">
-                <div className="relative flex-1 min-w-0">
-                  <Search className="w-4 h-4 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                  <input
-                    type="text"
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder="جستجو..."
-                    className="w-full min-h-11 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#0A0908] pr-9 pl-3 text-xs sm:text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-amber-500"
-                  />
-                </div>
+                <MembersSearchBar value={searchQuery} onChange={setSearchQuery} placeholder="جستجو..." />
 
                 {!isMinimalView && onImportMembers && (
                   <button

@@ -24,6 +24,7 @@ import {
 } from './fullCafeBackup';
 import { saveTextFile } from './mobileFiles';
 import { toPersianDigits } from './persian';
+import { tryParseQrToken } from './backupQr';
 
 const RN_PREFIX = 'RN2:';
 
@@ -78,6 +79,49 @@ export function detectDataPackage(rawText: string): DetectedPackage {
       raw: trimmed,
       scenarioCount: 1,
     };
+  }
+
+  const qr = tryParseQrToken(trimmed);
+  if (qr) {
+    if (qr.kind === 'members') {
+      return {
+        kind: 'members-backup',
+        label: 'QR / توکن فشرده اعضا',
+        summary: ['توکن QR اعضای باشگاه'],
+        raw: qr.json,
+        memberCount: (() => {
+          try {
+            const body = JSON.parse(qr.json) as { m?: unknown[] };
+            return Array.isArray(body.m) ? body.m.length : 0;
+          } catch {
+            return 0;
+          }
+        })(),
+      };
+    }
+    // full compact
+    try {
+      const full = parseFullCafeBackupLenient(qr.json);
+      return {
+        kind: 'full-cafe-backup',
+        label: 'QR / توکن بکاپ کامل',
+        summary: [
+          `${toPersianDigits(full.data.scenarios?.length ?? 0)} سناریو`,
+          `${toPersianDigits(full.data.cafeMembers?.length ?? 0)} عضو`,
+        ],
+        raw: qr.json,
+        full,
+        memberCount: full.data.cafeMembers?.length ?? 0,
+        scenarioCount: full.data.scenarios?.length ?? 0,
+      };
+    } catch {
+      return {
+        kind: 'unknown',
+        label: 'توکن QR نامعتبر',
+        summary: ['توکن QR قابل خواندن نبود'],
+        raw: trimmed,
+      };
+    }
   }
 
   const parsed = safeJsonParse(trimmed);

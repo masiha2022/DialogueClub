@@ -89,6 +89,7 @@ import {
   importFromShareUrl,
   type DetectedPackage,
 } from '../../utils/dataHub';
+import { buildMembersQrToken, buildFullBackupQrToken } from '../../utils/backupQr';
 import {
   clearAccessToken,
   getAccessToken,
@@ -218,6 +219,8 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
   const [pendingBackupRestore, setPendingBackupRestore] = useState<FullCafeBackupPayload | null>(null);
   const [detectedImport, setDetectedImport] = useState<DetectedPackage | null>(null);
   const [autoSnapshots, setAutoSnapshots] = useState(() => listAutoSnapshots());
+  const [backupQrUrl, setBackupQrUrl] = useState<string | null>(null);
+  const [backupQrMsg, setBackupQrMsg] = useState<string | null>(null);
   const [backupRestoreError, setBackupRestoreError] = useState<string | null>(null);
   const [copiedFullBackup, setCopiedFullBackup] = useState(false);
 
@@ -3278,6 +3281,57 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
                     />
                   </label>
                 </div>
+                <div className="grid grid-cols-2 gap-1.5">
+                  <button
+                    type="button"
+                    className="min-h-9 rounded-xl border border-sky-500/40 bg-sky-500/10 text-sky-900 dark:text-sky-200 font-extrabold text-[0.6875rem] cursor-pointer"
+                    onClick={() => {
+                      const r = buildMembersQrToken(cafeMembers);
+                      if (!r.ok) {
+                        setBackupQrUrl(null);
+                        setBackupQrMsg(r.reason);
+                        return;
+                      }
+                      setBackupQrUrl(r.qrImageUrl);
+                      setBackupQrMsg(`QR اعضا آماده است (${r.chars} نویسه). همکار می‌تواند اسکن یا توکن را پیست کند.`);
+                    }}
+                  >
+                    QR اعضا
+                  </button>
+                  <button
+                    type="button"
+                    className="min-h-9 rounded-xl border border-sky-500/40 bg-sky-500/10 text-sky-900 dark:text-sky-200 font-extrabold text-[0.6875rem] cursor-pointer"
+                    onClick={() => {
+                      const json = buildSmartBackupJson({
+                        scenarios,
+                        customBankRoles,
+                        cafeMembers,
+                        cafeOrderColumns: orderColumns,
+                        cafeMenu,
+                        homeLobbyPlayers,
+                        preferences,
+                      });
+                      const r = buildFullBackupQrToken(json);
+                      if (!r.ok) {
+                        setBackupQrUrl(null);
+                        setBackupQrMsg(r.reason);
+                        return;
+                      }
+                      setBackupQrUrl(r.qrImageUrl);
+                      setBackupQrMsg('QR بکاپ کامل (فقط بسته‌های کوچک).');
+                    }}
+                  >
+                    QR بکاپ کامل
+                  </button>
+                </div>
+                {backupQrMsg && (
+                  <p className="text-[0.625rem] font-bold text-slate-600 dark:text-slate-300">{backupQrMsg}</p>
+                )}
+                {backupQrUrl && (
+                  <div className="flex justify-center rounded-xl border border-slate-200 dark:border-white/10 bg-white p-2">
+                    <img src={backupQrUrl} alt="QR پشتیبان" width={220} height={220} className="rounded-lg" />
+                  </div>
+                )}
 
                 <div className="inline-flex rounded-lg bg-white dark:bg-[#0A0908] p-0.5 border border-slate-200 dark:border-white/10">
                   <button
