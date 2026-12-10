@@ -449,7 +449,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
       if (hasAnyCheck) {
         triggerHaptic('confirm', hapticEnabled);
         onApplyCashierCharges?.([], true);
-        showCashierBanner('بازیکنی برای ثبت صندوق انتخاب نشده بود؛ تیک‌ها صفر و سفارش آزاد شد.');
+        showCashierBanner('بازیکنی برای ثبت انتخاب نشده بود؛ تیک‌ها صفر و سفارش آزاد شد.');
       } else {
         triggerHaptic('tap', hapticEnabled);
         showCashierBanner('ابتدا بازیکنان را در جدول انتخاب کنید.');
@@ -513,7 +513,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         cafeOrdersTotal: cafeOrdersTotal,
         cafeBankFee,
         playerCount: selectedCount,
-        settleImmediately: true,
+        settleImmediately: false,
       };
     });
 
@@ -530,7 +530,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
       return memberHasCafeBankInLast12h(linked, now);
     }).length;
     onApplyCashierCharges?.(charges, true);
-    const modeNote = 'تسویه شد';
+    const modeNote = 'در حساب بازیکنان ثبت شد';
     const bankNote =
       bankSkippedCount > 0
         ? `؛ بانک کافه برای ${toPersianDigits(bankSkippedCount)} نفر به‌دلیل محاسبه قبلی در ۱۲ ساعت اخیر اعمال نشد`
@@ -538,7 +538,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         ? `؛ بانک کافه برای ${toPersianDigits(bankChargedCount)} نفر محاسبه شد`
         : '';
     showCashierBanner(
-      `صندوق ${toPersianDigits(selectedCount)} بازیکن (${formatTomanPrice(grandTotal)}) ${modeNote}${bankNote}؛ تیک‌ها صفر و سفارش آزاد شد.`
+      `ثبت ${toPersianDigits(selectedCount)} بازیکن (${formatTomanPrice(grandTotal)}) ${modeNote}${bankNote}؛ تیک‌ها صفر و سفارش آزاد شد. تسویه از پروفایل عضو.`
     );
   };
 
@@ -886,11 +886,11 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                   <button
                     type="button"
                     onClick={handleInstantCashier}
-                    aria-label="ثبت مستقیم صندوق و صفر کردن تیک‌ها"
-                    title="ثبت فوری هزینه بازی و سفارش‌ها در صندوق و صفر کردن تیک‌ها"
+                    aria-label="ثبت هزینه در حساب بازیکنان"
+                    title="ثبت ورودی، سفارش و بانک کافه در حساب بازیکنان — تسویه فقط از پروفایل عضو"
                     className="h-6 sm:h-7 px-2.5 sm:px-3.5 rounded-md sm:rounded-lg border border-amber-500/45 bg-amber-500/15 hover:bg-amber-500/25 text-amber-800 dark:text-amber-200 text-[0.6875rem] sm:text-xs font-extrabold inline-flex items-center justify-center cursor-pointer transition-colors whitespace-nowrap active:scale-95"
                   >
-                    صندوق
+                    ثبت
                   </button>
                 </div>
               )}

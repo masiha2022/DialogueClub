@@ -1101,22 +1101,24 @@ export default function App() {
         cafeOrdersTotal: Math.max(0, Math.round(charge.cafeOrdersTotal)),
         cafeBankFee: Math.max(0, Math.round(charge.cafeBankFee)),
         playerCount: Math.max(1, Math.round(charge.playerCount)),
-        note: `فیش صندوق (${toPersianDigits(charge.playerCount)} بازیکن)`,
+        note: `ثبت میز (${toPersianDigits(charge.playerCount)} بازیکن)`,
         createdAt: txTimestamp,
       };
 
       const entryTxs: MemberAccountTransaction[] = [chargeTx];
       let netDelta = -totalBill;
 
-      // همیشه تسویه فوری — موجودی صفر می‌ماند؛ تراکنش فقط برای منطق بانک ۱۲ ساعته نگه داشته می‌شود
-      entryTxs.unshift({
-        id: generateLocalId('tx'),
-        type: 'payment',
-        amount: totalBill,
-        note: 'تسویه کامل در صندوق',
-        createdAt: txTimestamp + 1,
-      });
-      netDelta = 0;
+      // تسویه فقط وقتی صریحاً درخواست شود (از پروفایل عضو)؛ دکمه «ثبت» فقط بدهی ثبت می‌کند
+      if (charge.settleImmediately) {
+        entryTxs.unshift({
+          id: generateLocalId('tx'),
+          type: 'payment',
+          amount: totalBill,
+          note: 'تسویه کامل',
+          createdAt: txTimestamp + 1,
+        });
+        netDelta = 0;
+      }
 
       const prevBucket = txUpdatesByMemberId.get(targetId);
       if (prevBucket) {
