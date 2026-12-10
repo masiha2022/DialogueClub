@@ -58,3 +58,26 @@ export async function openSystemPermissionSettings(): Promise<void> {
     /* ignore */
   }
 }
+
+
+const SMS_RATIONALE_SEEN_KEY = 'godclub_sms_rationale_seen_v1';
+
+/** One-time short explanation before first SMS permission prompt. */
+export function shouldShowSmsRationale(): boolean {
+  try {
+    return window.localStorage.getItem(SMS_RATIONALE_SEEN_KEY) !== '1';
+  } catch {
+    return true;
+  }
+}
+
+export function markSmsRationaleSeen(): void {
+  try {
+    window.localStorage.setItem(SMS_RATIONALE_SEEN_KEY, '1');
+  } catch {
+    /* ignore */
+  }
+}
+
+export const SMS_RATIONALE_TEXT =
+  'برای ارسال مستقیم پیامک نقش و سفارش، دسترسی پیامک لازم است. می‌توانید از تنظیمات دستگاه آن را فعال یا بعداً لغو کنید.';

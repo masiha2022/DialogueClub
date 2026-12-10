@@ -50,6 +50,10 @@
     --gc-gold: #D4AF37;
     --gc-gold-bright: #E8C547;
     --gc-gold-dim: #A68B2C;
+    --gc-gold-soft: rgba(212, 175, 55, 0.18);
+    --gc-gold-border: rgba(212, 175, 55, 0.35);
+    --gc-gold-bright: #E8C547;
+    --gc-gold-dim: #A68B2C;
     --gc-night-bg: #0A0908;
     --gc-night-panel: #141210;
     --gc-night-panel-2: #1A1714;
@@ -298,4 +302,12 @@ a[role="button"],
 
 html.keyboard-open .keyboard-scroll-pad {
   padding-bottom: calc(5.5rem + var(--app-keyboard-inset, 0px));
+}
+
+.dark *:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px #0A0908, 0 0 0 4px var(--gc-gold);
+}
+.dark .gc-card {
+  border-color: rgba(212, 175, 55, 0.28);
 }

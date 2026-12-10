@@ -58,6 +58,8 @@ import {
   toPersianDigits,
 } from '../../utils/persian';
 import { BrandLogo } from '../BrandLogo';
+import { computeSessionCafeCharge, CAFE_BANK_WINDOW_MS } from '../../utils/cafeBankLogic';
+import { buildMemberPhoneIndex, findMemberByPhone } from '../../utils/memberIndex';
 import { CafeColumnIcon } from '../CafeColumnIcon';
 import { OfflineBanner } from '../OfflineBanner';
 
@@ -244,6 +246,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
     setMemberSearch('');
   };
 
+  const memberPhoneIndex = useMemo(() => buildMemberPhoneIndex(cafeMembers), [cafeMembers]);
   const cafeMemberById = useMemo(
     () => new Map(cafeMembers.map((m) => [m.id, m])),
     [cafeMembers]
@@ -429,14 +432,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
       const byId = cafeMemberById.get(player.memberId);
       if (byId) return byId;
     }
-    const phone = (player.phone ?? '').replace(/\D/g, '');
-    if (phone.length >= 8) {
-      return cafeMembers.find((m) => {
-        const phones = [m.phone, ...(m.phones ?? [])].filter(Boolean) as string[];
-        return phones.some((p) => p.replace(/\D/g, '').endsWith(phone.slice(-10)) || phone.endsWith(p.replace(/\D/g, '').slice(-10)));
-      });
-    }
-    return undefined;
+    return findMemberByPhone(memberPhoneIndex, player.phone);
   };
 
   /**
@@ -501,29 +497,14 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
       const cafeOrdersTotal = getPlayerTotalCafeCost(player);
       const exemptByGender = cafeBankDisabledForWomen && isFemale;
 
-      // قاعده مجموعه بازی‌ها در ۱۲ ساعت:
-      // بدهی کافه = max(مجموع سفارشات، مبلغ بانک) وقتی بانک فعال است.
-      // در هر «ثبت»: همیشه سفارش همین دور ثبت می‌شود؛
-      // بانک فقط یک‌بار به‌صورت مابه‌التفاوت اضافه می‌شود اگر هنوز مجموع سفارشات < بانک باشد.
-      // مثال: ۳۵+۱۵+۱۵=۶۵ > ۵۰ ⇒ بانک ۰ و فقط سفارشات + ورودی‌ها.
-      const { ordersSum: priorOrders, bankSum: priorBank } = memberCafeWindowStats(
-        linkedMember,
-        now
-      );
-      const cumulativeOrders = priorOrders + cafeOrdersTotal;
-
-      let cafeBankFee = 0;
-      if (
-        cafeBankEnabled &&
-        !exemptByGender &&
-        safeBankAmount > 0 &&
-        priorBank <= 0 &&
-        cumulativeOrders < safeBankAmount
-      ) {
-        // هنوز به حد بانک نرسیده → مابه‌التفاوت تا سقف بانک (یک‌بار)
-        cafeBankFee = safeBankAmount - cumulativeOrders;
-      }
-      // اگر cumulativeOrders >= safeBankAmount ⇒ بانک صفر (حتی اگر priorBank هم صفر باشد)
+      const chargeCafe = computeSessionCafeCharge({
+        sessionOrders: cafeOrdersTotal,
+        bankAmount: safeBankAmount,
+        bankEnabled: cafeBankEnabled,
+        genderExempt: exemptByGender,
+        priorTxs: linkedMember?.accountTransactions,
+        now,
+      });
 
       return {
         seatId: player.id,
@@ -531,8 +512,8 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         playerName: player.name,
         phone: player.phone,
         entryFee: entryFeePerPlayer,
-        cafeOrdersTotal,
-        cafeBankFee,
+        cafeOrdersTotal: chargeCafe.cafeOrdersTotal,
+        cafeBankFee: chargeCafe.cafeBankFee,
         playerCount: selectedCount,
         settleImmediately: false,
       };

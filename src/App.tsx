@@ -92,6 +92,7 @@ import {
   createDefaultLobbySeats,
   createDefaultSeat,
   DEFAULT_SEAT_COUNT,
+  runStorageMigrations,
   ensureUniqueSeatIds,
   loadActiveSession,
   loadAppPreferences,
@@ -130,6 +131,8 @@ function MobileRouteFallback() {
     </div>
   );
 }
+
+try { runStorageMigrations(); } catch { /* ignore */ }
 
 export default function App() {
   const [scenarios, setScenarios] = useState<Scenario[]>(() => loadScenarios());

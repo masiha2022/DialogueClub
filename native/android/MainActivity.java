@@ -889,5 +889,12 @@ public class MainActivity extends BridgeActivity {
     public void openAppSettings() {
       openAppSettingsInternal();
     }
+
+    @android.webkit.JavascriptInterface
+    public void log(String message) {
+      if (message == null) return;
+      String m = message.length() > 900 ? message.substring(0, 900) : message;
+      android.util.Log.i("GodClub", m);
+    }
   }
 }

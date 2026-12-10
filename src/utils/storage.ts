@@ -28,6 +28,8 @@ import {
   toPersianDigits,
 } from './persian';
 import { sanitizeAlternateNames, sanitizeScenarioVariants } from './roleBank';
+import { debouncedSave } from './debouncedSave';
+import { pruneTransactionsByAge, TX_RETENTION_MS } from './cafeBankLogic';
 
 const STORAGE_KEY_V2 = 'ravi_naghsh_scenarios_v2';
 const LEGACY_STORAGE_KEY_V1 = 'ravi_naghsh_scenarios_v1';
@@ -37,6 +39,9 @@ const REVEAL_MODE_KEY = 'ravi_naghsh_reveal_mode_v1';
 const ACTIVE_SESSION_KEY = 'ravi_naghsh_active_session_v1';
 const MOD_STATE_KEY = 'ravi_naghsh_mod_state_v1';
 const PREFS_KEY = 'ravi_naghsh_prefs_v1';
+const SCHEMA_VERSION_KEY = 'godclub_storage_schema_v';
+/** Bump when prefs/members shape changes (migrations run once). */
+export const STORAGE_SCHEMA_VERSION = 3;
 
 export const DEFAULT_APP_PREFERENCES: AppPreferences = {
   nightTrackId: 'custom',
@@ -239,12 +244,14 @@ export function loadAppPreferences(): AppPreferences {
 }
 
 export function saveAppPreferences(prefs: AppPreferences): void {
-  try {
-    window.localStorage.setItem(PREFS_KEY, JSON.stringify(prefs));
-    window.localStorage.setItem(REVEAL_MODE_KEY, prefs.revealMode);
-  } catch {
-    // ignore
-  }
+  debouncedSave('prefs', () => {
+    try {
+      window.localStorage.setItem(PREFS_KEY, JSON.stringify(prefs));
+      window.localStorage.setItem(REVEAL_MODE_KEY, prefs.revealMode);
+    } catch {
+      // ignore
+    }
+  });
 }
 
 const REPORTED_ORDERS_KEY = 'godclub_reported_orders_v1';
@@ -659,7 +666,11 @@ export function sanitizeMemberAccountTransactions(
   }
   if (cleaned.length === 0) return undefined;
   cleaned.sort((a, b) => b.createdAt - a.createdAt);
-  return cleaned.slice(0, 100);
+  // Keep ~72h for bank window math; hard cap 80 rows for profile render
+  const now = Date.now();
+  const aged = cleaned.filter((tx) => now - tx.createdAt <= TX_RETENTION_MS);
+  const kept = (aged.length ? aged : cleaned).slice(0, 80);
+  return kept.length ? kept : undefined;
 }
 
 export function sanitizeMemberAccountBalance(raw: unknown): number | undefined {
@@ -718,11 +729,13 @@ export function loadCafeMembers(): CafeMember[] {
 }
 
 export function saveCafeMembers(members: CafeMember[]): void {
+  debouncedSave('cafeMembers', () => {
   try {
     window.localStorage.setItem(CAFE_MEMBERS_KEY, JSON.stringify(members));
   } catch {
     // ignore
   }
+  });
 }
 
 export function loadCafeOrderColumns(): CafeOrderColumn[] {
@@ -856,11 +869,13 @@ export function loadCafeMenu(): CafeMenuItem[] {
 }
 
 export function saveCafeMenu(items: CafeMenuItem[]): void {
+  debouncedSave('cafeMenu', () => {
   try {
     window.localStorage.setItem(CAFE_MENU_KEY, JSON.stringify(items));
   } catch {
     // ignore
   }
+  });
 }
 
 export function saveCafeOrderColumns(columns: CafeOrderColumn[]): void {
@@ -946,5 +961,55 @@ export async function readLargeJson<T>(key: string, fallback: T): Promise<T> {
     return JSON.parse(raw) as T;
   } catch {
     return fallback;
+  }
+}
+
+
+/** Run once per schema bump (prefs fee tiers, tx retention, …). */
+export function runStorageMigrations(): void {
+  try {
+    const raw = window.localStorage.getItem(SCHEMA_VERSION_KEY);
+    const current = raw ? Number.parseInt(raw, 10) : 0;
+    if (current >= STORAGE_SCHEMA_VERSION) return;
+
+    if (current < 3) {
+      const prefsRaw = window.localStorage.getItem(PREFS_KEY);
+      if (prefsRaw) {
+        try {
+          const prefs = JSON.parse(prefsRaw) as Record<string, unknown>;
+          const unit =
+            typeof prefs.gameEntryUnitFee === 'number' ? prefs.gameEntryUnitFee : 5000;
+          if (typeof prefs.gameEntryFee10 !== 'number') prefs.gameEntryFee10 = unit;
+          if (typeof prefs.gameEntryFee12 !== 'number')
+            prefs.gameEntryFee12 = Math.round(Number(unit) * 1.2);
+          if (typeof prefs.gameEntryFee15 !== 'number')
+            prefs.gameEntryFee15 = Math.round(Number(unit) * 1.5);
+          window.localStorage.setItem(PREFS_KEY, JSON.stringify(prefs));
+        } catch {
+          /* ignore */
+        }
+      }
+      const memRaw = window.localStorage.getItem(CAFE_MEMBERS_KEY);
+      if (memRaw) {
+        try {
+          const list = JSON.parse(memRaw) as CafeMember[];
+          if (Array.isArray(list)) {
+            const next = list.map((m) => {
+              const pruned = pruneTransactionsByAge(m.accountTransactions);
+              return pruned
+                ? { ...m, accountTransactions: pruned }
+                : { ...m, accountTransactions: undefined };
+            });
+            window.localStorage.setItem(CAFE_MEMBERS_KEY, JSON.stringify(next));
+          }
+        } catch {
+          /* ignore */
+        }
+      }
+    }
+
+    window.localStorage.setItem(SCHEMA_VERSION_KEY, String(STORAGE_SCHEMA_VERSION));
+  } catch {
+    /* ignore */
   }
 }
