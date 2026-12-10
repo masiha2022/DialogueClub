@@ -1915,7 +1915,8 @@ export const CafeMembersScreen: React.FC<CafeMembersScreenProps> = ({
             }
 
             return (
-              <div className="{bulkDeleteMode && (
+              <>
+              {bulkDeleteMode && (
               <div className="mx-3 mb-2 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs">
                 <div className="flex items-center gap-2 min-w-0">
                   <button
@@ -1959,8 +1960,7 @@ export const CafeMembersScreen: React.FC<CafeMembersScreenProps> = ({
                 </button>
               </div>
             )}
-
-              divide-y divide-slate-200 dark:divide-white/8">
+              <div className="divide-y divide-slate-200 dark:divide-white/8">
                 {visibleMembers.map((member, idx) => {
                   const isInLobby = lobbyMemberIds.has(member.id);
                   const hasValidBirthDate = Boolean(parseBirthDate(member.birthDate));
@@ -2192,6 +2192,7 @@ export const CafeMembersScreen: React.FC<CafeMembersScreenProps> = ({
                   );
                 })}
               </div>
+              </>
             );
           })()}
         </section>
