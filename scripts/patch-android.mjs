@@ -141,28 +141,21 @@ if (fs.existsSync(varsPath)) {
   fs.writeFileSync(varsPath, v);
 }
 
-// ---- Gradle repository hardening (avoid Maven Central / plugins.gradle 429) ----
-const MIRROR_BLOCK = `
-        google()
-        maven { url "https://maven-central.storage-download.googleapis.com/maven2/" }
-        maven { url "https://repo1.maven.org/maven2/" }
-        mavenCentral()
-        maven { url "https://www.jitpack.io" }
-`.trim();
+// ---- Gradle repository hardening (avoid Maven Central 429) ----
+// Do NOT call mavenCentral() — it hits repo.maven.apache.org and gets 429 on GHA.
+const GCS_CENTRAL = 'https://maven-central.storage-download.googleapis.com/maven2/';
 
 function hardenRepos(gTxt) {
-  // Prefer Google + GCS Maven Central mirror before mavenCentral()/gradlePluginPortal()
-  if (!gTxt.includes('maven-central.storage-download.googleapis.com')) {
-    gTxt = gTxt.replace(
-      /mavenCentral\(\)/g,
-      'maven { url "https://maven-central.storage-download.googleapis.com/maven2/" }\n        maven { url "https://repo1.maven.org/maven2/" }\n        mavenCentral()'
-    );
-  }
-  // plugins.gradle.org also rate-limits; keep it but put Google first for plugin markers when possible
-  if (gTxt.includes('gradlePluginPortal()') && !gTxt.includes('// godclub-hardened-repos')) {
+  // Replace mavenCentral() with GCS mirror only
+  gTxt = gTxt.replace(
+    /mavenCentral\(\)/g,
+    `maven { url "${GCS_CENTRAL}" }`
+  );
+  // Soften gradlePluginPortal dependency lookups by ensuring google+GCS first
+  if (!gTxt.includes('godclub-hardened-repos')) {
     gTxt = gTxt.replace(
       /repositories\s*\{/g,
-      'repositories { // godclub-hardened-repos\n        google()\n        maven { url "https://maven-central.storage-download.googleapis.com/maven2/" }\n        maven { url "https://repo1.maven.org/maven2/" }'
+      `repositories { // godclub-hardened-repos\n        google()\n        maven { url "${GCS_CENTRAL}" }\n        maven { url "https://dl.google.com/dl/android/maven2/" }`
     );
   }
   return gTxt;
@@ -176,15 +169,37 @@ for (const gFile of ['android/settings.gradle', 'android/build.gradle', 'android
   }
 }
 
-// gradle.properties: retries + timeouts (helps with intermittent 429)
+// settings.gradle: force dependencyResolutionManagement when possible
+const settingsPath = 'android/settings.gradle';
+if (fs.existsSync(settingsPath)) {
+  let st = fs.readFileSync(settingsPath, 'utf8');
+  if (!st.includes('godclub-drm')) {
+    const drm = `
+// godclub-drm: prefer Google + GCS mirror; avoid repo.maven.apache.org 429
+dependencyResolutionManagement {
+    repositoriesMode.set(RepositoriesMode.PREFER_SETTINGS)
+    repositories {
+        google()
+        maven { url "${GCS_CENTRAL}" }
+        maven { url "https://dl.google.com/dl/android/maven2/" }
+        maven { url "https://www.jitpack.io" }
+    }
+}
+`;
+    st = st.trimEnd() + '\n' + drm + '\n';
+    fs.writeFileSync(settingsPath, st);
+  }
+}
+
+// gradle.properties
 const gpPath = 'android/gradle.properties';
 if (fs.existsSync(gpPath)) {
   let gp = fs.readFileSync(gpPath, 'utf8');
   const extras = [
-    'systemProp.org.gradle.internal.http.connectionTimeout=120000',
-    'systemProp.org.gradle.internal.http.socketTimeout=120000',
-    'systemProp.org.gradle.internal.repository.max.retries=10',
-    'systemProp.org.gradle.internal.repository.max.backoff.http.ms=5000',
+    'systemProp.org.gradle.internal.http.connectionTimeout=180000',
+    'systemProp.org.gradle.internal.http.socketTimeout=180000',
+    'systemProp.org.gradle.internal.repository.max.retries=12',
+    'systemProp.org.gradle.internal.repository.max.backoff.http.ms=8000',
     'org.gradle.daemon=false',
     'org.gradle.jvmargs=-Xmx2g -Dfile.encoding=UTF-8',
   ];
@@ -197,7 +212,7 @@ if (fs.existsSync(gpPath)) {
   fs.writeFileSync(gpPath, gp);
 }
 
-// Ensure jsr305 resolves from Google/Maven mirrors (transitive of several AndroidX libs)
+// Pin jsr305 on app module
 const appBg = 'android/app/build.gradle';
 if (fs.existsSync(appBg)) {
   let ab = fs.readFileSync(appBg, 'utf8');
@@ -205,11 +220,25 @@ if (fs.existsSync(appBg)) {
     if (/dependencies\s*\{/.test(ab)) {
       ab = ab.replace(
         /dependencies\s*\{/,
-        `dependencies {\n    // Explicit pin — avoids failed transitive resolve under Maven 429\n    implementation "com.google.code.findbugs:jsr305:3.0.2"`
+        `dependencies {\n    // Explicit pin — resolve via Google/GCS mirror under Maven 429\n    implementation "com.google.code.findbugs:jsr305:3.0.2"`
       );
       fs.writeFileSync(appBg, ab);
     }
   }
 }
 
-console.log(`patch-android: done (v${APP_VERSION_NAME} / code ${APP_VERSION_CODE}, minSdk 26, ProGuard keep for JS bridge, hardened Maven repos)`);
+// Root build.gradle buildscript repos
+const rootBg = 'android/build.gradle';
+if (fs.existsSync(rootBg)) {
+  let rb = fs.readFileSync(rootBg, 'utf8');
+  rb = rb.replace(/mavenCentral\(\)/g, `maven { url "${GCS_CENTRAL}" }`);
+  if (!rb.includes(GCS_CENTRAL)) {
+    rb = rb.replace(
+      /repositories\s*\{/,
+      `repositories {\n        google()\n        maven { url "${GCS_CENTRAL}" }`
+    );
+  }
+  fs.writeFileSync(rootBg, rb);
+}
+
+console.log(`patch-android: done (v${APP_VERSION_NAME} / code ${APP_VERSION_CODE}, minSdk 26, GCS Maven mirror, jsr305 pin)`);
