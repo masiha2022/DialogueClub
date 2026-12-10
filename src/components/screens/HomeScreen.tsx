@@ -981,24 +981,24 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
           </div>
 
           {/* Seat rows (remove enabled when more than 10 seats) */}
-          <div className="divide-y divide-slate-200/70 dark:divide-white/6">
-            
-            {frequentLobbySuggestions.length > 0 && (
-              <div className="mb-1.5">
-                <div className="text-[0.625rem] font-bold text-slate-500 dark:text-slate-400 mb-1">
-                  پرتکرار (۷ روز)
-                </div>
-                <FrequentPlayersBar
-                  members={frequentLobbySuggestions}
-                  onPick={(member) => {
-                    const emptyIdx = lobbyPlayers.findIndex((p) => p.isSeatPlaceholder);
-                    const targetIdx = emptyIdx >= 0 ? emptyIdx : 0;
-                    triggerHaptic('tap', hapticEnabled);
-                    onAssignSeatMember(lobbyPlayers[targetIdx].id, member);
-                  }}
-                />
+          {frequentLobbySuggestions.length > 0 && (
+            <div className="mb-2 px-0.5">
+              <div className="text-[0.625rem] font-bold text-slate-500 dark:text-slate-400 mb-1">
+                پرتکرار (۷ روز)
               </div>
-            )}
+              <FrequentPlayersBar
+                members={frequentLobbySuggestions}
+                onPick={(member) => {
+                  const emptyIdx = lobbyPlayers.findIndex((p) => p.isSeatPlaceholder);
+                  const targetIdx = emptyIdx >= 0 ? emptyIdx : 0;
+                  triggerHaptic('tap', hapticEnabled);
+                  onAssignSeatMember(lobbyPlayers[targetIdx].id, member);
+                }}
+              />
+            </div>
+          )}
+
+          <div className="divide-y divide-slate-200/70 dark:divide-white/6">
             {lobbyPlayers.map((player, idx) => {
               const showClearBtn =
                 !isReorderMode && (!player.isSeatPlaceholder || lobbyPlayers.length > 10);

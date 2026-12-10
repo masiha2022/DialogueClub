@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { User } from 'firebase/auth';
-import {
+import { Database,
   Bell,
   BellRing,
   Check,
@@ -3136,6 +3136,119 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
                       {' '}
                       — {detectedImport.summary.join(' · ')}
                     </span>
+                  </div>
+                )}
+              </section>
+
+
+              {/* بکاپ کامل یکپارچه */}
+              <section className="rounded-xl border border-slate-200/90 dark:border-white/10 bg-slate-50/80 dark:bg-[#141210] p-3 space-y-2.5">
+                <h3 className="text-xs font-extrabold text-slate-900 dark:text-slate-100 flex items-center gap-1.5">
+                  <Database className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
+                  <span>بکاپ کامل باشگاه</span>
+                </h3>
+                <p className="text-[0.625rem] text-slate-500 dark:text-slate-400 leading-relaxed">
+                  سناریو، اعضا، منو، لابی و تنظیمات در یک فایل — قابل اشتراک و بازیابی با ادغام یا جایگزینی.
+                </p>
+                <div className="grid grid-cols-3 gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => void handleDownloadFullBackup()}
+                    className="min-h-10 px-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-[0.6875rem] cursor-pointer"
+                  >
+                    ذخیره / اشتراک
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void handleCopyFullBackup()}
+                    className="min-h-10 px-1.5 rounded-xl border border-slate-300 dark:border-white/15 bg-white dark:bg-[#0A0908] font-extrabold text-[0.6875rem] text-slate-800 dark:text-slate-100 cursor-pointer"
+                  >
+                    {copiedFullBackup ? 'کپی شد' : 'کپی JSON'}
+                  </button>
+                  <label className="min-h-10 px-1.5 rounded-xl border border-emerald-500/40 bg-emerald-500/10 text-emerald-800 dark:text-emerald-200 font-extrabold text-[0.6875rem] inline-flex items-center justify-center cursor-pointer">
+                    انتخاب فایل
+                    <input
+                      type="file"
+                      accept="application/json,.json,text/plain"
+                      className="hidden"
+                      onChange={(e) => void handleSelectBackupFile(e)}
+                    />
+                  </label>
+                </div>
+
+                <div className="inline-flex rounded-lg bg-white dark:bg-[#0A0908] p-0.5 border border-slate-200 dark:border-white/10">
+                  <button
+                    type="button"
+                    onClick={() => setBackupRestoreMode('merge')}
+                    className={`px-2.5 py-1 rounded-md text-[0.6875rem] font-extrabold cursor-pointer ${
+                      backupRestoreMode === 'merge'
+                        ? 'bg-amber-500 text-slate-950'
+                        : 'text-slate-600 dark:text-slate-400'
+                    }`}
+                  >
+                    ادغام
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setBackupRestoreMode('replace')}
+                    className={`px-2.5 py-1 rounded-md text-[0.6875rem] font-extrabold cursor-pointer ${
+                      backupRestoreMode === 'replace'
+                        ? 'bg-rose-600 text-white'
+                        : 'text-slate-600 dark:text-slate-400'
+                    }`}
+                  >
+                    جایگزینی
+                  </button>
+                </div>
+
+                {backupRestoreError && (
+                  <div className="text-[0.6875rem] font-bold text-rose-600 dark:text-rose-300">
+                    {backupRestoreError}
+                  </div>
+                )}
+
+                {pendingBackupRestore && (
+                  <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-2.5 space-y-2">
+                    <div className="text-[0.6875rem] font-extrabold text-amber-900 dark:text-amber-100">
+                      آماده {backupRestoreMode === 'merge' ? 'ادغام' : 'جایگزینی'}
+                    </div>
+                    <ul className="text-[0.625rem] text-slate-700 dark:text-slate-300 space-y-0.5 font-bold">
+                      <li>
+                        سناریو: {toPersianDigits(pendingBackupRestore.data.scenarios?.length ?? 0)}
+                      </li>
+                      <li>
+                        عضو: {toPersianDigits(pendingBackupRestore.data.cafeMembers?.length ?? 0)}
+                      </li>
+                      <li>
+                        منو: {toPersianDigits(pendingBackupRestore.data.cafeMenu?.length ?? 0)}
+                      </li>
+                      {pendingBackupRestore.exportedAt && (
+                        <li>
+                          تاریخ فایل:{' '}
+                          {new Date(pendingBackupRestore.exportedAt).toLocaleString('fa-IR')}
+                        </li>
+                      )}
+                    </ul>
+                    <div className="flex gap-2">
+                      <button
+                        type="button"
+                        onClick={handleConfirmRestoreFullBackup}
+                        className="flex-1 min-h-9 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-[0.6875rem] cursor-pointer"
+                      >
+                        تأیید بازیابی
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPendingBackupRestore(null);
+                          setDetectedImport(null);
+                          setBackupRestoreError(null);
+                        }}
+                        className="min-h-9 px-3 rounded-lg border border-slate-300 dark:border-white/15 font-extrabold text-[0.6875rem] cursor-pointer"
+                      >
+                        انصراف
+                      </button>
+                    </div>
                   </div>
                 )}
               </section>
