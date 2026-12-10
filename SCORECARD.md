@@ -25,3 +25,13 @@
 2. تست یکپارچه restore از لینک و فایل
 3. QR برای بکاپ فشرده
 4. لیست مجازی اعضا
+
+
+## هوشمندسازی ریپو (این مرحله)
+- [x] CONTRIBUTING.md
+- [x] docs/BACKUP-SHARING.md
+- [x] Issue templates (bug / backup interop / feature)
+- [x] PR template
+- [x] Dependabot (npm + Actions)
+- [x] .gitignore اندروید/keystore
+- [x] meta.interop روی بکاپ JSON v2

@@ -247,6 +247,9 @@ export function buildSmartBackupJson(input: BuildHubInput): string {
       menuItems: input.cafeMenu?.length ?? 0,
       lobbySeats: input.homeLobbyPlayers?.length ?? 0,
       schemaHint: 'godclub-full-v2',
+      interop: 'shareable',
+      consumeModes: ['merge', 'replace'],
+      appId: 'ir.dialogueclub.godclub',
     },
   };
   return JSON.stringify(enriched, null, 2);

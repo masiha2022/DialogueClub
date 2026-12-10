@@ -164,7 +164,7 @@ npm run build        # خروجی dist
 
 **جمع کل حدودی: ۷.۲ → هدف مرحله بعد: ۸+**
 
-جزئیات در [`SCORECARD.md`](./SCORECARD.md) و [`UPGRADE-NOTES-2026-12-10.md`](./UPGRADE-NOTES-2026-12-10.md).
+جزئیات در [`SCORECARD.md`](./SCORECARD.md)، [`docs/BACKUP-SHARING.md`](./docs/BACKUP-SHARING.md)، [`CONTRIBUTING.md`](./CONTRIBUTING.md) و [`UPGRADE-NOTES-2026-12-10.md`](./UPGRADE-NOTES-2026-12-10.md).
 
 ## 🗺️ نقشه راه پیشنهادی (اولویت‌بندی)
 
