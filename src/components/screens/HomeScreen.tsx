@@ -614,7 +614,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
       <OfflineBanner />
 
       {/* Compact Top Bar */}
-      <header className="sticky top-0 z-30 pt-safe bg-white/75 dark:bg-[#090B10]/75 backdrop-blur-md border-b border-slate-200/80 dark:border-white/10 px-3 sm:px-6">
+      <header className="sticky top-0 z-30 pt-safe bg-white/75 dark:bg-[#0A0908]/75 backdrop-blur-md border-b border-slate-200/80 dark:border-white/10 px-3 sm:px-6">
         <div className="w-full max-w-6xl mx-auto h-12 sm:h-14 flex items-center justify-between gap-2 sm:gap-4">
           <div className="flex items-center gap-1.5 sm:gap-2 min-h-[40px] px-1 -mr-1 shrink-0 select-none">
             <BrandLogo size="sm" className="p-0" />
@@ -643,7 +643,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                 triggerHaptic('tap', hapticEnabled);
                 onOpenGuide();
               }}
-              className="inline-flex items-center justify-center rounded-xl border border-slate-300 dark:border-white/15 bg-slate-100 dark:bg-[#161B28] hover:bg-slate-200 dark:hover:bg-white/10 min-h-[40px] min-w-[40px] sm:min-h-[44px] sm:min-w-[44px] text-slate-800 dark:text-slate-100 transition-colors shrink-0 cursor-pointer"
+              className="inline-flex items-center justify-center rounded-xl border border-slate-300 dark:border-white/15 bg-slate-100 dark:bg-[#1A1714] hover:bg-slate-200 dark:hover:bg-white/10 min-h-[40px] min-w-[40px] sm:min-h-[44px] sm:min-w-[44px] text-slate-800 dark:text-slate-100 transition-colors shrink-0 cursor-pointer"
               aria-label="راهنما"
               title="راهنما"
             >
@@ -656,7 +656,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                 triggerHaptic('tap', hapticEnabled);
                 onOpenCustomization();
               }}
-              className="inline-flex items-center justify-center rounded-xl border border-slate-300 dark:border-white/15 bg-slate-100 dark:bg-[#161B28] hover:bg-slate-200 dark:hover:bg-white/10 min-h-[40px] min-w-[40px] sm:min-h-[44px] sm:min-w-[44px] text-slate-800 dark:text-slate-100 transition-colors shrink-0 cursor-pointer"
+              className="inline-flex items-center justify-center rounded-xl border border-slate-300 dark:border-white/15 bg-slate-100 dark:bg-[#1A1714] hover:bg-slate-200 dark:hover:bg-white/10 min-h-[40px] min-w-[40px] sm:min-h-[44px] sm:min-w-[44px] text-slate-800 dark:text-slate-100 transition-colors shrink-0 cursor-pointer"
               aria-label="تنظیمات"
               title="تنظیمات"
             >
@@ -697,7 +697,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                   triggerHaptic('tap', hapticEnabled);
                   onDiscardActiveSession();
                 }}
-                className="min-h-[36px] sm:min-h-[40px] px-2.5 rounded-lg border border-slate-300 dark:border-white/20 bg-white dark:bg-[#161B28] text-slate-800 dark:text-slate-100 font-bold text-xs cursor-pointer whitespace-nowrap"
+                className="min-h-[36px] sm:min-h-[40px] px-2.5 rounded-lg border border-slate-300 dark:border-white/20 bg-white dark:bg-[#1A1714] text-slate-800 dark:text-slate-100 font-bold text-xs cursor-pointer whitespace-nowrap"
               >
                 بستن
               </button>
@@ -759,7 +759,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         </div>
 
         {/* Minimal 12-Row Players & 4-Checkbox Cafe List (fits mobile viewport without scrolling) */}
-        <section className="rounded-2xl border border-slate-200/90 dark:border-white/12 bg-white/92 dark:bg-[#121620]/92 backdrop-blur-md p-2.5 sm:p-4 shadow-sm dark:shadow-none space-y-1.5 sm:space-y-2">
+        <section className="rounded-2xl border border-slate-200/90 dark:border-white/12 bg-white/92 dark:bg-[#141210]/92 backdrop-blur-md p-2.5 sm:p-4 shadow-sm dark:shadow-none space-y-1.5 sm:space-y-2">
           {cashierBanner && (
             <div className="rounded-xl border border-emerald-500/40 bg-emerald-500/12 px-3 py-1.5 text-xs font-bold text-emerald-800 dark:text-emerald-200 flex items-center justify-between gap-2">
               <span>{cashierBanner}</span>
@@ -784,7 +784,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                     triggerHaptic('tap', hapticEnabled);
                     onAddExtraSeat();
                   }}
-                  className="w-6 h-6 sm:w-7 sm:h-7 rounded-lg border border-slate-200 dark:border-white/12 bg-slate-50 dark:bg-[#0B0E15] hover:bg-slate-100 dark:hover:bg-white/10 text-slate-600 dark:text-slate-300 flex items-center justify-center cursor-pointer shrink-0"
+                  className="w-6 h-6 sm:w-7 sm:h-7 rounded-lg border border-slate-200 dark:border-white/12 bg-slate-50 dark:bg-[#100E0C] hover:bg-slate-100 dark:hover:bg-white/10 text-slate-600 dark:text-slate-300 flex items-center justify-center cursor-pointer shrink-0"
                   aria-label="افزودن ردیف"
                   title="افزودن ردیف"
                 >
@@ -798,7 +798,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                   className={`w-6 h-6 sm:w-7 sm:h-7 rounded-lg border flex items-center justify-center cursor-pointer shrink-0 transition-colors ${
                     isReorderMode
                       ? 'border-amber-500 bg-amber-500 text-slate-950 shadow-2xs'
-                      : 'border-slate-200 dark:border-white/12 bg-slate-50 dark:bg-[#0B0E15] hover:bg-slate-100 dark:hover:bg-white/10 text-slate-600 dark:text-slate-300'
+                      : 'border-slate-200 dark:border-white/12 bg-slate-50 dark:bg-[#100E0C] hover:bg-slate-100 dark:hover:bg-white/10 text-slate-600 dark:text-slate-300'
                   }`}
                   aria-label={isReorderMode ? 'اتمام چیدمان لیست' : 'چیدمان لیست'}
                   title={isReorderMode ? 'اتمام چیدمان' : 'چیدمان لیست'}
@@ -817,7 +817,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                       triggerHaptic('tap', hapticEnabled);
                       onResetAllChecks();
                     }}
-                    className="w-6 h-6 sm:w-7 sm:h-7 rounded-lg border border-slate-200 dark:border-white/12 bg-slate-50 dark:bg-[#0B0E15] hover:bg-slate-100 dark:hover:bg-white/10 text-slate-600 dark:text-slate-300 flex items-center justify-center cursor-pointer shrink-0"
+                    className="w-6 h-6 sm:w-7 sm:h-7 rounded-lg border border-slate-200 dark:border-white/12 bg-slate-50 dark:bg-[#100E0C] hover:bg-slate-100 dark:hover:bg-white/10 text-slate-600 dark:text-slate-300 flex items-center justify-center cursor-pointer shrink-0"
                     aria-label="صفر کردن تیک‌ها"
                     title="صفر کردن تیک‌ها"
                   >
@@ -890,7 +890,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                   className={`w-full h-6 sm:h-7 px-1.5 rounded-md sm:rounded-lg border text-[0.6875rem] sm:text-xs font-extrabold inline-flex items-center justify-center cursor-pointer transition-colors whitespace-nowrap active:scale-95 ${
                     baristaOrderMessage
                       ? 'border-emerald-500/45 bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-700 dark:text-emerald-300'
-                      : 'border-slate-200 dark:border-white/12 bg-slate-50 dark:bg-[#0B0E15] hover:bg-slate-100 dark:hover:bg-white/10 text-slate-600 dark:text-slate-300'
+                      : 'border-slate-200 dark:border-white/12 bg-slate-50 dark:bg-[#100E0C] hover:bg-slate-100 dark:hover:bg-white/10 text-slate-600 dark:text-slate-300'
                   }`}
                 >
                   <span>سفارش</span>
@@ -1068,7 +1068,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                         type="button"
                         disabled={idx === 0}
                         onClick={() => moveSeat(idx, idx - 1)}
-                        className="w-7 h-6 sm:w-8 sm:h-7 rounded-md sm:rounded-lg border border-slate-300 dark:border-white/14 bg-slate-50 dark:bg-[#090B10] hover:border-amber-500/60 disabled:opacity-30 text-slate-700 dark:text-slate-200 flex items-center justify-center cursor-pointer disabled:cursor-not-allowed"
+                        className="w-7 h-6 sm:w-8 sm:h-7 rounded-md sm:rounded-lg border border-slate-300 dark:border-white/14 bg-slate-50 dark:bg-[#0A0908] hover:border-amber-500/60 disabled:opacity-30 text-slate-700 dark:text-slate-200 flex items-center justify-center cursor-pointer disabled:cursor-not-allowed"
                         aria-label={`انتقال ${player.name} به بالا`}
                       >
                         <ChevronUp className="w-3.5 h-3.5" />
@@ -1077,7 +1077,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                         type="button"
                         disabled={idx === lobbyPlayers.length - 1}
                         onClick={() => moveSeat(idx, idx + 1)}
-                        className="w-7 h-6 sm:w-8 sm:h-7 rounded-md sm:rounded-lg border border-slate-300 dark:border-white/14 bg-slate-50 dark:bg-[#090B10] hover:border-amber-500/60 disabled:opacity-30 text-slate-700 dark:text-slate-200 flex items-center justify-center cursor-pointer disabled:cursor-not-allowed"
+                        className="w-7 h-6 sm:w-8 sm:h-7 rounded-md sm:rounded-lg border border-slate-300 dark:border-white/14 bg-slate-50 dark:bg-[#0A0908] hover:border-amber-500/60 disabled:opacity-30 text-slate-700 dark:text-slate-200 flex items-center justify-center cursor-pointer disabled:cursor-not-allowed"
                         aria-label={`انتقال ${player.name} به پایین`}
                       >
                         <ChevronDown className="w-3.5 h-3.5" />
@@ -1105,7 +1105,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                               className={`w-7 h-6 sm:w-8 sm:h-7 rounded-md sm:rounded-lg border flex items-center justify-center transition-all cursor-pointer active:scale-95 ${
                                 checked
                                   ? 'border-amber-500 bg-amber-500 text-slate-950 shadow-2xs'
-                                  : 'border-slate-300 dark:border-white/14 bg-slate-50 dark:bg-[#090B10] hover:border-amber-500/50 text-transparent'
+                                  : 'border-slate-300 dark:border-white/14 bg-slate-50 dark:bg-[#0A0908] hover:border-amber-500/50 text-transparent'
                               }`}
                             >
                               {checked &&
@@ -1138,7 +1138,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                               className={`w-full h-6 sm:h-7 px-1.5 rounded-md sm:rounded-lg border text-[0.6875rem] sm:text-xs font-extrabold inline-flex items-center justify-center transition-all cursor-pointer active:scale-95 whitespace-nowrap ${
                                 menuCount > 0
                                   ? 'border-amber-500 bg-amber-500 text-slate-950 shadow-2xs'
-                                  : 'border-slate-300 dark:border-white/14 bg-slate-50 dark:bg-[#090B10] hover:border-amber-500/50 text-slate-600 dark:text-slate-300'
+                                  : 'border-slate-300 dark:border-white/14 bg-slate-50 dark:bg-[#0A0908] hover:border-amber-500/50 text-slate-600 dark:text-slate-300'
                               }`}
                             >
                               <span className="tabular-nums">
@@ -1165,7 +1165,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
           onClick={closeSeatPicker}
         >
           <div
-            className="w-full max-w-md max-h-[88dvh] flex flex-col rounded-2xl border border-slate-200 dark:border-white/12 bg-white dark:bg-[#121620] shadow-2xl overflow-hidden"
+            className="w-full max-w-md max-h-[88dvh] flex flex-col rounded-2xl border border-slate-200 dark:border-white/12 bg-white dark:bg-[#141210] shadow-2xl overflow-hidden"
             onClick={(e) => e.stopPropagation()}
           >
             {/* Header */}
@@ -1209,7 +1209,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                   onAssignSeatCustom(editingSeat.id, clean, customPhoneInput.trim(), true);
                   closeSeatPicker();
                 }}
-                className="flex items-stretch gap-2 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#090B10] p-2.5"
+                className="flex items-stretch gap-2 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#0A0908] p-2.5"
               >
                 <div className="flex-1 min-w-0 space-y-2">
                   <input
@@ -1218,7 +1218,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                     onChange={(e) => setCustomNameInput(e.target.value)}
                     placeholder="نام بازیکن..."
                     autoFocus
-                    className="w-full min-h-[40px] rounded-xl border border-slate-300 dark:border-white/12 bg-white dark:bg-[#121620] px-3 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-amber-500"
+                    className="w-full min-h-[40px] rounded-xl border border-slate-300 dark:border-white/12 bg-white dark:bg-[#141210] px-3 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-amber-500"
                   />
                   <input
                     type="tel"
@@ -1226,7 +1226,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                     value={customPhoneInput}
                     onChange={(e) => setCustomPhoneInput(e.target.value)}
                     placeholder="شماره موبایل (اختیاری — چند شماره با ،)"
-                    className="w-full min-h-[38px] rounded-xl border border-slate-300 dark:border-white/12 bg-white dark:bg-[#121620] px-3 text-xs sm:text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 text-left tabular-nums focus:outline-none focus:border-amber-500"
+                    className="w-full min-h-[38px] rounded-xl border border-slate-300 dark:border-white/12 bg-white dark:bg-[#141210] px-3 text-xs sm:text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 text-left tabular-nums focus:outline-none focus:border-amber-500"
                   />
                 </div>
 
@@ -1251,12 +1251,12 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                       value={memberSearch}
                       onChange={(e) => setMemberSearch(e.target.value)}
                       placeholder="جستجو نام یا شماره..."
-                      className="w-full min-h-[38px] rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#090B10] pr-8 pl-3 text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-amber-500"
+                      className="w-full min-h-[38px] rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#0A0908] pr-8 pl-3 text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-amber-500"
                     />
                   </div>
                 )}
 
-                <div className="divide-y divide-slate-200 dark:divide-white/8 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50/70 dark:bg-[#090B10]/70 overflow-hidden">
+                <div className="divide-y divide-slate-200 dark:divide-white/8 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50/70 dark:bg-[#0A0908]/70 overflow-hidden">
                   {filteredCafeMembers.length === 0 ? (
                     <p className="py-4 text-center text-xs text-slate-400">
                       {availableCafeMembers.length === 0
@@ -1342,7 +1342,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
           onClick={() => setShowBaristaModal(false)}
         >
           <div
-            className="w-full max-w-md max-h-[88dvh] flex flex-col rounded-2xl border border-slate-200 dark:border-white/12 bg-white dark:bg-[#121620] shadow-2xl overflow-hidden"
+            className="w-full max-w-md max-h-[88dvh] flex flex-col rounded-2xl border border-slate-200 dark:border-white/12 bg-white dark:bg-[#141210] shadow-2xl overflow-hidden"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="px-4 py-3 border-b border-slate-200 dark:border-white/10 flex items-center justify-between gap-2 shrink-0">
@@ -1378,7 +1378,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                     onUpdateBaristaConfig?.({ baristaPhone: nextVal.trim() });
                   }}
                   placeholder="09123456789"
-                  className="w-full min-h-[42px] rounded-xl border border-slate-300 dark:border-white/12 bg-slate-50 dark:bg-[#090B10] px-3 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 text-left tabular-nums focus:outline-none focus:border-amber-500"
+                  className="w-full min-h-[42px] rounded-xl border border-slate-300 dark:border-white/12 bg-slate-50 dark:bg-[#0A0908] px-3 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 text-left tabular-nums focus:outline-none focus:border-amber-500"
                 />
               </div>
 
@@ -1386,7 +1386,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                 <span className="block text-xs font-bold text-slate-700 dark:text-slate-300">
                   نحوه ارسال
                 </span>
-                <div className="grid grid-cols-4 gap-1 p-1 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#090B10]">
+                <div className="grid grid-cols-4 gap-1 p-1 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#0A0908]">
                   {(
                     [
                       {
@@ -1478,7 +1478,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                   </p>
                 )}
                 {baristaOrderMessage ? (
-                  <pre className="rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#090B10] p-3 text-xs leading-relaxed text-slate-800 dark:text-slate-200 whitespace-pre-wrap font-sans max-h-44 overflow-y-auto">
+                  <pre className="rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#0A0908] p-3 text-xs leading-relaxed text-slate-800 dark:text-slate-200 whitespace-pre-wrap font-sans max-h-44 overflow-y-auto">
                     {baristaOrderMessage}
                   </pre>
                 ) : (
@@ -1608,7 +1608,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
           onClick={() => setMenuPickerPlayerId(null)}
         >
           <div
-            className="w-full max-w-lg max-h-[88dvh] flex flex-col rounded-2xl border border-slate-200 dark:border-white/12 bg-white dark:bg-[#121620] shadow-2xl overflow-hidden"
+            className="w-full max-w-lg max-h-[88dvh] flex flex-col rounded-2xl border border-slate-200 dark:border-white/12 bg-white dark:bg-[#141210] shadow-2xl overflow-hidden"
             onClick={(e) => e.stopPropagation()}
           >
             {/* Header */}
@@ -1678,7 +1678,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                       className={`min-h-[30px] px-2.5 rounded-lg text-[0.6875rem] font-extrabold cursor-pointer transition-colors whitespace-nowrap ${
                         cafeBankEnabled
                           ? 'bg-emerald-600 hover:bg-emerald-500 text-white'
-                          : 'border border-slate-300 dark:border-white/15 bg-white dark:bg-[#121620] text-slate-600 dark:text-slate-300'
+                          : 'border border-slate-300 dark:border-white/15 bg-white dark:bg-[#141210] text-slate-600 dark:text-slate-300'
                       }`}
                     >
                       {cafeBankEnabled ? 'فعال' : 'غیرفعال'}
@@ -1689,7 +1689,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                         triggerHaptic('tap', hapticEnabled);
                         setShowMenuCafeBankConfig((prev) => !prev);
                       }}
-                      className="min-h-[30px] px-2 rounded-lg border border-slate-300 dark:border-white/15 bg-white dark:bg-[#121620] text-[0.6875rem] font-bold text-slate-700 dark:text-slate-200 inline-flex items-center gap-1 cursor-pointer"
+                      className="min-h-[30px] px-2 rounded-lg border border-slate-300 dark:border-white/15 bg-white dark:bg-[#141210] text-[0.6875rem] font-bold text-slate-700 dark:text-slate-200 inline-flex items-center gap-1 cursor-pointer"
                     >
                       <span>تنظیم</span>
                       {showMenuCafeBankConfig ? (
@@ -1717,7 +1717,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                             cafeBankAmount: parseNumericToman(e.target.value),
                           })
                         }
-                        className="flex-1 min-w-0 min-h-[34px] rounded-lg border border-slate-300 dark:border-white/15 bg-white dark:bg-[#121620] px-2.5 text-xs font-extrabold text-slate-900 dark:text-slate-100 text-left tabular-nums focus:outline-none focus:border-amber-500"
+                        className="flex-1 min-w-0 min-h-[34px] rounded-lg border border-slate-300 dark:border-white/15 bg-white dark:bg-[#141210] px-2.5 text-xs font-extrabold text-slate-900 dark:text-slate-100 text-left tabular-nums focus:outline-none focus:border-amber-500"
                       />
                     </label>
 
@@ -1733,7 +1733,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                       className={`min-h-[34px] px-2.5 rounded-lg border text-[0.6875rem] font-extrabold inline-flex items-center justify-between gap-2 cursor-pointer transition-colors ${
                         cafeBankDisabledForWomen
                           ? 'border-rose-500/50 bg-rose-500/15 text-rose-800 dark:text-rose-200'
-                          : 'border-slate-300 dark:border-white/12 bg-white dark:bg-[#121620] text-slate-700 dark:text-slate-300'
+                          : 'border-slate-300 dark:border-white/12 bg-white dark:bg-[#141210] text-slate-700 dark:text-slate-300'
                       }`}
                     >
                       <span>غیرفعال برای بانوان</span>
@@ -1750,7 +1750,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                   value={menuSearch}
                   onChange={(e) => setMenuSearch(e.target.value)}
                   placeholder="جستجو در منو..."
-                  className="w-full min-h-[38px] rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#090B10] pr-9 pl-3 text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-amber-500"
+                  className="w-full min-h-[38px] rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#0A0908] pr-9 pl-3 text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-amber-500"
                 />
               </div>
 
@@ -1808,7 +1808,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                     <div className="text-[0.6875rem] font-extrabold text-amber-700 dark:text-amber-400 px-1">
                       {group.cat.label}
                     </div>
-                    <div className="divide-y divide-slate-200/80 dark:divide-white/8 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50/70 dark:bg-[#090B10]/70 overflow-hidden">
+                    <div className="divide-y divide-slate-200/80 dark:divide-white/8 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50/70 dark:bg-[#0A0908]/70 overflow-hidden">
                       {group.items.map((item) => {
                         const qty = Math.max(
                           0,
@@ -1839,7 +1839,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                                   adjustPlayerMenuItemQty(menuPickerPlayer, item.id, -1);
                                 }}
                                 aria-label={`کم کردن ${item.name}`}
-                                className="w-8 h-8 rounded-lg border border-slate-300 dark:border-white/12 bg-white dark:bg-[#121620] hover:border-amber-500/50 disabled:opacity-35 text-slate-700 dark:text-slate-200 flex items-center justify-center cursor-pointer disabled:cursor-not-allowed"
+                                className="w-8 h-8 rounded-lg border border-slate-300 dark:border-white/12 bg-white dark:bg-[#141210] hover:border-amber-500/50 disabled:opacity-35 text-slate-700 dark:text-slate-200 flex items-center justify-center cursor-pointer disabled:cursor-not-allowed"
                               >
                                 <Minus className="w-3.5 h-3.5" />
                               </button>
@@ -1889,7 +1889,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                   : 0;
 
               return (
-                <div className="px-4 py-3 border-t border-slate-200 dark:border-white/10 flex items-center justify-between gap-3 shrink-0 bg-slate-50/70 dark:bg-[#090B10]/70">
+                <div className="px-4 py-3 border-t border-slate-200 dark:border-white/10 flex items-center justify-between gap-3 shrink-0 bg-slate-50/70 dark:bg-[#0A0908]/70">
                   <div className="min-w-0 space-y-0.5">
                     <div className="text-[0.6875rem] text-slate-600 dark:text-slate-300 tabular-nums font-bold">
                       {totalCost > 0

@@ -1279,7 +1279,7 @@ export const CafeMembersScreen: React.FC<CafeMembersScreenProps> = ({
       style={{ paddingBottom: 'calc(6.5rem + env(safe-area-inset-bottom))' }}
     >
       {/* Top Bar */}
-      <header className="sticky top-0 z-30 pt-safe bg-white/85 dark:bg-[#090B10]/85 backdrop-blur-md border-b border-slate-200 dark:border-white/10 px-3 sm:px-6">
+      <header className="sticky top-0 z-30 pt-safe bg-white/85 dark:bg-[#0A0908]/85 backdrop-blur-md border-b border-slate-200 dark:border-white/10 px-3 sm:px-6">
         <div className="w-full max-w-4xl mx-auto h-14 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0">
             <button
@@ -1288,7 +1288,7 @@ export const CafeMembersScreen: React.FC<CafeMembersScreenProps> = ({
                 triggerHaptic('tap', hapticEnabled);
                 onBack();
               }}
-              className="min-h-10 min-w-10 sm:min-h-[44px] sm:min-w-[44px] flex items-center justify-center rounded-xl border border-slate-300 dark:border-white/15 bg-slate-100 dark:bg-[#161B28] text-slate-800 dark:text-white hover:bg-slate-200 dark:hover:bg-white/10 transition-colors cursor-pointer shrink-0"
+              className="min-h-10 min-w-10 sm:min-h-[44px] sm:min-w-[44px] flex items-center justify-center rounded-xl border border-slate-300 dark:border-white/15 bg-slate-100 dark:bg-[#1A1714] text-slate-800 dark:text-white hover:bg-slate-200 dark:hover:bg-white/10 transition-colors cursor-pointer shrink-0"
               aria-label="بازگشت به صفحه اصلی"
             >
               <ArrowRight className="w-5 h-5" />
@@ -1309,7 +1309,7 @@ export const CafeMembersScreen: React.FC<CafeMembersScreenProps> = ({
             <div
               role="group"
               aria-label="حالت نمایش اعضا"
-              className="inline-flex items-center p-0.5 rounded-xl border border-slate-300 dark:border-white/15 bg-slate-100 dark:bg-[#161B28]"
+              className="inline-flex items-center p-0.5 rounded-xl border border-slate-300 dark:border-white/15 bg-slate-100 dark:bg-[#1A1714]"
             >
               <button
                 type="button"
@@ -1354,14 +1354,14 @@ export const CafeMembersScreen: React.FC<CafeMembersScreenProps> = ({
               className={`relative w-9 h-9 sm:w-10 sm:h-10 flex items-center justify-center rounded-xl border transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed shrink-0 ${
                 hasAnyListFilter || showFilterMenu
                   ? 'border-amber-500 bg-amber-500/20 text-amber-800 dark:text-amber-300'
-                  : 'border-slate-300 dark:border-white/15 bg-slate-100 dark:bg-[#161B28] hover:bg-slate-200 dark:hover:bg-white/10 text-slate-700 dark:text-slate-200'
+                  : 'border-slate-300 dark:border-white/15 bg-slate-100 dark:bg-[#1A1714] hover:bg-slate-200 dark:hover:bg-white/10 text-slate-700 dark:text-slate-200'
               }`}
               aria-label="فیلتر نمایش اعضا"
               aria-expanded={showFilterMenu}
               title="فیلتر نمایش اعضا"
             >
               <Filter className="w-4 h-4" />
-              {bulkDeleteMode && (<div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs"><div className="flex items-center gap-2"><button type="button" onClick={() => setBulkDeleteIds(bulkDeleteIds.length === filteredMembers.length ? [] : filteredMembers.map((m) => m.id))} className="px-2 py-1 rounded-lg bg-white dark:bg-[#121620] border border-rose-500/30 font-bold text-rose-700 dark:text-rose-300 cursor-pointer">{bulkDeleteIds.length === filteredMembers.length ? 'لغو همه' : 'انتخاب همه'}</button><span className="font-extrabold text-rose-800 dark:text-rose-200 tabular-nums">{toPersianDigits(bulkDeleteIds.length)} نفر انتخاب شده</span></div><button type="button" disabled={bulkDeleteIds.length === 0} onClick={() => { if (!window.confirm(`آیا از حذف ${toPersianDigits(bulkDeleteIds.length)} عضو انتخاب‌شده مطمئن هستید؟`)) return; bulkDeleteIds.forEach((id) => onDeleteMember(id)); setBackupBanner(`${toPersianDigits(bulkDeleteIds.length)} عضو با موفقیت حذف شدند.`); setBulkDeleteIds([]); setBulkDeleteMode(false); }} className="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 disabled:opacity-40 text-white font-extrabold cursor-pointer inline-flex items-center gap-1"><Trash2 className="w-3.5 h-3.5" /><span>حذف انتخاب‌شده‌ها</span></button></div>)}
+              {bulkDeleteMode && (<div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs"><div className="flex items-center gap-2"><button type="button" onClick={() => setBulkDeleteIds(bulkDeleteIds.length === filteredMembers.length ? [] : filteredMembers.map((m) => m.id))} className="px-2 py-1 rounded-lg bg-white dark:bg-[#141210] border border-rose-500/30 font-bold text-rose-700 dark:text-rose-300 cursor-pointer">{bulkDeleteIds.length === filteredMembers.length ? 'لغو همه' : 'انتخاب همه'}</button><span className="font-extrabold text-rose-800 dark:text-rose-200 tabular-nums">{toPersianDigits(bulkDeleteIds.length)} نفر انتخاب شده</span></div><button type="button" disabled={bulkDeleteIds.length === 0} onClick={() => { if (!window.confirm(`آیا از حذف ${toPersianDigits(bulkDeleteIds.length)} عضو انتخاب‌شده مطمئن هستید؟`)) return; bulkDeleteIds.forEach((id) => onDeleteMember(id)); setBackupBanner(`${toPersianDigits(bulkDeleteIds.length)} عضو با موفقیت حذف شدند.`); setBulkDeleteIds([]); setBulkDeleteMode(false); }} className="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 disabled:opacity-40 text-white font-extrabold cursor-pointer inline-flex items-center gap-1"><Trash2 className="w-3.5 h-3.5" /><span>حذف انتخاب‌شده‌ها</span></button></div>)}
             {hasAnyListFilter && (
                 <span className="absolute top-1.5 right-1.5 w-1.5 h-1.5 rounded-full bg-amber-500" />
               )}
@@ -1439,7 +1439,7 @@ export const CafeMembersScreen: React.FC<CafeMembersScreenProps> = ({
                   className="fixed inset-0 z-40"
                   onClick={() => setShowFilterMenu(false)}
                 />
-                <div className="absolute left-0 top-full mt-2 z-50 w-72 sm:w-80 max-w-[calc(100vw-1.5rem)] rounded-2xl border border-slate-200 dark:border-white/14 bg-white dark:bg-[#121620] p-2.5 shadow-2xl space-y-2">
+                <div className="absolute left-0 top-full mt-2 z-50 w-72 sm:w-80 max-w-[calc(100vw-1.5rem)] rounded-2xl border border-slate-200 dark:border-white/14 bg-white dark:bg-[#141210] p-2.5 shadow-2xl space-y-2">
                   <div className="flex items-center justify-between gap-2 px-0.5">
                     <span className="text-[0.6875rem] font-extrabold text-slate-800 dark:text-slate-100">
                       فیلتر نمایش (تک‌حالته در هر بخش)
@@ -1721,7 +1721,7 @@ export const CafeMembersScreen: React.FC<CafeMembersScreenProps> = ({
         )}
 
         {/* Members List */}
-        <section className="rounded-2xl border border-slate-200 dark:border-white/10 bg-white/95 dark:bg-[#121620]/95 p-3 sm:p-4 shadow-xs dark:shadow-none space-y-2.5">
+        <section className="rounded-2xl border border-slate-200 dark:border-white/10 bg-white/95 dark:bg-[#141210]/95 p-3 sm:p-4 shadow-xs dark:shadow-none space-y-2.5">
           <div className="space-y-2">
             {members.length > 0 && (
               <div className="flex items-center gap-1.5 sm:gap-2">
@@ -1732,7 +1732,7 @@ export const CafeMembersScreen: React.FC<CafeMembersScreenProps> = ({
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                     placeholder="جستجو..."
-                    className="w-full min-h-11 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#090B10] pr-9 pl-3 text-xs sm:text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-amber-500"
+                    className="w-full min-h-11 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#0A0908] pr-9 pl-3 text-xs sm:text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-amber-500"
                   />
                 </div>
 
@@ -1813,7 +1813,7 @@ export const CafeMembersScreen: React.FC<CafeMembersScreenProps> = ({
                   className={`relative min-h-10 px-1.5 rounded-xl border text-[0.75rem] font-extrabold inline-flex items-center justify-center gap-1 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed transition-colors whitespace-nowrap ${
                     similarGroups.length > 0
                       ? 'border-violet-500/45 bg-violet-500/12 hover:bg-violet-500/20 text-violet-800 dark:text-violet-300'
-                      : 'border-slate-300 dark:border-white/12 bg-slate-100 dark:bg-[#161B28] hover:bg-slate-200 dark:hover:bg-white/10 text-slate-700 dark:text-slate-300'
+                      : 'border-slate-300 dark:border-white/12 bg-slate-100 dark:bg-[#1A1714] hover:bg-slate-200 dark:hover:bg-white/10 text-slate-700 dark:text-slate-300'
                   }`}
                   aria-label="ادغام پروفایل‌های مشابه"
                   title="ادغام پروفایل‌های مشابه"
@@ -1903,7 +1903,7 @@ export const CafeMembersScreen: React.FC<CafeMembersScreenProps> = ({
                         className={`min-h-10 pr-[3px] pl-[3px] pt-1.5 pb-[6px] rounded-xl border text-xs sm:text-sm whitespace-nowrap transition-colors cursor-pointer ${
                           isInLobby
                             ? 'border-emerald-500/50 bg-emerald-500/18 text-emerald-900 dark:text-emerald-200 font-extrabold'
-                            : 'border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#090B10] hover:bg-slate-100 dark:hover:bg-white/8 text-slate-800 dark:text-slate-100 font-bold'
+                            : 'border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#0A0908] hover:bg-slate-100 dark:hover:bg-white/8 text-slate-800 dark:text-slate-100 font-bold'
                         }`}
                       >
                         {member.name}
@@ -1928,7 +1928,7 @@ export const CafeMembersScreen: React.FC<CafeMembersScreenProps> = ({
                           : filteredMembers.map((m) => m.id)
                       )
                     }
-                    className="px-2 py-1 rounded-lg bg-white dark:bg-[#121620] border border-rose-500/30 font-bold text-rose-700 dark:text-rose-300 cursor-pointer shrink-0"
+                    className="px-2 py-1 rounded-lg bg-white dark:bg-[#141210] border border-rose-500/30 font-bold text-rose-700 dark:text-rose-300 cursor-pointer shrink-0"
                   >
                     {bulkDeleteIds.length === filteredMembers.length ? 'لغو همه' : 'انتخاب همه'}
                   </button>
@@ -2181,7 +2181,7 @@ export const CafeMembersScreen: React.FC<CafeMembersScreenProps> = ({
                         <button
                           type="button"
                           onClick={() => openEditProfile(member, idx)}
-                          className="min-h-[44px] min-w-[44px] rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#090B10] hover:bg-slate-100 dark:hover:bg-white/10 flex items-center justify-center text-slate-500 dark:text-slate-300 cursor-pointer"
+                          className="min-h-[44px] min-w-[44px] rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#0A0908] hover:bg-slate-100 dark:hover:bg-white/10 flex items-center justify-center text-slate-500 dark:text-slate-300 cursor-pointer"
                           aria-label={`ویرایش پروفایل ${member.name}`}
                           title="ویرایش پروفایل"
                         >
@@ -2199,7 +2199,7 @@ export const CafeMembersScreen: React.FC<CafeMembersScreenProps> = ({
       </main>
 
       {/* Bottom Ready Bar */}
-      <div className="fixed bottom-keyboard-safe left-0 right-0 z-30 border-t border-slate-200 dark:border-white/10 bg-white/95 dark:bg-[#090B10]/95 backdrop-blur-md px-3.5 py-2.5 pb-keyboard-safe">
+      <div className="fixed bottom-keyboard-safe left-0 right-0 z-30 border-t border-slate-200 dark:border-white/10 bg-white/95 dark:bg-[#0A0908]/95 backdrop-blur-md px-3.5 py-2.5 pb-keyboard-safe">
         <div className="w-full max-w-4xl mx-auto flex items-center justify-between gap-2">
           <div className="text-xs sm:text-sm font-bold text-slate-800 dark:text-slate-200 tabular-nums whitespace-nowrap">
             آماده:{' '}
@@ -2215,7 +2215,7 @@ export const CafeMembersScreen: React.FC<CafeMembersScreenProps> = ({
                 triggerHaptic('tap', hapticEnabled);
                 onBack();
               }}
-              className="min-h-10 px-3 rounded-xl border border-slate-300 dark:border-white/15 bg-slate-100 dark:bg-[#161B28] text-xs font-bold text-slate-800 dark:text-slate-100 cursor-pointer whitespace-nowrap"
+              className="min-h-10 px-3 rounded-xl border border-slate-300 dark:border-white/15 bg-slate-100 dark:bg-[#1A1714] text-xs font-bold text-slate-800 dark:text-slate-100 cursor-pointer whitespace-nowrap"
             >
               صفحه اصلی
             </button>
@@ -2242,7 +2242,7 @@ export const CafeMembersScreen: React.FC<CafeMembersScreenProps> = ({
           onClick={() => setShowAddModal(false)}
         >
           <div
-            className="w-full max-w-md max-h-[90dvh] overflow-y-auto rounded-2xl border border-slate-200 dark:border-white/12 bg-white dark:bg-[#121620] p-5 shadow-2xl space-y-4"
+            className="w-full max-w-md max-h-[90dvh] overflow-y-auto rounded-2xl border border-slate-200 dark:border-white/12 bg-white dark:bg-[#141210] p-5 shadow-2xl space-y-4"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between gap-2">
@@ -2266,10 +2266,10 @@ export const CafeMembersScreen: React.FC<CafeMembersScreenProps> = ({
                 <img
                   src={previewNewAvatar}
                   alt="پروفایل عضو جدید"
-                  className="w-16 h-16 rounded-full object-cover border-2 border-amber-500/45 shrink-0 bg-slate-100 dark:bg-[#090B10]"
+                  className="w-16 h-16 rounded-full object-cover border-2 border-amber-500/45 shrink-0 bg-slate-100 dark:bg-[#0A0908]"
                 />
                 <div className="flex flex-wrap items-center gap-2">
-                  <label className="min-h-[40px] px-3.5 rounded-xl border border-slate-300 dark:border-white/15 bg-slate-100 dark:bg-[#161B28] hover:bg-slate-200 dark:hover:bg-white/10 text-xs font-bold text-slate-800 dark:text-slate-100 inline-flex items-center gap-1.5 cursor-pointer">
+                  <label className="min-h-[40px] px-3.5 rounded-xl border border-slate-300 dark:border-white/15 bg-slate-100 dark:bg-[#1A1714] hover:bg-slate-200 dark:hover:bg-white/10 text-xs font-bold text-slate-800 dark:text-slate-100 inline-flex items-center gap-1.5 cursor-pointer">
                     <Camera className="w-4 h-4 text-amber-600 dark:text-amber-400" />
                     <span>{isCompressingPhoto ? 'در حال آماده‌سازی...' : 'انتخاب عکس پروفایل'}</span>
                     <input
@@ -2314,7 +2314,7 @@ export const CafeMembersScreen: React.FC<CafeMembersScreenProps> = ({
                     onChange={(e) => setNameInput(e.target.value)}
                     placeholder="مثلاً: سینا راد"
                     autoFocus
-                    className="w-full min-h-[46px] rounded-xl border border-slate-300 dark:border-white/12 bg-slate-50 dark:bg-[#090B10] px-3.5 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-amber-500"
+                    className="w-full min-h-[46px] rounded-xl border border-slate-300 dark:border-white/12 bg-slate-50 dark:bg-[#0A0908] px-3.5 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-amber-500"
                   />
                 </div>
 
@@ -2353,7 +2353,7 @@ export const CafeMembersScreen: React.FC<CafeMembersScreenProps> = ({
                               ? '0912... (شماره اصلی)'
                               : `شماره ${toPersianDigits(pIdx + 1)}`
                           }
-                          className="flex-1 min-w-0 min-h-11 rounded-xl border border-slate-300 dark:border-white/12 bg-slate-50 dark:bg-[#090B10] px-3.5 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 text-left tabular-nums focus:outline-none focus:border-amber-500"
+                          className="flex-1 min-w-0 min-h-11 rounded-xl border border-slate-300 dark:border-white/12 bg-slate-50 dark:bg-[#0A0908] px-3.5 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 text-left tabular-nums focus:outline-none focus:border-amber-500"
                         />
                         {phoneInputs.length > 1 && (
                           <button
@@ -2399,7 +2399,7 @@ export const CafeMembersScreen: React.FC<CafeMembersScreenProps> = ({
                               ? opt.key === 'male'
                                 ? 'border-sky-500 bg-sky-500/15 text-sky-800 dark:text-sky-200'
                                 : 'border-rose-500 bg-rose-500/15 text-rose-800 dark:text-rose-200'
-                              : 'border-slate-300 dark:border-white/12 bg-slate-50 dark:bg-[#090B10] text-slate-700 dark:text-slate-300'
+                              : 'border-slate-300 dark:border-white/12 bg-slate-50 dark:bg-[#0A0908] text-slate-700 dark:text-slate-300'
                           }`}
                         >
                           <span
@@ -2445,7 +2445,7 @@ export const CafeMembersScreen: React.FC<CafeMembersScreenProps> = ({
                       value={birthDayInput}
                       onChange={(e) => setBirthDayInput(e.target.value)}
                       aria-label="روز تولد"
-                      className="min-h-11 rounded-xl border border-slate-300 dark:border-white/12 bg-slate-50 dark:bg-[#090B10] px-2 text-xs sm:text-sm font-bold text-slate-900 dark:text-slate-100 tabular-nums focus:outline-none focus:border-amber-500"
+                      className="min-h-11 rounded-xl border border-slate-300 dark:border-white/12 bg-slate-50 dark:bg-[#0A0908] px-2 text-xs sm:text-sm font-bold text-slate-900 dark:text-slate-100 tabular-nums focus:outline-none focus:border-amber-500"
                     >
                       <option value="">روز</option>
                       {Array.from(
@@ -2481,7 +2481,7 @@ export const CafeMembersScreen: React.FC<CafeMembersScreenProps> = ({
                         }
                       }}
                       aria-label="ماه تولد"
-                      className="min-h-11 rounded-xl border border-slate-300 dark:border-white/12 bg-slate-50 dark:bg-[#090B10] px-2 text-xs sm:text-sm font-bold text-slate-900 dark:text-slate-100 focus:outline-none focus:border-amber-500"
+                      className="min-h-11 rounded-xl border border-slate-300 dark:border-white/12 bg-slate-50 dark:bg-[#0A0908] px-2 text-xs sm:text-sm font-bold text-slate-900 dark:text-slate-100 focus:outline-none focus:border-amber-500"
                     >
                       <option value="">ماه</option>
                       {JALALI_MONTH_NAMES.map((mName, idx) => (
@@ -2507,7 +2507,7 @@ export const CafeMembersScreen: React.FC<CafeMembersScreenProps> = ({
                         }
                       }}
                       aria-label="سال تولد"
-                      className="min-h-11 rounded-xl border border-slate-300 dark:border-white/12 bg-slate-50 dark:bg-[#090B10] px-2 text-xs sm:text-sm font-bold text-slate-900 dark:text-slate-100 tabular-nums focus:outline-none focus:border-amber-500"
+                      className="min-h-11 rounded-xl border border-slate-300 dark:border-white/12 bg-slate-50 dark:bg-[#0A0908] px-2 text-xs sm:text-sm font-bold text-slate-900 dark:text-slate-100 tabular-nums focus:outline-none focus:border-amber-500"
                     >
                       <option value="">سال (اختیاری)</option>
                       {jalaliYears.map((y) => (
@@ -2528,7 +2528,7 @@ export const CafeMembersScreen: React.FC<CafeMembersScreenProps> = ({
                     value={notesInput}
                     onChange={(e) => setNotesInput(e.target.value)}
                     placeholder="یادداشت درباره بازیکن، سفارش همیشگی یا نکات شخصی..."
-                    className="w-full rounded-xl border border-slate-300 dark:border-white/12 bg-slate-50 dark:bg-[#090B10] p-3 text-xs sm:text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-amber-500 resize-none"
+                    className="w-full rounded-xl border border-slate-300 dark:border-white/12 bg-slate-50 dark:bg-[#0A0908] p-3 text-xs sm:text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-amber-500 resize-none"
                   />
                 </div>
               </div>
@@ -2572,7 +2572,7 @@ export const CafeMembersScreen: React.FC<CafeMembersScreenProps> = ({
           onClick={() => setEditingMember(null)}
         >
           <div
-            className="w-full max-w-md max-h-[90dvh] overflow-y-auto rounded-2xl border border-slate-200 dark:border-white/12 bg-white dark:bg-[#121620] p-5 shadow-2xl space-y-4"
+            className="w-full max-w-md max-h-[90dvh] overflow-y-auto rounded-2xl border border-slate-200 dark:border-white/12 bg-white dark:bg-[#141210] p-5 shadow-2xl space-y-4"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between gap-2">
@@ -2601,7 +2601,7 @@ export const CafeMembersScreen: React.FC<CafeMembersScreenProps> = ({
               })();
 
               return (
-                <div className="rounded-xl border border-slate-200 dark:border-white/12 bg-slate-50 dark:bg-[#090B10] p-3.5 space-y-3">
+                <div className="rounded-xl border border-slate-200 dark:border-white/12 bg-slate-50 dark:bg-[#0A0908] p-3.5 space-y-3">
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-1.5">
                       <Wallet className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
@@ -2656,14 +2656,14 @@ export const CafeMembersScreen: React.FC<CafeMembersScreenProps> = ({
                           value={txAmountInput}
                           onChange={(e) => setTxAmountInput(e.target.value)}
                           placeholder="مبلغ (تومان)"
-                          className="min-h-9 rounded-lg border border-slate-300 dark:border-white/12 bg-white dark:bg-[#121620] px-2.5 text-xs text-slate-900 dark:text-slate-100 text-left tabular-nums focus:outline-none focus:border-amber-500"
+                          className="min-h-9 rounded-lg border border-slate-300 dark:border-white/12 bg-white dark:bg-[#141210] px-2.5 text-xs text-slate-900 dark:text-slate-100 text-left tabular-nums focus:outline-none focus:border-amber-500"
                         />
                         <input
                           type="text"
                           value={txNoteInput}
                           onChange={(e) => setTxNoteInput(e.target.value)}
                           placeholder="توضیح (مثلاً کارت به کارت)..."
-                          className="min-h-9 rounded-lg border border-slate-300 dark:border-white/12 bg-white dark:bg-[#121620] px-2.5 text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-amber-500"
+                          className="min-h-9 rounded-lg border border-slate-300 dark:border-white/12 bg-white dark:bg-[#141210] px-2.5 text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-amber-500"
                         />
                       </div>
 
@@ -2752,10 +2752,10 @@ export const CafeMembersScreen: React.FC<CafeMembersScreenProps> = ({
                 <img
                   src={editAvatar || buildPortraitAvatarDataUrl(editingFallbackIdx)}
                   alt={editName || liveEditingMember.name}
-                  className="w-16 h-16 rounded-full object-cover border-2 border-amber-500/45 shrink-0 bg-slate-100 dark:bg-[#090B10]"
+                  className="w-16 h-16 rounded-full object-cover border-2 border-amber-500/45 shrink-0 bg-slate-100 dark:bg-[#0A0908]"
                 />
                 <div className="flex flex-wrap items-center gap-2">
-                  <label className="min-h-[40px] px-3.5 rounded-xl border border-slate-300 dark:border-white/15 bg-slate-100 dark:bg-[#161B28] hover:bg-slate-200 dark:hover:bg-white/10 text-xs font-bold text-slate-800 dark:text-slate-100 inline-flex items-center gap-1.5 cursor-pointer">
+                  <label className="min-h-[40px] px-3.5 rounded-xl border border-slate-300 dark:border-white/15 bg-slate-100 dark:bg-[#1A1714] hover:bg-slate-200 dark:hover:bg-white/10 text-xs font-bold text-slate-800 dark:text-slate-100 inline-flex items-center gap-1.5 cursor-pointer">
                     <Camera className="w-4 h-4 text-amber-600 dark:text-amber-400" />
                     <span>{isCompressingPhoto ? 'در حال آماده‌سازی...' : 'تغییر عکس پروفایل'}</span>
                     <input
@@ -2786,7 +2786,7 @@ export const CafeMembersScreen: React.FC<CafeMembersScreenProps> = ({
                     value={editName}
                     onChange={(e) => setEditName(e.target.value)}
                     placeholder="نام عضو"
-                    className="w-full min-h-[46px] rounded-xl border border-slate-300 dark:border-white/12 bg-slate-50 dark:bg-[#090B10] px-3.5 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:border-amber-500"
+                    className="w-full min-h-[46px] rounded-xl border border-slate-300 dark:border-white/12 bg-slate-50 dark:bg-[#0A0908] px-3.5 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:border-amber-500"
                   />
                 </div>
 
@@ -2825,7 +2825,7 @@ export const CafeMembersScreen: React.FC<CafeMembersScreenProps> = ({
                               ? '0912... (شماره اصلی)'
                               : `شماره ${toPersianDigits(pIdx + 1)}`
                           }
-                          className="flex-1 min-w-0 min-h-11 rounded-xl border border-slate-300 dark:border-white/12 bg-slate-50 dark:bg-[#090B10] px-3.5 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 text-left tabular-nums focus:outline-none focus:border-amber-500"
+                          className="flex-1 min-w-0 min-h-11 rounded-xl border border-slate-300 dark:border-white/12 bg-slate-50 dark:bg-[#0A0908] px-3.5 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 text-left tabular-nums focus:outline-none focus:border-amber-500"
                         />
                         {editPhoneInputs.length > 1 && (
                           <button
@@ -2871,7 +2871,7 @@ export const CafeMembersScreen: React.FC<CafeMembersScreenProps> = ({
                               ? opt.key === 'male'
                                 ? 'border-sky-500 bg-sky-500/15 text-sky-800 dark:text-sky-200'
                                 : 'border-rose-500 bg-rose-500/15 text-rose-800 dark:text-rose-200'
-                              : 'border-slate-300 dark:border-white/12 bg-slate-50 dark:bg-[#090B10] text-slate-700 dark:text-slate-300'
+                              : 'border-slate-300 dark:border-white/12 bg-slate-50 dark:bg-[#0A0908] text-slate-700 dark:text-slate-300'
                           }`}
                         >
                           <span
@@ -2917,7 +2917,7 @@ export const CafeMembersScreen: React.FC<CafeMembersScreenProps> = ({
                       value={editBirthDay}
                       onChange={(e) => setEditBirthDay(e.target.value)}
                       aria-label="روز تولد"
-                      className="min-h-11 rounded-xl border border-slate-300 dark:border-white/12 bg-slate-50 dark:bg-[#090B10] px-2 text-xs sm:text-sm font-bold text-slate-900 dark:text-slate-100 tabular-nums focus:outline-none focus:border-amber-500"
+                      className="min-h-11 rounded-xl border border-slate-300 dark:border-white/12 bg-slate-50 dark:bg-[#0A0908] px-2 text-xs sm:text-sm font-bold text-slate-900 dark:text-slate-100 tabular-nums focus:outline-none focus:border-amber-500"
                     >
                       <option value="">روز</option>
                       {Array.from(
@@ -2953,7 +2953,7 @@ export const CafeMembersScreen: React.FC<CafeMembersScreenProps> = ({
                         }
                       }}
                       aria-label="ماه تولد"
-                      className="min-h-11 rounded-xl border border-slate-300 dark:border-white/12 bg-slate-50 dark:bg-[#090B10] px-2 text-xs sm:text-sm font-bold text-slate-900 dark:text-slate-100 focus:outline-none focus:border-amber-500"
+                      className="min-h-11 rounded-xl border border-slate-300 dark:border-white/12 bg-slate-50 dark:bg-[#0A0908] px-2 text-xs sm:text-sm font-bold text-slate-900 dark:text-slate-100 focus:outline-none focus:border-amber-500"
                     >
                       <option value="">ماه</option>
                       {JALALI_MONTH_NAMES.map((mName, idx) => (
@@ -2979,7 +2979,7 @@ export const CafeMembersScreen: React.FC<CafeMembersScreenProps> = ({
                         }
                       }}
                       aria-label="سال تولد"
-                      className="min-h-11 rounded-xl border border-slate-300 dark:border-white/12 bg-slate-50 dark:bg-[#090B10] px-2 text-xs sm:text-sm font-bold text-slate-900 dark:text-slate-100 tabular-nums focus:outline-none focus:border-amber-500"
+                      className="min-h-11 rounded-xl border border-slate-300 dark:border-white/12 bg-slate-50 dark:bg-[#0A0908] px-2 text-xs sm:text-sm font-bold text-slate-900 dark:text-slate-100 tabular-nums focus:outline-none focus:border-amber-500"
                     >
                       <option value="">سال (اختیاری)</option>
                       {jalaliYears.map((y) => (
@@ -3000,7 +3000,7 @@ export const CafeMembersScreen: React.FC<CafeMembersScreenProps> = ({
                     value={editNotes}
                     onChange={(e) => setEditNotes(e.target.value)}
                     placeholder="یادداشت درباره عضو، سفارش همیشگی یا نکات پروفایل..."
-                    className="w-full rounded-xl border border-slate-300 dark:border-white/12 bg-slate-50 dark:bg-[#090B10] p-3 text-xs sm:text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-amber-500 resize-none"
+                    className="w-full rounded-xl border border-slate-300 dark:border-white/12 bg-slate-50 dark:bg-[#0A0908] p-3 text-xs sm:text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-amber-500 resize-none"
                   />
                 </div>
               </div>
@@ -3043,7 +3043,7 @@ export const CafeMembersScreen: React.FC<CafeMembersScreenProps> = ({
           onClick={() => setShowGroupSmsModal(false)}
         >
           <div
-            className="w-full max-w-lg max-h-[90dvh] flex flex-col rounded-2xl border border-slate-200 dark:border-white/12 bg-white dark:bg-[#121620] shadow-2xl overflow-hidden"
+            className="w-full max-w-lg max-h-[90dvh] flex flex-col rounded-2xl border border-slate-200 dark:border-white/12 bg-white dark:bg-[#141210] shadow-2xl overflow-hidden"
             onClick={(e) => e.stopPropagation()}
           >
             {/* Header */}
@@ -3074,7 +3074,7 @@ export const CafeMembersScreen: React.FC<CafeMembersScreenProps> = ({
                       'سلام {نام} عزیز! امشب دورهمی بازی مافیا در کلاب برقراره. برای رزرو صندلی خبر بدید.'
                     )
                   }
-                  className="min-h-[30px] px-2.5 rounded-lg border border-slate-200 dark:border-white/12 bg-slate-50 dark:bg-[#090B10] hover:border-amber-500/50 text-[0.6875rem] font-bold text-slate-700 dark:text-slate-200 cursor-pointer"
+                  className="min-h-[30px] px-2.5 rounded-lg border border-slate-200 dark:border-white/12 bg-slate-50 dark:bg-[#0A0908] hover:border-amber-500/50 text-[0.6875rem] font-bold text-slate-700 dark:text-slate-200 cursor-pointer"
                 >
                   دعوت سانس امشب
                 </button>
@@ -3085,7 +3085,7 @@ export const CafeMembersScreen: React.FC<CafeMembersScreenProps> = ({
                       'سلام {نام} عزیز! سانس جدید بازی مافیا تا دقایقی دیگر شروع می‌شود. لطفاً سر میز حاضر باشید.'
                     )
                   }
-                  className="min-h-[30px] px-2.5 rounded-lg border border-slate-200 dark:border-white/12 bg-slate-50 dark:bg-[#090B10] hover:border-amber-500/50 text-[0.6875rem] font-bold text-slate-700 dark:text-slate-200 cursor-pointer"
+                  className="min-h-[30px] px-2.5 rounded-lg border border-slate-200 dark:border-white/12 bg-slate-50 dark:bg-[#0A0908] hover:border-amber-500/50 text-[0.6875rem] font-bold text-slate-700 dark:text-slate-200 cursor-pointer"
                 >
                   شروع سانس جدید
                 </button>
@@ -3096,7 +3096,7 @@ export const CafeMembersScreen: React.FC<CafeMembersScreenProps> = ({
                       'سلام {عنوان} {نام_کامل} عزیز، وضعیت حساب شما در کلاب: {مانده_حساب}.'
                     )
                   }
-                  className="min-h-[30px] px-2.5 rounded-lg border border-slate-200 dark:border-white/12 bg-slate-50 dark:bg-[#090B10] hover:border-amber-500/50 text-[0.6875rem] font-bold text-slate-700 dark:text-slate-200 cursor-pointer"
+                  className="min-h-[30px] px-2.5 rounded-lg border border-slate-200 dark:border-white/12 bg-slate-50 dark:bg-[#0A0908] hover:border-amber-500/50 text-[0.6875rem] font-bold text-slate-700 dark:text-slate-200 cursor-pointer"
                 >
                   یادآوری حساب
                 </button>
@@ -3107,7 +3107,7 @@ export const CafeMembersScreen: React.FC<CafeMembersScreenProps> = ({
                 <span className="block text-xs font-bold text-slate-600 dark:text-slate-300">
                   برنامه ارسال پیام
                 </span>
-                <div className="grid grid-cols-4 gap-1 p-1 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#090B10]">
+                <div className="grid grid-cols-4 gap-1 p-1 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#0A0908]">
                   {(
                     [
                       {
@@ -3192,11 +3192,11 @@ export const CafeMembersScreen: React.FC<CafeMembersScreenProps> = ({
                   value={groupMessageText}
                   onChange={(e) => setGroupMessageText(e.target.value)}
                   placeholder="متن پیام برای ارسال به اعضا..."
-                  className="w-full rounded-xl border border-slate-300 dark:border-white/12 bg-slate-50 dark:bg-[#090B10] p-3 text-xs sm:text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-amber-500 resize-none"
+                  className="w-full rounded-xl border border-slate-300 dark:border-white/12 bg-slate-50 dark:bg-[#0A0908] p-3 text-xs sm:text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-amber-500 resize-none"
                 />
 
                 {smartPreviewSample && (
-                  <div className="rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50/90 dark:bg-[#090B10]/90 px-3 py-2 text-[0.6875rem] leading-relaxed text-slate-600 dark:text-slate-300">
+                  <div className="rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50/90 dark:bg-[#0A0908]/90 px-3 py-2 text-[0.6875rem] leading-relaxed text-slate-600 dark:text-slate-300">
                     <span className="font-extrabold text-amber-700 dark:text-amber-300">
                       نمونه ({smartPreviewSample.name}):{' '}
                     </span>
@@ -3232,7 +3232,7 @@ export const CafeMembersScreen: React.FC<CafeMembersScreenProps> = ({
                   </div>
                 </div>
 
-                <div className="max-h-44 overflow-y-auto divide-y divide-slate-200 dark:divide-white/8 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50/70 dark:bg-[#090B10]/70">
+                <div className="max-h-44 overflow-y-auto divide-y divide-slate-200 dark:divide-white/8 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50/70 dark:bg-[#0A0908]/70">
                   {groupEligibleMembers.map((member) => {
                     const checked = selectedGroupMemberIds.includes(member.id);
                     const memberPhones = getMemberPhones(member);
@@ -3329,7 +3329,7 @@ export const CafeMembersScreen: React.FC<CafeMembersScreenProps> = ({
                                   className={`px-1.5 py-0.5 rounded-md border text-[0.625rem] font-bold tabular-nums cursor-pointer transition-colors ${
                                     active
                                       ? 'border-blue-500 bg-blue-500/15 text-blue-700 dark:text-blue-300'
-                                      : 'border-slate-300 dark:border-white/12 bg-white dark:bg-[#121620] text-slate-500 dark:text-slate-400'
+                                      : 'border-slate-300 dark:border-white/12 bg-white dark:bg-[#141210] text-slate-500 dark:text-slate-400'
                                   }`}
                                 >
                                   {toPersianDigits(optPhone)}
@@ -3353,7 +3353,7 @@ export const CafeMembersScreen: React.FC<CafeMembersScreenProps> = ({
                     onClick={() =>
                       void handleCopyGroupText(selectedGroupPhones.join(', '), 'phones')
                     }
-                    className="min-h-[40px] px-2.5 rounded-xl border border-slate-300 dark:border-white/15 bg-slate-100 dark:bg-[#161B28] hover:bg-slate-200 dark:hover:bg-white/10 disabled:opacity-45 text-xs font-bold text-slate-800 dark:text-slate-100 inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                    className="min-h-[40px] px-2.5 rounded-xl border border-slate-300 dark:border-white/15 bg-slate-100 dark:bg-[#1A1714] hover:bg-slate-200 dark:hover:bg-white/10 disabled:opacity-45 text-xs font-bold text-slate-800 dark:text-slate-100 inline-flex items-center justify-center gap-1.5 cursor-pointer"
                   >
                     {copiedGroupPhones ? (
                       <>
@@ -3377,7 +3377,7 @@ export const CafeMembersScreen: React.FC<CafeMembersScreenProps> = ({
                         'text'
                       )
                     }
-                    className="min-h-[40px] px-2.5 rounded-xl border border-slate-300 dark:border-white/15 bg-slate-100 dark:bg-[#161B28] hover:bg-slate-200 dark:hover:bg-white/10 disabled:opacity-45 text-xs font-bold text-slate-800 dark:text-slate-100 inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                    className="min-h-[40px] px-2.5 rounded-xl border border-slate-300 dark:border-white/15 bg-slate-100 dark:bg-[#1A1714] hover:bg-slate-200 dark:hover:bg-white/10 disabled:opacity-45 text-xs font-bold text-slate-800 dark:text-slate-100 inline-flex items-center justify-center gap-1.5 cursor-pointer"
                   >
                     {copiedGroupText ? (
                       <>
@@ -3531,7 +3531,7 @@ export const CafeMembersScreen: React.FC<CafeMembersScreenProps> = ({
           onClick={() => setShowSavedListsModal(false)}
         >
           <div
-            className="w-full max-w-lg max-h-[90dvh] flex flex-col rounded-2xl border border-slate-200 dark:border-white/12 bg-white dark:bg-[#121620] shadow-2xl overflow-hidden"
+            className="w-full max-w-lg max-h-[90dvh] flex flex-col rounded-2xl border border-slate-200 dark:border-white/12 bg-white dark:bg-[#141210] shadow-2xl overflow-hidden"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="px-4 py-3 border-b border-slate-200 dark:border-white/10 flex items-center justify-between gap-2 shrink-0">
@@ -3569,7 +3569,7 @@ export const CafeMembersScreen: React.FC<CafeMembersScreenProps> = ({
                     className={`min-h-9 px-2 rounded-lg border text-xs font-bold cursor-pointer transition-colors tabular-nums ${
                       saveListSource === 'ready'
                         ? 'border-amber-500 bg-amber-500 text-slate-950 font-extrabold'
-                        : 'border-slate-200 dark:border-white/12 bg-white dark:bg-[#090B10] text-slate-700 dark:text-slate-300'
+                        : 'border-slate-200 dark:border-white/12 bg-white dark:bg-[#0A0908] text-slate-700 dark:text-slate-300'
                     }`}
                   >
                     آماده بازی ({toPersianDigits(readyMembers.length)})
@@ -3580,7 +3580,7 @@ export const CafeMembersScreen: React.FC<CafeMembersScreenProps> = ({
                     className={`min-h-9 px-2 rounded-lg border text-xs font-bold cursor-pointer transition-colors tabular-nums ${
                       saveListSource === 'filtered'
                         ? 'border-amber-500 bg-amber-500 text-slate-950 font-extrabold'
-                        : 'border-slate-200 dark:border-white/12 bg-white dark:bg-[#090B10] text-slate-700 dark:text-slate-300'
+                        : 'border-slate-200 dark:border-white/12 bg-white dark:bg-[#0A0908] text-slate-700 dark:text-slate-300'
                     }`}
                   >
                     لیست فعلی ({toPersianDigits(filteredMembers.length)})
@@ -3593,7 +3593,7 @@ export const CafeMembersScreen: React.FC<CafeMembersScreenProps> = ({
                     value={rosterNameInput}
                     onChange={(e) => setRosterNameInput(e.target.value)}
                     placeholder="نام لیست (مثلاً: سانس امشب)"
-                    className="flex-1 min-w-0 min-h-11 rounded-xl border border-slate-300 dark:border-white/12 bg-white dark:bg-[#090B10] px-3 text-xs sm:text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-amber-500"
+                    className="flex-1 min-w-0 min-h-11 rounded-xl border border-slate-300 dark:border-white/12 bg-white dark:bg-[#0A0908] px-3 text-xs sm:text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-amber-500"
                   />
                   <button
                     type="submit"
@@ -3620,7 +3620,7 @@ export const CafeMembersScreen: React.FC<CafeMembersScreenProps> = ({
                   savedRosters.map((roster) => (
                     <div
                       key={roster.id}
-                      className="rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50/80 dark:bg-[#090B10]/80 p-3 space-y-2"
+                      className="rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50/80 dark:bg-[#0A0908]/80 p-3 space-y-2"
                     >
                       <div className="flex items-center justify-between gap-2">
                         <span className="text-sm font-extrabold text-slate-900 dark:text-white truncate">
@@ -3661,7 +3661,7 @@ export const CafeMembersScreen: React.FC<CafeMembersScreenProps> = ({
                               `${toPersianDigits(count)} نفر از «${roster.name}» به آماده بازی اضافه شدند.`
                             );
                           }}
-                          className="min-h-10 px-3 rounded-xl border border-slate-300 dark:border-white/15 bg-white dark:bg-[#161B28] hover:bg-slate-100 dark:hover:bg-white/10 text-slate-800 dark:text-slate-100 font-bold text-xs cursor-pointer whitespace-nowrap"
+                          className="min-h-10 px-3 rounded-xl border border-slate-300 dark:border-white/15 bg-white dark:bg-[#1A1714] hover:bg-slate-100 dark:hover:bg-white/10 text-slate-800 dark:text-slate-100 font-bold text-xs cursor-pointer whitespace-nowrap"
                         >
                           افزودن
                         </button>
@@ -3693,7 +3693,7 @@ export const CafeMembersScreen: React.FC<CafeMembersScreenProps> = ({
           onClick={() => setCallPickerState(null)}
         >
           <div
-            className="w-full max-w-sm rounded-2xl border border-slate-200 dark:border-white/12 bg-white dark:bg-[#121620] p-4 shadow-2xl space-y-3"
+            className="w-full max-w-sm rounded-2xl border border-slate-200 dark:border-white/12 bg-white dark:bg-[#141210] p-4 shadow-2xl space-y-3"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between gap-2">
@@ -3785,7 +3785,7 @@ export const CafeMembersScreen: React.FC<CafeMembersScreenProps> = ({
           onClick={() => setShowMergeModal(false)}
         >
           <div
-            className="w-full max-w-lg max-h-[90dvh] flex flex-col rounded-2xl border border-slate-200 dark:border-white/12 bg-white dark:bg-[#121620] shadow-2xl overflow-hidden"
+            className="w-full max-w-lg max-h-[90dvh] flex flex-col rounded-2xl border border-slate-200 dark:border-white/12 bg-white dark:bg-[#141210] shadow-2xl overflow-hidden"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="px-4 py-3 border-b border-slate-200 dark:border-white/10 flex items-center justify-between gap-2 shrink-0">
@@ -3843,7 +3843,7 @@ export const CafeMembersScreen: React.FC<CafeMembersScreenProps> = ({
                         className={`rounded-xl border p-3 space-y-2.5 transition-colors ${
                           isChecked
                             ? 'border-violet-500/45 bg-violet-500/6'
-                            : 'border-slate-200 dark:border-white/10 bg-slate-50/70 dark:bg-[#090B10]/70'
+                            : 'border-slate-200 dark:border-white/10 bg-slate-50/70 dark:bg-[#0A0908]/70'
                         }`}
                       >
                         <div className="flex items-center justify-between gap-2">
@@ -3899,7 +3899,7 @@ export const CafeMembersScreen: React.FC<CafeMembersScreenProps> = ({
                                 className={`w-full px-2.5 py-2 rounded-lg border text-right flex items-center justify-between gap-2 cursor-pointer transition-colors ${
                                   isPrimary
                                     ? 'border-amber-500/60 bg-amber-500/10'
-                                    : 'border-slate-200 dark:border-white/10 bg-white dark:bg-[#121620] hover:border-slate-300 dark:hover:border-white/20'
+                                    : 'border-slate-200 dark:border-white/10 bg-white dark:bg-[#141210] hover:border-slate-300 dark:hover:border-white/20'
                                 }`}
                               >
                                 <div className="flex items-center gap-2 min-w-0">
@@ -3983,7 +3983,7 @@ export const CafeMembersScreen: React.FC<CafeMembersScreenProps> = ({
           onClick={() => setShowShareMembersModal(false)}
         >
           <div
-            className="w-full max-w-md rounded-2xl border border-slate-200 dark:border-white/12 bg-white dark:bg-[#121620] shadow-2xl overflow-hidden"
+            className="w-full max-w-md rounded-2xl border border-slate-200 dark:border-white/12 bg-white dark:bg-[#141210] shadow-2xl overflow-hidden"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="px-4 py-3 border-b border-slate-200 dark:border-white/10 flex items-center justify-between gap-2">
@@ -4005,7 +4005,7 @@ export const CafeMembersScreen: React.FC<CafeMembersScreenProps> = ({
 
             <div className="p-4 space-y-3">
               {(isFilterActive || readyMembers.length > 0) && (
-                <div className="grid grid-cols-3 gap-1 p-1 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#090B10]">
+                <div className="grid grid-cols-3 gap-1 p-1 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#0A0908]">
                   <button
                     type="button"
                     onClick={() => setMemberScope('all')}
@@ -4060,7 +4060,7 @@ export const CafeMembersScreen: React.FC<CafeMembersScreenProps> = ({
                     type="button"
                     disabled={scopedMembers.length === 0}
                     onClick={() => void handleCopyMembersReadable()}
-                    className="min-h-10 px-3 rounded-xl border border-slate-200 dark:border-white/12 bg-slate-50 dark:bg-[#090B10] hover:border-sky-500/45 text-xs font-extrabold text-slate-800 dark:text-slate-100 inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                    className="min-h-10 px-3 rounded-xl border border-slate-200 dark:border-white/12 bg-slate-50 dark:bg-[#0A0908] hover:border-sky-500/45 text-xs font-extrabold text-slate-800 dark:text-slate-100 inline-flex items-center justify-center gap-1.5 cursor-pointer"
                   >
                     <Copy className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400" />
                     <span>کپی متن لیست</span>
@@ -4070,7 +4070,7 @@ export const CafeMembersScreen: React.FC<CafeMembersScreenProps> = ({
                     type="button"
                     disabled={scopedMembers.length === 0}
                     onClick={() => void handleShareMembersJsonFile()}
-                    className="min-h-10 px-3 rounded-xl border border-slate-200 dark:border-white/12 bg-slate-50 dark:bg-[#090B10] hover:border-emerald-500/45 text-xs font-extrabold text-slate-800 dark:text-slate-100 inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                    className="min-h-10 px-3 rounded-xl border border-slate-200 dark:border-white/12 bg-slate-50 dark:bg-[#0A0908] hover:border-emerald-500/45 text-xs font-extrabold text-slate-800 dark:text-slate-100 inline-flex items-center justify-center gap-1.5 cursor-pointer"
                   >
                     <FileText className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
                     <span>اشتراک فایل JSON</span>
@@ -4095,7 +4095,7 @@ export const CafeMembersScreen: React.FC<CafeMembersScreenProps> = ({
           onClick={() => setShowExportMembersModal(false)}
         >
           <div
-            className="w-full max-w-md rounded-2xl border border-slate-200 dark:border-white/12 bg-white dark:bg-[#121620] shadow-2xl overflow-hidden"
+            className="w-full max-w-md rounded-2xl border border-slate-200 dark:border-white/12 bg-white dark:bg-[#141210] shadow-2xl overflow-hidden"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="px-4 py-3 border-b border-slate-200 dark:border-white/10 flex items-center justify-between gap-2">
@@ -4117,7 +4117,7 @@ export const CafeMembersScreen: React.FC<CafeMembersScreenProps> = ({
 
             <div className="p-4 space-y-3">
               {(isFilterActive || readyMembers.length > 0) && (
-                <div className="grid grid-cols-3 gap-1 p-1 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#090B10]">
+                <div className="grid grid-cols-3 gap-1 p-1 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#0A0908]">
                   <button
                     type="button"
                     onClick={() => setMemberScope('all')}
@@ -4181,7 +4181,7 @@ export const CafeMembersScreen: React.FC<CafeMembersScreenProps> = ({
                   type="button"
                   disabled={scopedMembers.length === 0}
                   onClick={() => void handleCopyMembersData('json')}
-                  className="min-h-10 px-3 rounded-xl border border-slate-200 dark:border-white/12 bg-slate-50 dark:bg-[#090B10] hover:border-emerald-500/45 text-xs font-bold text-slate-700 dark:text-slate-200 inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                  className="min-h-10 px-3 rounded-xl border border-slate-200 dark:border-white/12 bg-slate-50 dark:bg-[#0A0908] hover:border-emerald-500/45 text-xs font-bold text-slate-700 dark:text-slate-200 inline-flex items-center justify-center gap-1.5 cursor-pointer"
                 >
                   <Copy className="w-3.5 h-3.5" />
                   <span>کپی کد JSON</span>
@@ -4191,7 +4191,7 @@ export const CafeMembersScreen: React.FC<CafeMembersScreenProps> = ({
                   type="button"
                   disabled={scopedMembers.length === 0}
                   onClick={() => void handleCopyMembersData('csv')}
-                  className="min-h-10 px-3 rounded-xl border border-slate-200 dark:border-white/12 bg-slate-50 dark:bg-[#090B10] hover:border-emerald-500/45 text-xs font-bold text-slate-700 dark:text-slate-200 inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                  className="min-h-10 px-3 rounded-xl border border-slate-200 dark:border-white/12 bg-slate-50 dark:bg-[#0A0908] hover:border-emerald-500/45 text-xs font-bold text-slate-700 dark:text-slate-200 inline-flex items-center justify-center gap-1.5 cursor-pointer"
                 >
                   <Copy className="w-3.5 h-3.5" />
                   <span>کپی جدول CSV</span>
@@ -4215,7 +4215,7 @@ export const CafeMembersScreen: React.FC<CafeMembersScreenProps> = ({
           onClick={() => setShowImportMembersModal(false)}
         >
           <div
-            className="w-full max-w-md max-h-[90dvh] flex flex-col rounded-2xl border border-slate-200 dark:border-white/12 bg-white dark:bg-[#121620] shadow-2xl overflow-hidden"
+            className="w-full max-w-md max-h-[90dvh] flex flex-col rounded-2xl border border-slate-200 dark:border-white/12 bg-white dark:bg-[#141210] shadow-2xl overflow-hidden"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="px-4 py-3 border-b border-slate-200 dark:border-white/10 flex items-center justify-between gap-2 shrink-0">
@@ -4271,7 +4271,7 @@ export const CafeMembersScreen: React.FC<CafeMembersScreenProps> = ({
                   if (importError) setImportError(null);
                 }}
                 placeholder="محتوای فایل JSON یا CSV اعضا را اینجا پیست کنید یا از بالا فایل انتخاب کنید..."
-                className="w-full rounded-xl border border-slate-200 dark:border-white/12 bg-slate-50 dark:bg-[#090B10] p-3 text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-amber-500 resize-y"
+                className="w-full rounded-xl border border-slate-200 dark:border-white/12 bg-slate-50 dark:bg-[#0A0908] p-3 text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-amber-500 resize-y"
               />
 
               {importTextInput.trim() && !importError && (
@@ -4294,7 +4294,7 @@ export const CafeMembersScreen: React.FC<CafeMembersScreenProps> = ({
                 </div>
               )}
 
-              <div className="grid grid-cols-2 gap-1.5 p-1 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#090B10]">
+              <div className="grid grid-cols-2 gap-1.5 p-1 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#0A0908]">
                 <button
                   type="button"
                   onClick={() => setImportMode('merge')}

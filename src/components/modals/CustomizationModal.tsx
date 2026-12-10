@@ -1318,7 +1318,7 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
   return (
     <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/70 dark:bg-black/80 backdrop-blur-sm sm:p-4">
       <div
-        className="w-full max-w-2xl flex flex-col rounded-t-3xl sm:rounded-3xl border border-slate-200 dark:border-white/12 bg-white dark:bg-[#121620] text-slate-900 dark:text-slate-100 shadow-2xl overflow-hidden"
+        className="w-full max-w-2xl flex flex-col rounded-t-3xl sm:rounded-3xl border border-slate-200 dark:border-white/12 bg-white dark:bg-[#141210] text-slate-900 dark:text-slate-100 shadow-2xl overflow-hidden"
         style={{ maxHeight: 'min(92dvh, 100dvh - env(safe-area-inset-bottom, 0px))' }}
       >
         {/* Header */}
@@ -1367,7 +1367,7 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
                   }}
                   className={`relative min-h-10 px-1.5 text-[0.6875rem] sm:text-xs font-extrabold whitespace-nowrap transition-colors cursor-pointer rounded-t-xl border ${
                     selected
-                      ? 'z-[1] -mb-px border-slate-200 dark:border-white/12 border-b-white dark:border-b-[#121620] bg-white dark:bg-[#121620] text-amber-700 dark:text-amber-300'
+                      ? 'z-[1] -mb-px border-slate-200 dark:border-white/12 border-b-white dark:border-b-[#121620] bg-white dark:bg-[#141210] text-amber-700 dark:text-amber-300'
                       : 'border-transparent text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 hover:bg-slate-200/50 dark:hover:bg-white/5'
                   }`}
                 >
@@ -1386,7 +1386,7 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
 
         {/* Body — same surface as active tab so it reads as one connected sheet */}
         <div
-          className="flex-1 overflow-y-auto p-3.5 sm:p-4 space-y-3.5 border-t border-slate-200 dark:border-white/12 bg-white dark:bg-[#121620] keyboard-scroll-pad"
+          className="flex-1 overflow-y-auto p-3.5 sm:p-4 space-y-3.5 border-t border-slate-200 dark:border-white/12 bg-white dark:bg-[#141210] keyboard-scroll-pad"
           role="tabpanel"
         >
           {audioStatusMsg && (
@@ -1410,7 +1410,7 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
                   <span>تنظیمات صندوق</span>
                 </h3>
 
-                <div className="rounded-xl border border-slate-200/90 dark:border-white/8 bg-slate-50/70 dark:bg-[#090B10] p-3 space-y-2.5">
+                <div className="rounded-xl border border-slate-200/90 dark:border-white/8 bg-slate-50/70 dark:bg-[#0A0908] p-3 space-y-2.5">
                   <div className="grid grid-cols-2 gap-2">
                     <label className="space-y-1">
                       <span className="block text-[0.6875rem] font-bold text-slate-700 dark:text-slate-300">
@@ -1426,7 +1426,7 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
                           const val = digits ? Number.parseInt(digits, 10) : 0;
                           update({ gameEntryUnitFee: Math.max(0, Math.min(5_000_000, val)) });
                         }}
-                        className="w-full min-h-9 rounded-lg border border-slate-300 dark:border-white/12 bg-white dark:bg-[#121620] px-2.5 text-xs font-extrabold text-left tabular-nums text-slate-900 dark:text-slate-100 focus:outline-none focus:border-amber-500"
+                        className="w-full min-h-9 rounded-lg border border-slate-300 dark:border-white/12 bg-white dark:bg-[#141210] px-2.5 text-xs font-extrabold text-left tabular-nums text-slate-900 dark:text-slate-100 focus:outline-none focus:border-amber-500"
                       />
                     </label>
 
@@ -1444,7 +1444,7 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
                           const val = digits ? Number.parseInt(digits, 10) : 0;
                           update({ cafeBankAmount: Math.max(0, Math.min(10_000_000, val)) });
                         }}
-                        className="w-full min-h-9 rounded-lg border border-slate-300 dark:border-white/12 bg-white dark:bg-[#121620] px-2.5 text-xs font-extrabold text-left tabular-nums text-slate-900 dark:text-slate-100 focus:outline-none focus:border-amber-500"
+                        className="w-full min-h-9 rounded-lg border border-slate-300 dark:border-white/12 bg-white dark:bg-[#141210] px-2.5 text-xs font-extrabold text-left tabular-nums text-slate-900 dark:text-slate-100 focus:outline-none focus:border-amber-500"
                       />
                     </label>
                   </div>
@@ -1459,7 +1459,7 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
                       className={`min-h-9 px-2.5 rounded-lg border text-[0.6875rem] font-extrabold flex items-center justify-between gap-1 cursor-pointer transition-colors ${
                         preferences.cafeBankEnabled !== false
                           ? 'border-emerald-500/45 bg-emerald-500/12 text-emerald-800 dark:text-emerald-200'
-                          : 'border-slate-300 dark:border-white/12 bg-white dark:bg-[#121620] text-slate-600 dark:text-slate-400'
+                          : 'border-slate-300 dark:border-white/12 bg-white dark:bg-[#141210] text-slate-600 dark:text-slate-400'
                       }`}
                     >
                       <span>بانک کافه</span>
@@ -1477,7 +1477,7 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
                       className={`min-h-9 px-2.5 rounded-lg border text-[0.6875rem] font-extrabold flex items-center justify-between gap-1 cursor-pointer transition-colors ${
                         preferences.cafeBankDisabledForWomen
                           ? 'border-rose-500/45 bg-rose-500/12 text-rose-700 dark:text-rose-200'
-                          : 'border-slate-300 dark:border-white/12 bg-white dark:bg-[#121620] text-slate-600 dark:text-slate-400'
+                          : 'border-slate-300 dark:border-white/12 bg-white dark:bg-[#141210] text-slate-600 dark:text-slate-400'
                       }`}
                     >
                       <span>بانوان</span>
@@ -1485,7 +1485,7 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
                     </button>
                   </div>
 
-                  <div className="grid grid-cols-2 gap-1 p-1 rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#121620]">
+                  <div className="grid grid-cols-2 gap-1 p-1 rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#141210]">
                     <button
                       type="button"
                       onClick={() => {
@@ -1524,7 +1524,7 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
                   <span>نحوه تماس اعضا</span>
                 </h3>
 
-                <div className="grid grid-cols-4 gap-1 p-1 rounded-xl border border-slate-200 dark:border-white/8 bg-slate-50 dark:bg-[#090B10]">
+                <div className="grid grid-cols-4 gap-1 p-1 rounded-xl border border-slate-200 dark:border-white/8 bg-slate-50 dark:bg-[#0A0908]">
                   {(
                     [
                       {
@@ -1595,7 +1595,7 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
                         className={`min-h-10 px-3 rounded-xl border flex items-center justify-center gap-1.5 text-xs font-bold transition-colors cursor-pointer ${
                           isPickingIcon
                             ? 'border-amber-500 bg-amber-500 text-slate-950 shadow-xs'
-                            : 'border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#090B10] text-amber-600 dark:text-amber-400 hover:border-amber-500/50'
+                            : 'border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#0A0908] text-amber-600 dark:text-amber-400 hover:border-amber-500/50'
                         }`}
                         aria-label={`ستون ${toPersianDigits(idx + 1)}: تغییر آیکون`}
                         title={`تغییر آیکون ستون ${toPersianDigits(idx + 1)}`}
@@ -1645,7 +1645,7 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
                             className={`min-h-8.5 rounded-lg border flex items-center justify-center transition-colors cursor-pointer ${
                               selected
                                 ? 'border-amber-500 bg-amber-500 text-slate-950'
-                                : 'border-slate-200 dark:border-white/10 bg-white dark:bg-[#121620] text-slate-700 dark:text-slate-300 hover:border-amber-500/45'
+                                : 'border-slate-200 dark:border-white/10 bg-white dark:bg-[#141210] text-slate-700 dark:text-slate-300 hover:border-amber-500/45'
                             }`}
                           >
                             <CafeColumnIcon icon={opt.id} className="w-4 h-4" />
@@ -1684,7 +1684,7 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
                       }}
                       title="خروجی فایل منو"
                       aria-label="خروجی منو"
-                      className="min-h-8 px-2.5 rounded-lg border border-slate-300 dark:border-white/12 bg-slate-100 dark:bg-[#161B28] hover:bg-slate-200 dark:hover:bg-white/10 text-[0.6875rem] font-bold text-slate-700 dark:text-slate-200 inline-flex items-center gap-1 cursor-pointer"
+                      className="min-h-8 px-2.5 rounded-lg border border-slate-300 dark:border-white/12 bg-slate-100 dark:bg-[#1A1714] hover:bg-slate-200 dark:hover:bg-white/10 text-[0.6875rem] font-bold text-slate-700 dark:text-slate-200 inline-flex items-center gap-1 cursor-pointer"
                     >
                       <Download className="w-3 h-3" />
                       <span>خروجی</span>
@@ -1699,7 +1699,7 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
                       }}
                       title="ایمپورت فایل منو"
                       aria-label="ورودی منو"
-                      className="min-h-8 px-2.5 rounded-lg border border-slate-300 dark:border-white/12 bg-slate-100 dark:bg-[#161B28] hover:bg-slate-200 dark:hover:bg-white/10 text-[0.6875rem] font-bold text-slate-700 dark:text-slate-200 inline-flex items-center gap-1 cursor-pointer"
+                      className="min-h-8 px-2.5 rounded-lg border border-slate-300 dark:border-white/12 bg-slate-100 dark:bg-[#1A1714] hover:bg-slate-200 dark:hover:bg-white/10 text-[0.6875rem] font-bold text-slate-700 dark:text-slate-200 inline-flex items-center gap-1 cursor-pointer"
                     >
                       <FileUp className="w-3 h-3" />
                       <span>ورودی</span>
@@ -1742,7 +1742,7 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
                         triggerHaptic('tap', preferences.hapticFeedbackEnabled);
                         setShowCafeMenuEditor((prev) => !prev);
                       }}
-                      className="min-h-8 px-2.5 rounded-lg border border-slate-300 dark:border-white/12 bg-slate-100 dark:bg-[#161B28] hover:bg-slate-200 dark:hover:bg-white/10 text-[0.6875rem] font-bold text-slate-800 dark:text-slate-200 inline-flex items-center gap-1 cursor-pointer"
+                      className="min-h-8 px-2.5 rounded-lg border border-slate-300 dark:border-white/12 bg-slate-100 dark:bg-[#1A1714] hover:bg-slate-200 dark:hover:bg-white/10 text-[0.6875rem] font-bold text-slate-800 dark:text-slate-200 inline-flex items-center gap-1 cursor-pointer"
                     >
                       <span>{showCafeMenuEditor ? 'بستن' : 'ویرایش'}</span>
                       {showCafeMenuEditor ? (
@@ -1761,16 +1761,16 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
                 )}
 
                 {showCafeMenuEditor && (
-                  <div className="rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#090B10] p-2.5 space-y-2.5">
+                  <div className="rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#0A0908] p-2.5 space-y-2.5">
                     {/* Add new item */}
-                    <div className="rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#121620] p-2.5 space-y-2">
+                    <div className="rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#141210] p-2.5 space-y-2">
                       <div className="grid grid-cols-1 sm:grid-cols-[minmax(0,1fr)_8rem_7rem] gap-1.5">
                         <input
                           type="text"
                           value={newMenuItemName}
                           onChange={(e) => setNewMenuItemName(e.target.value)}
                           placeholder="نام آیتم جدید..."
-                          className="min-h-9 rounded-lg border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#090B10] px-2.5 text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-amber-500"
+                          className="min-h-9 rounded-lg border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#0A0908] px-2.5 text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-amber-500"
                         />
                         <select
                           value={newMenuItemCategory}
@@ -1778,7 +1778,7 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
                             setNewMenuItemCategory(e.target.value as CafeMenuCategory)
                           }
                           aria-label="دسته‌بندی آیتم جدید"
-                          className="min-h-9 rounded-lg border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#090B10] px-2 text-xs font-semibold text-slate-800 dark:text-slate-100 focus:outline-none focus:border-amber-500 cursor-pointer"
+                          className="min-h-9 rounded-lg border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#0A0908] px-2 text-xs font-semibold text-slate-800 dark:text-slate-100 focus:outline-none focus:border-amber-500 cursor-pointer"
                         >
                           {CAFE_MENU_CATEGORIES.map((cat) => (
                             <option key={cat.id} value={cat.id}>
@@ -1793,7 +1793,7 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
                           value={newMenuItemPrice}
                           onChange={(e) => setNewMenuItemPrice(e.target.value)}
                           placeholder="قیمت (تومان)"
-                          className="min-h-9 rounded-lg border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#090B10] px-2.5 text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 text-left tabular-nums focus:outline-none focus:border-amber-500"
+                          className="min-h-9 rounded-lg border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#0A0908] px-2.5 text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 text-left tabular-nums focus:outline-none focus:border-amber-500"
                         />
                       </div>
 
@@ -1849,7 +1849,7 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
                         className={`min-h-7 px-2.5 rounded-lg text-[0.6875rem] font-bold whitespace-nowrap cursor-pointer ${
                           menuEditorCategory === 'all'
                             ? 'bg-amber-500 text-slate-950 font-extrabold'
-                            : 'bg-white dark:bg-[#121620] border border-slate-200 dark:border-white/10 text-slate-700 dark:text-slate-300'
+                            : 'bg-white dark:bg-[#141210] border border-slate-200 dark:border-white/10 text-slate-700 dark:text-slate-300'
                         }`}
                       >
                         همه
@@ -1862,7 +1862,7 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
                           className={`min-h-7 px-2.5 rounded-lg text-[0.6875rem] font-bold whitespace-nowrap cursor-pointer ${
                             menuEditorCategory === cat.id
                               ? 'bg-amber-500 text-slate-950 font-extrabold'
-                              : 'bg-white dark:bg-[#121620] border border-slate-200 dark:border-white/10 text-slate-700 dark:text-slate-300'
+                              : 'bg-white dark:bg-[#141210] border border-slate-200 dark:border-white/10 text-slate-700 dark:text-slate-300'
                           }`}
                         >
                           {cat.label}
@@ -1871,7 +1871,7 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
                     </div>
 
                     {/* Items List */}
-                    <div className="divide-y divide-slate-200/80 dark:divide-white/8 rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#121620] max-h-64 overflow-y-auto">
+                    <div className="divide-y divide-slate-200/80 dark:divide-white/8 rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#141210] max-h-64 overflow-y-auto">
                       {cafeMenu
                         .filter(
                           (item) =>
@@ -1892,14 +1892,14 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
                                     type="text"
                                     value={editMenuName}
                                     onChange={(e) => setEditMenuName(e.target.value)}
-                                    className="min-h-[34px] rounded-lg border border-slate-300 dark:border-white/12 bg-white dark:bg-[#090B10] px-2.5 text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:border-amber-500"
+                                    className="min-h-[34px] rounded-lg border border-slate-300 dark:border-white/12 bg-white dark:bg-[#0A0908] px-2.5 text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:border-amber-500"
                                   />
                                   <select
                                     value={editMenuCategory}
                                     onChange={(e) =>
                                       setEditMenuCategory(e.target.value as CafeMenuCategory)
                                     }
-                                    className="min-h-[34px] rounded-lg border border-slate-300 dark:border-white/12 bg-white dark:bg-[#090B10] px-2 text-xs text-slate-800 dark:text-slate-100 focus:outline-none focus:border-amber-500 cursor-pointer"
+                                    className="min-h-[34px] rounded-lg border border-slate-300 dark:border-white/12 bg-white dark:bg-[#0A0908] px-2 text-xs text-slate-800 dark:text-slate-100 focus:outline-none focus:border-amber-500 cursor-pointer"
                                   >
                                     {CAFE_MENU_CATEGORIES.map((cat) => (
                                       <option key={cat.id} value={cat.id}>
@@ -1914,7 +1914,7 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
                                     value={editMenuPrice}
                                     onChange={(e) => setEditMenuPrice(e.target.value)}
                                     placeholder="قیمت"
-                                    className="min-h-[34px] rounded-lg border border-slate-300 dark:border-white/12 bg-white dark:bg-[#090B10] px-2.5 text-xs text-left tabular-nums text-slate-900 dark:text-slate-100 focus:outline-none focus:border-amber-500"
+                                    className="min-h-[34px] rounded-lg border border-slate-300 dark:border-white/12 bg-white dark:bg-[#0A0908] px-2.5 text-xs text-left tabular-nums text-slate-900 dark:text-slate-100 focus:outline-none focus:border-amber-500"
                                   />
                                 </div>
                                 <div className="flex items-center justify-end gap-1.5">
@@ -2023,10 +2023,10 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
                     onChange={(e) => update({ baristaPhone: e.target.value })}
                     placeholder="09123456789"
                     aria-label="شماره باریستا"
-                    className="w-full min-h-10 rounded-xl border border-slate-300 dark:border-white/12 bg-slate-50 dark:bg-[#090B10] px-3 text-xs font-bold text-slate-900 dark:text-slate-100 placeholder:text-slate-400 text-left tabular-nums focus:outline-none focus:border-amber-500"
+                    className="w-full min-h-10 rounded-xl border border-slate-300 dark:border-white/12 bg-slate-50 dark:bg-[#0A0908] px-3 text-xs font-bold text-slate-900 dark:text-slate-100 placeholder:text-slate-400 text-left tabular-nums focus:outline-none focus:border-amber-500"
                   />
 
-                  <div className="grid grid-cols-4 gap-1 p-1 rounded-xl border border-slate-200 dark:border-white/8 bg-slate-50 dark:bg-[#090B10]">
+                  <div className="grid grid-cols-4 gap-1 p-1 rounded-xl border border-slate-200 dark:border-white/8 bg-slate-50 dark:bg-[#0A0908]">
                     {(
                       [
                         {
@@ -2093,7 +2093,7 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
                     <span>تم نمایش</span>
                   </h3>
 
-                  <div className="grid grid-cols-2 gap-1 p-1 rounded-xl border border-slate-200 dark:border-white/8 bg-slate-50 dark:bg-[#090B10]">
+                  <div className="grid grid-cols-2 gap-1 p-1 rounded-xl border border-slate-200 dark:border-white/8 bg-slate-50 dark:bg-[#0A0908]">
                     <button
                       type="button"
                       onClick={() => {
@@ -2150,7 +2150,7 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
                                   triggerHaptic('tap', preferences.hapticFeedbackEnabled);
                                   update({ uiScale: 100 });
                                 }}
-                                className="min-h-6 px-1.5 rounded-md border border-slate-300 dark:border-white/12 bg-slate-100 dark:bg-[#161B28] text-[0.625rem] font-bold text-slate-700 dark:text-slate-200 cursor-pointer shrink-0"
+                                className="min-h-6 px-1.5 rounded-md border border-slate-300 dark:border-white/12 bg-slate-100 dark:bg-[#1A1714] text-[0.625rem] font-bold text-slate-700 dark:text-slate-200 cursor-pointer shrink-0"
                               >
                                 ۱۰۰٪
                               </button>
@@ -2158,7 +2158,7 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
                           </div>
                         </div>
 
-                        <div className="flex items-center gap-1 p-1 rounded-xl border border-slate-200 dark:border-white/8 bg-slate-50 dark:bg-[#090B10]">
+                        <div className="flex items-center gap-1 p-1 rounded-xl border border-slate-200 dark:border-white/8 bg-slate-50 dark:bg-[#0A0908]">
                           <button
                             type="button"
                             disabled={uiScale <= MIN_UI_SCALE}
@@ -2168,7 +2168,7 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
                                 uiScale: Math.max(MIN_UI_SCALE, uiScale - UI_SCALE_STEP)
 });
                             }}
-                            className="w-9 h-9 rounded-lg bg-white dark:bg-[#121620] border border-slate-200 dark:border-white/10 hover:border-amber-500/60 disabled:opacity-35 text-slate-800 dark:text-slate-200 flex items-center justify-center cursor-pointer disabled:cursor-not-allowed shrink-0"
+                            className="w-9 h-9 rounded-lg bg-white dark:bg-[#141210] border border-slate-200 dark:border-white/10 hover:border-amber-500/60 disabled:opacity-35 text-slate-800 dark:text-slate-200 flex items-center justify-center cursor-pointer disabled:cursor-not-allowed shrink-0"
                             aria-label="کوچک‌نمایی"
                           >
                             <Minus className="w-3.5 h-3.5" />
@@ -2188,7 +2188,7 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
                                   className={`min-h-9 rounded-lg text-[0.6875rem] font-extrabold tabular-nums transition-colors cursor-pointer ${
                                     isActive
                                       ? 'bg-amber-500 text-slate-950 shadow-xs'
-                                      : 'bg-white dark:bg-[#121620] border border-slate-200 dark:border-white/10 text-slate-700 dark:text-slate-300 hover:border-amber-500/45'
+                                      : 'bg-white dark:bg-[#141210] border border-slate-200 dark:border-white/10 text-slate-700 dark:text-slate-300 hover:border-amber-500/45'
                                   }`}
                                 >
                                   {toPersianDigits(preset)}٪
@@ -2206,7 +2206,7 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
                                 uiScale: Math.min(MAX_UI_SCALE, uiScale + UI_SCALE_STEP)
 });
                             }}
-                            className="w-9 h-9 rounded-lg bg-white dark:bg-[#121620] border border-slate-200 dark:border-white/10 hover:border-amber-500/60 disabled:opacity-35 text-slate-800 dark:text-slate-200 flex items-center justify-center cursor-pointer disabled:cursor-not-allowed shrink-0"
+                            className="w-9 h-9 rounded-lg bg-white dark:bg-[#141210] border border-slate-200 dark:border-white/10 hover:border-amber-500/60 disabled:opacity-35 text-slate-800 dark:text-slate-200 flex items-center justify-center cursor-pointer disabled:cursor-not-allowed shrink-0"
                             aria-label="بزرگنمایی"
                           >
                             <Plus className="w-3.5 h-3.5" />
@@ -2250,7 +2250,7 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
                         className={`rounded-xl border p-1.5 flex flex-col gap-1 transition-all cursor-pointer ${
                           isSelected
                             ? 'bg-white dark:bg-[#151A26] text-slate-950 dark:text-white font-extrabold shadow-xs'
-                            : 'border-slate-200 dark:border-white/10 bg-slate-50/70 dark:bg-[#090B10] hover:bg-white dark:hover:bg-white/5 text-slate-700 dark:text-slate-300 font-semibold'
+                            : 'border-slate-200 dark:border-white/10 bg-slate-50/70 dark:bg-[#0A0908] hover:bg-white dark:hover:bg-white/5 text-slate-700 dark:text-slate-300 font-semibold'
                         }`}
                         style={
                           isSelected
@@ -2322,7 +2322,7 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
                         className={`rounded-xl border px-2.5 py-2 flex items-center justify-between gap-2 ${
                           preferences.nightTrackId === 'custom'
                             ? 'border-blue-500/50 bg-blue-500/10'
-                            : 'border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#090B10]'
+                            : 'border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#0A0908]'
                         }`}
                       >
                         <button
@@ -2349,7 +2349,7 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
                           <button
                             type="button"
                             onClick={() => void handlePreviewNightTrack('custom')}
-                            className="min-h-8 min-w-8 rounded-lg border border-slate-200 dark:border-white/10 bg-white dark:bg-[#121620] flex items-center justify-center text-blue-600 dark:text-blue-300 cursor-pointer"
+                            className="min-h-8 min-w-8 rounded-lg border border-slate-200 dark:border-white/10 bg-white dark:bg-[#141210] flex items-center justify-center text-blue-600 dark:text-blue-300 cursor-pointer"
                             title="پخش پیش‌نمایش"
                           >
                             {previewingNight && nightAmbient.getTrackId() === 'custom' ? (
@@ -2382,7 +2382,7 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
                           className={`rounded-xl border px-2.5 py-2 flex items-center justify-between gap-2 ${
                             selected
                               ? 'border-blue-500/50 bg-blue-500/10'
-                              : 'border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#090B10]'
+                              : 'border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#0A0908]'
                           }`}
                         >
                           <button
@@ -2407,7 +2407,7 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
                             <button
                               type="button"
                               onClick={() => void handlePreviewNightTrack(fullId)}
-                              className="min-h-8 min-w-8 rounded-lg border border-slate-200 dark:border-white/10 bg-white dark:bg-[#121620] flex items-center justify-center text-blue-600 dark:text-blue-300 cursor-pointer"
+                              className="min-h-8 min-w-8 rounded-lg border border-slate-200 dark:border-white/10 bg-white dark:bg-[#141210] flex items-center justify-center text-blue-600 dark:text-blue-300 cursor-pointer"
                               title={isPlayingThis ? 'توقف پیش‌نمایش' : 'پخش پیش‌نمایش'}
                             >
                               {isPlayingThis ? (
@@ -2431,7 +2431,7 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
                   </div>
                 )}
 
-                <div className="rounded-xl border border-slate-200/90 dark:border-white/8 bg-slate-50/70 dark:bg-[#090B10] px-3 py-2 flex items-center gap-2.5">
+                <div className="rounded-xl border border-slate-200/90 dark:border-white/8 bg-slate-50/70 dark:bg-[#0A0908] px-3 py-2 flex items-center gap-2.5">
                   <span className="text-[0.6875rem] font-bold text-slate-700 dark:text-slate-300 shrink-0">
                     بلندی صدا
                   </span>
@@ -2458,7 +2458,7 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
               <section className="space-y-2 pb-3 border-b border-slate-200 dark:border-white/8">
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                   {/* Timer End Alarm */}
-                  <div className="rounded-xl border border-slate-200/90 dark:border-white/8 bg-slate-50/70 dark:bg-[#090B10] p-2.5 space-y-2">
+                  <div className="rounded-xl border border-slate-200/90 dark:border-white/8 bg-slate-50/70 dark:bg-[#0A0908] p-2.5 space-y-2">
                     <div className="flex items-center justify-between gap-2">
                       <h3 className="text-xs font-bold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
                         <Bell className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
@@ -2480,7 +2480,7 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
                         className={`rounded-lg border px-2 py-1.5 flex items-center justify-between gap-1.5 ${
                           preferences.alarmSoundId === 'custom'
                             ? 'border-amber-500/50 bg-amber-500/12'
-                            : 'border-slate-200 dark:border-white/10 bg-white dark:bg-[#121620]'
+                            : 'border-slate-200 dark:border-white/10 bg-white dark:bg-[#141210]'
                         }`}
                       >
                         <button
@@ -2511,7 +2511,7 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
                           <button
                             type="button"
                             onClick={() => void playTimerEndAlarm('custom')}
-                            className="w-7 h-7 rounded-md border border-slate-200 dark:border-white/10 bg-white dark:bg-[#121620] flex items-center justify-center text-amber-600 dark:text-amber-300 cursor-pointer"
+                            className="w-7 h-7 rounded-md border border-slate-200 dark:border-white/10 bg-white dark:bg-[#141210] flex items-center justify-center text-amber-600 dark:text-amber-300 cursor-pointer"
                             title="تست صدا"
                           >
                             <Volume2 className="w-3 h-3" />
@@ -2534,7 +2534,7 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
                   </div>
 
                   {/* Last Words Alarm */}
-                  <div className="rounded-xl border border-slate-200/90 dark:border-white/8 bg-slate-50/70 dark:bg-[#090B10] p-2.5 space-y-2">
+                  <div className="rounded-xl border border-slate-200/90 dark:border-white/8 bg-slate-50/70 dark:bg-[#0A0908] p-2.5 space-y-2">
                     <div className="flex items-center justify-between gap-2">
                       <h3 className="text-xs font-bold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
                         <BellRing className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
@@ -2556,7 +2556,7 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
                         className={`rounded-lg border px-2 py-1.5 flex items-center justify-between gap-1.5 ${
                           preferences.lastWordsSoundId === 'custom'
                             ? 'border-amber-500/50 bg-amber-500/12'
-                            : 'border-slate-200 dark:border-white/10 bg-white dark:bg-[#121620]'
+                            : 'border-slate-200 dark:border-white/10 bg-white dark:bg-[#141210]'
                         }`}
                       >
                         <button
@@ -2588,7 +2588,7 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
                           <button
                             type="button"
                             onClick={() => void playLastWordsAlarm('custom')}
-                            className="w-7 h-7 rounded-md border border-slate-200 dark:border-white/10 bg-white dark:bg-[#121620] flex items-center justify-center text-amber-600 dark:text-amber-300 cursor-pointer"
+                            className="w-7 h-7 rounded-md border border-slate-200 dark:border-white/10 bg-white dark:bg-[#141210] flex items-center justify-center text-amber-600 dark:text-amber-300 cursor-pointer"
                             title="تست صدا"
                           >
                             <Volume2 className="w-3 h-3" />
@@ -2618,7 +2618,7 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
                   <Timer className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
                   <span>تایمر</span>
                 </h3>
-                <div className="rounded-xl border border-slate-200/90 dark:border-white/8 bg-slate-50/70 dark:bg-[#090B10] p-3 space-y-2.5">
+                <div className="rounded-xl border border-slate-200/90 dark:border-white/8 bg-slate-50/70 dark:bg-[#0A0908] p-3 space-y-2.5">
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-[0.6875rem] font-bold text-slate-700 dark:text-slate-300">
@@ -2632,7 +2632,7 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
                               defaultSpeechSeconds: Math.max(10, preferences.defaultSpeechSeconds - 5)
 })
                           }
-                          className="w-8 h-8 rounded-lg bg-white dark:bg-[#121620] border border-slate-300 dark:border-white/10 text-slate-800 dark:text-slate-200 font-bold cursor-pointer"
+                          className="w-8 h-8 rounded-lg bg-white dark:bg-[#141210] border border-slate-300 dark:border-white/10 text-slate-800 dark:text-slate-200 font-bold cursor-pointer"
                         >
                           -
                         </button>
@@ -2646,7 +2646,7 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
                               defaultSpeechSeconds: Math.min(300, preferences.defaultSpeechSeconds + 5)
 })
                           }
-                          className="w-8 h-8 rounded-lg bg-white dark:bg-[#121620] border border-slate-300 dark:border-white/10 text-slate-800 dark:text-slate-200 font-bold cursor-pointer"
+                          className="w-8 h-8 rounded-lg bg-white dark:bg-[#141210] border border-slate-300 dark:border-white/10 text-slate-800 dark:text-slate-200 font-bold cursor-pointer"
                         >
                           +
                         </button>
@@ -2666,7 +2666,7 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
                             className={`min-h-8 px-2 rounded-lg text-[0.6875rem] font-bold cursor-pointer tabular-nums ${
                               preferences.warningCountdownSeconds === sec
                                 ? 'bg-amber-500 text-slate-950 font-extrabold'
-                                : 'bg-white dark:bg-[#121620] text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-white/10'
+                                : 'bg-white dark:bg-[#141210] text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-white/10'
                             }`}
                           >
                             {sec === 0 ? 'خاموش' : `${toPersianDigits(sec)} ث`}
@@ -2681,7 +2681,7 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
                       {preferences.customTimerPresets.map((sec) => (
                         <div
                           key={sec}
-                          className="inline-flex items-center gap-1 rounded-lg border border-slate-300 dark:border-white/12 bg-white dark:bg-[#121620] px-2.5 py-1 text-[0.6875rem] font-bold text-slate-800 dark:text-slate-200 tabular-nums"
+                          className="inline-flex items-center gap-1 rounded-lg border border-slate-300 dark:border-white/12 bg-white dark:bg-[#141210] px-2.5 py-1 text-[0.6875rem] font-bold text-slate-800 dark:text-slate-200 tabular-nums"
                         >
                           <span>{toPersianDigits(sec)} ث</span>
                           {preferences.customTimerPresets.length > 1 && (
@@ -2705,7 +2705,7 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
                           value={newPresetSec}
                           onChange={(e) => setNewPresetSec(e.target.value)}
                           placeholder="ثانیه"
-                          className="w-20 min-h-8 rounded-lg border border-slate-300 dark:border-white/10 bg-white dark:bg-[#121620] px-2 text-xs text-slate-900 dark:text-slate-100 tabular-nums focus:outline-none focus:border-amber-500/60"
+                          className="w-20 min-h-8 rounded-lg border border-slate-300 dark:border-white/10 bg-white dark:bg-[#141210] px-2 text-xs text-slate-900 dark:text-slate-100 tabular-nums focus:outline-none focus:border-amber-500/60"
                         />
                         <button
                           type="button"
@@ -2742,7 +2742,7 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
                       setActiveTab('game');
                       setShowLastMoveEditor((prev) => !prev);
                     }}
-                    className="min-h-8 px-2.5 rounded-lg border border-slate-300 dark:border-white/12 bg-slate-100 dark:bg-[#161B28] hover:bg-slate-200 dark:hover:bg-white/10 text-[0.6875rem] font-bold text-slate-800 dark:text-slate-200 inline-flex items-center gap-1 cursor-pointer shrink-0"
+                    className="min-h-8 px-2.5 rounded-lg border border-slate-300 dark:border-white/12 bg-slate-100 dark:bg-[#1A1714] hover:bg-slate-200 dark:hover:bg-white/10 text-[0.6875rem] font-bold text-slate-800 dark:text-slate-200 inline-flex items-center gap-1 cursor-pointer shrink-0"
                   >
                     <span>{showLastMoveEditor ? 'بستن' : 'ویرایش'}</span>
                     {showLastMoveEditor ? (
@@ -2754,22 +2754,22 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
                 </div>
 
               {showLastMoveEditor && (
-                <div className="rounded-2xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#090B10] p-3 space-y-3">
+                <div className="rounded-2xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#0A0908] p-3 space-y-3">
                   {/* Add New Last Move Card */}
-                  <div className="rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#121620] p-2.5 space-y-2">
+                  <div className="rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#141210] p-2.5 space-y-2">
                     <input
                       type="text"
                       value={newLastMoveTitle}
                       onChange={(e) => setNewLastMoveTitle(e.target.value)}
                       placeholder="نام کارت حرکت آخر جدید (مثلاً: عفو شهر)..."
-                      className="w-full min-h-[38px] rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#090B10] px-3 text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-amber-500"
+                      className="w-full min-h-[38px] rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#0A0908] px-3 text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-amber-500"
                     />
                     <textarea
                       rows={2}
                       value={newLastMoveDesc}
                       onChange={(e) => setNewLastMoveDesc(e.target.value)}
                       placeholder="توضیح اثر کارت در بازی..."
-                      className="w-full rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#090B10] p-2.5 text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-amber-500"
+                      className="w-full rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#0A0908] p-2.5 text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-amber-500"
                     />
                     <div className="flex items-center justify-between gap-2">
                       <button
@@ -2815,7 +2815,7 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
                   </div>
 
                   {/* Cards List */}
-                  <div className="divide-y divide-slate-200/80 dark:divide-white/8 rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#121620] max-h-80 overflow-y-auto">
+                  <div className="divide-y divide-slate-200/80 dark:divide-white/8 rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#141210] max-h-80 overflow-y-auto">
                     {lastMoveCards.length === 0 ? (
                       <p className="py-5 text-center text-xs text-slate-500 dark:text-slate-400">
                         کارتی ثبت نشده است. کارت جدید اضافه کنید یا روی «پیش‌فرض» بزنید.
@@ -2832,14 +2832,14 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
                                 value={editLastMoveTitle}
                                 onChange={(e) => setEditLastMoveTitle(e.target.value)}
                                 placeholder="نام کارت..."
-                                className="w-full min-h-[36px] rounded-lg border border-slate-300 dark:border-white/12 bg-white dark:bg-[#090B10] px-2.5 text-xs font-bold text-slate-900 dark:text-slate-100 focus:outline-none focus:border-amber-500"
+                                className="w-full min-h-[36px] rounded-lg border border-slate-300 dark:border-white/12 bg-white dark:bg-[#0A0908] px-2.5 text-xs font-bold text-slate-900 dark:text-slate-100 focus:outline-none focus:border-amber-500"
                               />
                               <textarea
                                 rows={2}
                                 value={editLastMoveDesc}
                                 onChange={(e) => setEditLastMoveDesc(e.target.value)}
                                 placeholder="توضیح کارت..."
-                                className="w-full rounded-lg border border-slate-300 dark:border-white/12 bg-white dark:bg-[#090B10] p-2 text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:border-amber-500"
+                                className="w-full rounded-lg border border-slate-300 dark:border-white/12 bg-white dark:bg-[#0A0908] p-2 text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:border-amber-500"
                               />
                               <div className="flex items-center justify-end gap-1.5">
                                 <button
@@ -2960,14 +2960,14 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
                     value={sharedLinkInput}
                     onChange={(e) => setSharedLinkInput(e.target.value)}
                     placeholder="لینک اشتراک‌گذاری Google Drive یا Sheets..."
-                    className="flex-1 min-w-0 min-h-9 rounded-lg border border-slate-300 dark:border-white/12 bg-white dark:bg-[#121620] px-2.5 text-xs text-slate-900 dark:text-slate-100 text-left focus:outline-none focus:border-emerald-500"
+                    className="flex-1 min-w-0 min-h-9 rounded-lg border border-slate-300 dark:border-white/12 bg-white dark:bg-[#141210] px-2.5 text-xs text-slate-900 dark:text-slate-100 text-left focus:outline-none focus:border-emerald-500"
                   />
                 </div>
                 <div className="grid grid-cols-2 gap-1.5">
                   <select
                     value={sharedLinkKind}
                     onChange={(e) => setSharedLinkKind(e.target.value as any)}
-                    className="min-h-9 rounded-lg border border-slate-300 dark:border-white/12 bg-white dark:bg-[#121620] px-2 text-xs font-bold text-slate-900 dark:text-slate-100"
+                    className="min-h-9 rounded-lg border border-slate-300 dark:border-white/12 bg-white dark:bg-[#141210] px-2 text-xs font-bold text-slate-900 dark:text-slate-100"
                   >
                     <option value="members">بانک اعضا</option>
                     <option value="menu">منوی کافه</option>
@@ -2986,9 +2986,9 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
               </section>
 
               {/* انتخابگر حالت اعمال اطلاعات: ادغام (فقط موارد جدید) یا جایگزینی کامل */}
-              <div className="flex items-center justify-between rounded-xl border border-slate-200 dark:border-white/10 bg-slate-100/70 dark:bg-[#090B10] px-3 py-2">
+              <div className="flex items-center justify-between rounded-xl border border-slate-200 dark:border-white/10 bg-slate-100/70 dark:bg-[#0A0908] px-3 py-2">
                 <span className="text-xs font-extrabold text-slate-700 dark:text-slate-300">حالت بازیابی و پیست:</span>
-                <div className="inline-flex rounded-lg bg-white dark:bg-[#121620] p-0.5 border border-slate-200 dark:border-white/10">
+                <div className="inline-flex rounded-lg bg-white dark:bg-[#141210] p-0.5 border border-slate-200 dark:border-white/10">
                   <button
                     type="button"
                     onClick={() => setImportMergeMode('merge')}
@@ -3050,7 +3050,7 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
                     ]
 },
                 ].map((box) => (
-                  <div key={box.title} className="rounded-xl border border-slate-200/90 dark:border-white/8 bg-slate-50/70 dark:bg-[#090B10] p-3 space-y-2">
+                  <div key={box.title} className="rounded-xl border border-slate-200/90 dark:border-white/8 bg-slate-50/70 dark:bg-[#0A0908] p-3 space-y-2">
                     <div className="flex items-center justify-between text-xs font-extrabold text-slate-900 dark:text-slate-100">
                       <span>{box.title}</span>
                       <span className="text-[0.6875rem] font-bold text-slate-500 tabular-nums">{box.count}</span>
@@ -3082,7 +3082,7 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
                           triggerHaptic('confirm', preferences.hapticFeedbackEnabled);
                           setAudioStatusMsg('اطلاعات کامل «' + box.label + '» در حافظه کپی شد.');
                         }}
-                        className="min-h-10 px-1.5 rounded-xl border border-slate-300 dark:border-white/15 bg-white dark:bg-[#121620] hover:bg-slate-100 dark:hover:bg-white/10 text-slate-800 dark:text-slate-200 font-extrabold text-[0.6875rem] inline-flex items-center justify-center gap-1 cursor-pointer"
+                        className="min-h-10 px-1.5 rounded-xl border border-slate-300 dark:border-white/15 bg-white dark:bg-[#141210] hover:bg-slate-100 dark:hover:bg-white/10 text-slate-800 dark:text-slate-200 font-extrabold text-[0.6875rem] inline-flex items-center justify-center gap-1 cursor-pointer"
                       >
                         <Copy className="w-3.5 h-3.5 shrink-0" />
                         <span>کپی</span>
@@ -3121,7 +3121,7 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
 
               {/* Mobile Permissions (Minimal) */}
             <section className="space-y-2 pt-3 border-t border-slate-200 dark:border-white/8">
-              <div className="rounded-xl border border-slate-200/90 dark:border-white/8 bg-slate-50/70 dark:bg-[#090B10] p-3 space-y-2.5">
+              <div className="rounded-xl border border-slate-200/90 dark:border-white/8 bg-slate-50/70 dark:bg-[#0A0908] p-3 space-y-2.5">
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-1.5">
                     <Smartphone className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
@@ -3167,7 +3167,7 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
                     return (
                       <div
                         key={item.key}
-                        className="rounded-lg border border-slate-200/90 dark:border-white/10 bg-white dark:bg-[#121620] px-2.5 py-2 flex items-center justify-between gap-2"
+                        className="rounded-lg border border-slate-200/90 dark:border-white/10 bg-white dark:bg-[#141210] px-2.5 py-2 flex items-center justify-between gap-2"
                       >
                         <div className="min-w-0 flex-1">
                           <div className="flex items-center gap-1.5">
@@ -3190,7 +3190,7 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
                             <button
                               type="button"
                               onClick={() => void handleOpenDeviceSettings()}
-                              className="min-h-8 px-2 rounded-lg border border-slate-300 dark:border-white/15 bg-slate-100 dark:bg-[#161B28] hover:bg-slate-200 dark:hover:bg-white/10 text-[0.6875rem] font-bold text-slate-800 dark:text-slate-200 cursor-pointer"
+                              className="min-h-8 px-2 rounded-lg border border-slate-300 dark:border-white/15 bg-slate-100 dark:bg-[#1A1714] hover:bg-slate-200 dark:hover:bg-white/10 text-[0.6875rem] font-bold text-slate-800 dark:text-slate-200 cursor-pointer"
                               title="باز کردن تنظیمات مجوزهای دستگاه"
                             >
                               تنظیمات

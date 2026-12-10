@@ -522,7 +522,7 @@ const CAFE_ORDER_COLUMNS_KEY = 'dialogue_cafe_order_columns_v1';
 const HOME_LOBBY_PLAYERS_KEY = 'dialogue_home_lobby_players_v2';
 const LEGACY_HOME_LOBBY_PLAYERS_KEY = 'dialogue_home_lobby_players_v1';
 
-export const DEFAULT_SEAT_COUNT = 12;
+export const DEFAULT_SEAT_COUNT = 10;
 
 export function ensureUniqueSeatIds(seats: HomeLobbyPlayer[]): HomeLobbyPlayer[] {
   const seen = new Set<string>();

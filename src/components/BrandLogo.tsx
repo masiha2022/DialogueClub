@@ -23,7 +23,7 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({ size = 'sm', className = '
 
   return (
     <div
-      className={`bg-white border border-slate-200 dark:border-white/20 shadow-sm flex items-center justify-center overflow-hidden shrink-0 ${SIZE_CLASSES[size]} ${paddingClass} ${className}`}
+      className={`bg-white border border-slate-200 dark:border-[rgba(212,175,55,0.35)] dark:bg-[#141210] shadow-sm flex items-center justify-center overflow-hidden shrink-0 ${SIZE_CLASSES[size]} ${paddingClass} ${className}`}
     >
       {!failed ? (
         <img

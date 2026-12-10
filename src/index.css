@@ -40,8 +40,26 @@
   .dark body,
   html.dark,
   html.dark body {
-    background-color: #090B10;
-    color: #F1F5F9;
+    /* GodClub night lounge — aligned with splash (deep black + warm gold) */
+    background-color: #0A0908;
+    color: #F5F0E6;
+  }
+
+  /* GodClub brand tokens (splash-aligned night theme) */
+  :root {
+    --gc-gold: #D4AF37;
+    --gc-gold-bright: #E8C547;
+    --gc-gold-dim: #A68B2C;
+    --gc-night-bg: #0A0908;
+    --gc-night-panel: #141210;
+    --gc-night-panel-2: #1A1714;
+    --gc-night-border: rgba(212, 175, 55, 0.22);
+    --gc-night-red: #8B1E1E;
+  }
+
+  .dark {
+    --gc-surface: var(--gc-night-panel);
+    --gc-surface-2: var(--gc-night-panel-2);
   }
 
   button,
@@ -89,7 +107,7 @@
 }
 
 .dark ::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.14);
+  background: rgba(212, 175, 55, 0.28);
 }
 
 ::-webkit-scrollbar-thumb:hover {
@@ -97,7 +115,7 @@
 }
 
 .dark ::-webkit-scrollbar-thumb:hover {
-  background: rgba(255, 255, 255, 0.24);
+  background: rgba(212, 175, 55, 0.42);
 }
 
 @media (prefers-reduced-motion: reduce) {

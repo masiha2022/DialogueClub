@@ -125,7 +125,7 @@ import {
 
 function MobileRouteFallback() {
   return (
-    <div className="min-h-dvh flex items-center justify-center bg-[#F4F5F7] dark:bg-[#090B10] text-slate-700 dark:text-slate-200 text-sm font-bold">
+    <div className="min-h-dvh flex items-center justify-center bg-[#F4F5F7] dark:bg-[#0A0908] text-slate-700 dark:text-slate-200 text-sm font-bold">
       در حال آماده‌سازی…
     </div>
   );
@@ -1742,7 +1742,7 @@ export default function App() {
       {screen !== 'reveal' && (
         <div
           aria-hidden="true"
-          className="fixed inset-0 z-0 pointer-events-none bg-[#F4F5F7] dark:bg-[#090B10] transition-colors"
+          className="fixed inset-0 z-0 pointer-events-none bg-[#F4F5F7] dark:bg-[#0A0908] transition-colors"
         />
       )}
 
