@@ -5,6 +5,26 @@ import {
   getNativeAndroidBridge,
 } from './mobilePermissions';
 
+
+/** Play-safe vs club direct. Stored in preferences.smsDeliveryMode */
+export type SmsDeliveryMode = 'direct-android' | 'composer' | 'auto';
+
+const SMS_MODE_STORAGE_KEY = 'godclub_sms_delivery_mode';
+
+export function getSmsDeliveryMode(): SmsDeliveryMode {
+  try {
+    const raw = localStorage.getItem(SMS_MODE_STORAGE_KEY);
+    if (raw === 'direct-android' || raw === 'composer' || raw === 'auto') return raw;
+  } catch {}
+  return 'auto';
+}
+
+export function setSmsDeliveryMode(mode: SmsDeliveryMode): void {
+  try {
+    localStorage.setItem(SMS_MODE_STORAGE_KEY, mode);
+  } catch {}
+}
+
 export type SmsTransportMode =
   | 'capacitor'
   | 'native-bridge'
@@ -180,10 +200,19 @@ export async function dispatchSmsWithFallback(params: {
   preferredMode?: 'auto' | 'composer' | 'direct-android';
   fallbackToComposer?: boolean;
 }): Promise<SmsDispatchResult> {
-  const { phones, message, preferredMode = 'direct-android', fallbackToComposer = false } = params;
+  const { phones, message, preferredMode = 'auto', fallbackToComposer = false } = params;
   const list = Array.isArray(phones) ? phones : [phones];
 
-  if (preferredMode === 'composer') {
+  const storedMode = getSmsDeliveryMode();
+  const effective: 'composer' | 'direct-android' =
+    preferredMode === 'composer' || preferredMode === 'direct-android'
+      ? preferredMode
+      : storedMode === 'composer'
+        ? 'composer'
+        : 'direct-android';
+
+  // Google Play / policy-safe path
+  if (effective === 'composer') {
     return openSmsComposer({ phones: list, message });
   }
 
@@ -197,7 +226,18 @@ export async function dispatchSmsWithFallback(params: {
     }
   }
 
-  return openSmsComposer({ phones: list, message });
+  if (fallbackToComposer) {
+    return openSmsComposer({ phones: list, message });
+  }
+
+  return {
+    ok: false,
+    mode: 'native-bridge',
+    sentCount: 0,
+    errorCode: 'native-failed',
+    errorMessage:
+      'ارسال مستقیم ممکن نشد. مجوز SMS، سیم پیش‌فرض پیامک را بررسی کنید یا حالت Composer را در تنظیمات فعال کنید.',
+  };
 }
 
 export async function sendDirectSms({

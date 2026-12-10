@@ -113,3 +113,60 @@ export function installCrashReporter() {
     }
   };
 }
+
+
+const MAX_EVENTS = 50;
+const STORAGE_KEY = "godclub_crash_ring";
+
+export function getRecentCrashEvents(): unknown[] {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    return raw ? JSON.parse(raw) : [];
+  } catch {
+    return [];
+  }
+}
+
+export function persistCrashEvent(event: Record<string, unknown>): void {
+  try {
+    const list = getRecentCrashEvents();
+    list.unshift({ ...event, at: new Date().toISOString() });
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(list.slice(0, MAX_EVENTS)));
+  } catch {
+    /* ignore quota */
+  }
+}
+
+/** Optional: set window.__GODCLUB_CRASH_ENDPOINT__ to a POST URL for remote ingest */
+export function installGlobalErrorHandlers(): void {
+  if (typeof window === "undefined") return;
+  window.addEventListener("error", (ev) => {
+    const payload = {
+      type: "window.onerror",
+      message: String(ev.message || ""),
+      source: String(ev.filename || ""),
+      line: ev.lineno,
+      col: ev.colno,
+    };
+    persistCrashEvent(payload);
+    const endpoint = (window as unknown as { __GODCLUB_CRASH_ENDPOINT__?: string }).__GODCLUB_CRASH_ENDPOINT__;
+    if (endpoint) {
+      try {
+        void fetch(endpoint, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+      } catch {
+        /* ignore */
+      }
+    }
+  });
+  window.addEventListener("unhandledrejection", (ev) => {
+    const payload = {
+      type: "unhandledrejection",
+      message: String((ev.reason && (ev.reason as Error).message) || ev.reason || ""),
+    };
+    persistCrashEvent(payload);
+  });
+}

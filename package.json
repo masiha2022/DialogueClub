@@ -14,7 +14,8 @@
     "cap:assets": "npx capacitor-assets generate --iconBackgroundColor '#090B10' --iconBackgroundColorDark '#090B10' --splashBackgroundColor '#090B10' --splashBackgroundColorDark '#090B10' --android",
     "cap:sync": "npm run build && npx cap sync android",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "check": "npm run lint && npm test"
   },
   "dependencies": {
     "@capacitor-community/contacts": "^6.0.0",
@@ -57,7 +58,9 @@
     "tsx": "^4.21.0",
     "typescript": "^7.0.2",
     "vite-plugin-pwa": "^2.0.0",
-    "vitest": "^3.0.5"
+    "vitest": "^3.0.5",
+    "prettier": "^3.4.2",
+    "eslint": "^9.17.0"
   },
-  "description": "GodClub — دستیار گرداننده مافیا و مدیریت باشگاه"
+  "description": "GodClub — Mafia moderator and cafe club assistant (PWA + Android)"
 }

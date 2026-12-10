@@ -1,21 +1,45 @@
-/**
- * Foundation for extracting App.tsx mega-state into a shared context.
- * Phase 1: types + empty provider scaffold.
- * Phase 2: migrate scenarios / members / preferences / screen from App.tsx.
- * Optional later: replace with Zustand/Jotai if team prefers.
- */
-import React, { createContext, useContext } from 'react';
-import type { AppPreferences, AppScreen, CafeMember, Scenario } from '../types/game';
+import React, { createContext, useContext, useMemo, useState, useCallback } from 'react';
+import type { AppPreferences } from '../types/game';
+import { DEFAULT_APP_PREFERENCES } from '../utils/storage';
+import {
+  getSmsDeliveryMode,
+  setSmsDeliveryMode,
+  type SmsDeliveryMode,
+} from '../utils/mobileSms';
 
-export type AppStateValue = {
-  screen: AppScreen;
-  setScreen: (s: AppScreen) => void;
-  scenarios: Scenario[];
-  cafeMembers: CafeMember[];
+type AppStateValue = {
   preferences: AppPreferences;
+  setPreferences: (next: AppPreferences | ((p: AppPreferences) => AppPreferences)) => void;
+  smsDeliveryMode: SmsDeliveryMode;
+  setSmsMode: (mode: SmsDeliveryMode) => void;
 };
 
 const AppStateContext = createContext<AppStateValue | null>(null);
+
+export function AppStateProvider({
+  children,
+  initialPreferences,
+}: {
+  children: React.ReactNode;
+  initialPreferences?: AppPreferences;
+}) {
+  const [preferences, setPreferences] = useState<AppPreferences>(
+    initialPreferences ?? DEFAULT_APP_PREFERENCES
+  );
+  const [smsDeliveryMode, setSmsModeState] = useState<SmsDeliveryMode>(() => getSmsDeliveryMode());
+
+  const setSmsMode = useCallback((mode: SmsDeliveryMode) => {
+    setSmsDeliveryMode(mode);
+    setSmsModeState(mode);
+  }, []);
+
+  const value = useMemo(
+    () => ({ preferences, setPreferences, smsDeliveryMode, setSmsMode }),
+    [preferences, smsDeliveryMode, setSmsMode]
+  );
+
+  return <AppStateContext.Provider value={value}>{children}</AppStateContext.Provider>;
+}
 
 export function useAppState(): AppStateValue {
   const ctx = useContext(AppStateContext);
@@ -25,10 +49,7 @@ export function useAppState(): AppStateValue {
   return ctx;
 }
 
-/** Scaffold provider — wire real values when splitting App.tsx */
-export const AppStateProvider: React.FC<{
-  value: AppStateValue;
-  children: React.ReactNode;
-}> = ({ value, children }) => (
-  <AppStateContext.Provider value={value}>{children}</AppStateContext.Provider>
-);
+/** Optional safe access when provider is not mounted yet */
+export function useAppStateOptional(): AppStateValue | null {
+  return useContext(AppStateContext);
+}

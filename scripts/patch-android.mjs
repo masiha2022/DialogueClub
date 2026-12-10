@@ -1,8 +1,22 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-const APP_VERSION_NAME = '1.2.0';
-const APP_VERSION_CODE = 120;
+import { readFileSync, existsSync as existsSyncFs } from 'node:fs';
+
+function readAppVersion() {
+  try {
+    if (existsSyncFs('VERSION')) {
+      const name = readFileSync('VERSION', 'utf8').trim().replace(/^v/i, '');
+      const parts = name.split('.').map((x) => parseInt(x, 10) || 0);
+      const code = (parts[0] || 0) * 10000 + (parts[1] || 0) * 100 + (parts[2] || 0);
+      return { name, code };
+    }
+  } catch {}
+  return { name: '1.2.0', code: 120 };
+}
+const __ver = readAppVersion();
+const APP_VERSION_NAME = __ver.name;
+const APP_VERSION_CODE = __ver.code;
 
 if (!fs.existsSync('android')) {
   console.log('patch-android: no android/ folder, skip');
@@ -34,8 +48,15 @@ if (fs.existsSync(resDir)) {
 // کپی MainActivity
 const pkgDir = 'android/app/src/main/java/ir/dialogueclub/godclub';
 fs.mkdirSync(pkgDir, { recursive: true });
-if (fs.existsSync('scripts/MainActivity.java')) {
-  fs.copyFileSync('scripts/MainActivity.java', `${pkgDir}/MainActivity.java`);
+// Source of truth (prefer native/ tree — item 21): native/android/MainActivity.java > scripts/MainActivity.java
+const mainActivitySrc = fs.existsSync('native/android/MainActivity.java')
+  ? 'native/android/MainActivity.java'
+  : fs.existsSync('scripts/MainActivity.java')
+    ? 'scripts/MainActivity.java'
+    : null;
+if (mainActivitySrc) {
+  fs.copyFileSync(mainActivitySrc, `${pkgDir}/MainActivity.java`);
+  console.log('patch-android: MainActivity from', mainActivitySrc);
 }
 
 // ProGuard keep rules
