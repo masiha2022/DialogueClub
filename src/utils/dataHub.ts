@@ -336,3 +336,38 @@ export function scheduleAutoSnapshot(input: BuildHubInput, label = 'خودکار
     }
   }, 8000);
 }
+
+
+/** Fetch a shared http(s) link and detect package (full backup, members, scenario). */
+export async function importFromShareUrl(url: string): Promise<DetectedPackage> {
+  const trimmed = (url || '').trim();
+  if (!/^https?:\/\//i.test(trimmed)) {
+    return {
+      kind: 'unknown',
+      label: 'لینک نامعتبر',
+      summary: ['لینک باید با http:// یا https:// شروع شود'],
+      raw: '',
+    };
+  }
+  let rawText = '';
+  try {
+    const res = await fetch(trimmed, { method: 'GET' });
+    if (!res.ok) {
+      return {
+        kind: 'unknown',
+        label: 'خطای دریافت',
+        summary: [`HTTP ${res.status}`],
+        raw: '',
+      };
+    }
+    rawText = await res.text();
+  } catch (err) {
+    return {
+      kind: 'unknown',
+      label: 'خطای شبکه',
+      summary: [err instanceof Error ? err.message : 'دریافت لینک ممکن نشد'],
+      raw: '',
+    };
+  }
+  return detectDataPackage(rawText);
+}

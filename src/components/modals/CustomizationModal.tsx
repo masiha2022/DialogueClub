@@ -86,6 +86,7 @@ import {
   loadAutoSnapshot,
   formatSnapshotLabel,
   saveAutoSnapshot,
+  importFromShareUrl,
   type DetectedPackage,
 } from '../../utils/dataHub';
 import {
@@ -231,7 +232,7 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
   // URL sync & export-to-link state
   const [syncUrlInput, setSyncUrlInput] = useState(preferences.membersSyncUrl ?? '');
   const [sharedLinkInput, setSharedLinkInput] = useState('');
-  const [sharedLinkKind, setSharedLinkKind] = useState<'members' | 'menu' | 'scenarios'>('members');
+  const [sharedLinkKind, setSharedLinkKind] = useState<'auto' | 'members' | 'menu' | 'scenarios' | 'full'>('auto');
   const [isFetchingSharedLink, setIsFetchingSharedLink] = useState(false);
   const [importMergeMode, setImportMergeMode] = useState<'merge' | 'replace'>('merge');
 
@@ -381,35 +382,88 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
     }
   };
 
+  const resolveShareableUrl = (raw: string): string => {
+    const clean = raw.trim();
+    const sheetMatch = clean.match(/\/spreadsheets\/d\/([a-zA-Z0-9-_]+)/);
+    if (sheetMatch?.[1]) {
+      const gidMatch = clean.match(/[?#&]gid=(\d+)/);
+      const gid = gidMatch?.[1] ? `&gid=${gidMatch[1]}` : '';
+      return `https://docs.google.com/spreadsheets/d/${sheetMatch[1]}/export?format=csv${gid}`;
+    }
+    const driveFile =
+      clean.match(/\/file\/d\/([a-zA-Z0-9-_]+)/) ||
+      clean.match(/[?&]id=([a-zA-Z0-9-_]+)/) ||
+      clean.match(/drive\.google\.com\/open\?id=([a-zA-Z0-9-_]+)/);
+    if (driveFile?.[1]) {
+      return `https://drive.google.com/uc?export=download&id=${driveFile[1]}`;
+    }
+    return clean;
+  };
+
+  const fetchShareableText = async (url: string): Promise<string> => {
+    const nb = (window as unknown as { GodClubAndroid?: { downloadDirectUrl?: (u: string, cb: string) => void } }).GodClubAndroid;
+    if (nb && typeof nb.downloadDirectUrl === 'function') {
+      return new Promise<string>((resolve, reject) => {
+        const cbId = 'dl_' + Date.now();
+        (window as unknown as Record<string, unknown>)[cbId] = (ok: boolean, payload: string) => {
+          delete (window as unknown as Record<string, unknown>)[cbId];
+          if (ok && payload && !payload.trim().startsWith('<!DOCTYPE')) resolve(payload);
+          else reject(new Error('فایل قابل دریافت نیست؛ لینک را «Anyone with the link» کنید.'));
+        };
+        nb.downloadDirectUrl!(url, cbId);
+      });
+    }
+    const res = await fetch(url);
+    if (!res.ok) throw new Error('دریافت لینک ناموفق بود (' + res.status + ').');
+    return res.text();
+  };
+
+  /** بازیابی از لینک همکار — CSV یا JSON بکاپ کامل؛ تشخیص خودکار در حالت auto */
   const runSharedLinkRestore = async () => {
     const clean = sharedLinkInput.trim();
-    if (!clean) { setAudioStatusMsg('لطفاً لینک اشتراک‌گذاری فایل Google Drive را وارد کنید.'); return; }
+    if (!clean) {
+      setAudioStatusMsg('لینک اشتراک‌گذاری Google Drive / Sheets یا آدرس مستقیم فایل را وارد کنید.');
+      return;
+    }
     setIsFetchingSharedLink(true);
     try {
-      let targetUrl = clean;
-      const sheetMatch = clean.match(/\/spreadsheets\/d\/([a-zA-Z0-9-_]+)/);
-      const driveMatch = clean.match(/\/file\/d\/([a-zA-Z0-9-_]+)/) || clean.match(/[?&]id=([a-zA-Z0-9-_]+)/);
-      if (sheetMatch?.[1]) {
-        const gidMatch = clean.match(/[?#&]gid=(\d+)/);
-        targetUrl = 'https://google.com' + sheetMatch[1] + '/export?format=csv' + (gidMatch?.[1] ? '&gid=' + gidMatch[1] : '');
-      } else if (driveMatch?.[1]) {
-        targetUrl = 'https://google.com' + driveMatch[1];
+      const targetUrl = resolveShareableUrl(clean);
+      const text = (await fetchShareableText(targetUrl)).replace(/^\uFEFF/, '');
+      const looksJson =
+        text.trim().startsWith('{') ||
+        text.trim().startsWith('[') ||
+        sharedLinkKind === 'full';
+
+      if (sharedLinkKind === 'full' || (sharedLinkKind === 'auto' && looksJson)) {
+        const detected = detectDataPackage(text);
+        setDetectedImport(detected);
+        if (detected.kind === 'full-cafe-backup' && detected.full) {
+          setPendingBackupRestore(detected.full);
+          setBackupRestoreError(null);
+          setAudioStatusMsg(
+            'بکاپ کامل از لینک همکار بارگذاری شد — حالت ادغام/جایگزینی را انتخاب و تأیید کنید.'
+          );
+          return;
+        }
+        if (detected.kind === 'members-backup') {
+          setMembersImportText(text);
+          setAudioStatusMsg('پشتیبان اعضا از لینک تشخیص داده شد — از بخش اعضا اعمال کنید یا نوع را عوض کنید.');
+          return;
+        }
+        // fall through to CSV if not JSON package
       }
-      const nb = (window as any).GodClubAndroid;
-      const csvText = nb && typeof nb.downloadDirectUrl === 'function'
-        ? await new Promise<string>((resolve, reject) => {
-            const cbId = 'dl_' + Date.now();
-            (window as any)[cbId] = (ok: boolean, payload: string) => {
-              delete (window as any)[cbId];
-              if (ok && payload && !payload.trim().startsWith('<!DOCTYPE')) resolve(payload);
-              else reject(new Error('فایل قابل دریافت نیست؛ دسترسی اشتراک فایل را بررسی کنید.'));
-            };
-            nb.downloadDirectUrl(targetUrl, cbId);
-          })
-        : await (await fetch(targetUrl)).text();
-      applyFullCsvImport(sharedLinkKind, csvText);
-    } catch (e: any) {
-      setAudioStatusMsg(e?.message || 'خطا در دریافت فایل از لینک اشتراک‌گذاری.');
+
+      if (sharedLinkKind === 'auto') {
+        // heuristic: prefer members CSV
+        applyFullCsvImport('members', text);
+      } else if (sharedLinkKind === 'full') {
+        throw new Error('محتوای لینک JSON بکاپ معتبر نبود.');
+      } else {
+        applyFullCsvImport(sharedLinkKind, text);
+      }
+    } catch (e: unknown) {
+      const msg = e instanceof Error ? e.message : 'خطا در دریافت فایل از لینک اشتراک‌گذاری.';
+      setAudioStatusMsg(msg);
     } finally {
       setIsFetchingSharedLink(false);
     }
@@ -1137,9 +1191,58 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
         rawText = payload.text;
       }
 
-      const parsed = parseCafeMembersImport(rawText);
-      setPendingUrlMembers(parsed);
-      triggerHaptic('confirm', preferences.hapticFeedbackEnabled);
+      // اصل کلیدی: هر منبع اشتراک‌پذیر (لینک/فایل/کلیپبورد) باید قابل مصرف باشد
+      const detected = detectDataPackage(rawText);
+      setDetectedImport(detected);
+      if (detected.kind === 'full-cafe-backup' && detected.full) {
+        setPendingBackupRestore(detected.full);
+        setPendingUrlMembers(null);
+        setUrlSyncError(null);
+        setAudioStatusMsg(
+          'بکاپ کامل از لینک تشخیص داده شد — حالت ادغام/جایگزینی را انتخاب و تأیید کنید.'
+        );
+        triggerHaptic('confirm', preferences.hapticFeedbackEnabled);
+      } else if (detected.kind === 'members-backup' || detected.memberCount) {
+        try {
+          const parsed = parseCafeMembersImport(rawText);
+          setPendingUrlMembers(parsed);
+          setPendingBackupRestore(null);
+          setUrlSyncError(null);
+          triggerHaptic('confirm', preferences.hapticFeedbackEnabled);
+          setAudioStatusMsg(
+            `پشتیبان اعضا از لینک: ${toPersianDigits(parsed.length)} نفر — ادغام یا جایگزینی را انتخاب کنید.`
+          );
+        } catch {
+          // CSV خام از Sheets
+          try {
+            const parsed = parseCafeMembersImport(rawText);
+            setPendingUrlMembers(parsed);
+            setUrlSyncError(null);
+            triggerHaptic('confirm', preferences.hapticFeedbackEnabled);
+          } catch (e2) {
+            setUrlSyncError(
+              e2 instanceof Error ? e2.message : 'محتوای لینک به‌عنوان اعضای کافه خوانده نشد.'
+            );
+          }
+        }
+      } else if (detected.kind === 'scenario-share') {
+        setUrlSyncError(
+          'این لینک/متن کد اشتراک سناریو است. از صفحه سناریوها → درون‌ریزی استفاده کنید.'
+        );
+      } else {
+        // آخرین تلاش: CSV اعضا
+        try {
+          const parsed = parseCafeMembersImport(rawText);
+          setPendingUrlMembers(parsed);
+          setUrlSyncError(null);
+          triggerHaptic('confirm', preferences.hapticFeedbackEnabled);
+        } catch (e3) {
+          setUrlSyncError(
+            detected.summary.join(' · ') ||
+              (e3 instanceof Error ? e3.message : 'محتوای لینک پشتیبانی نمی‌شود.')
+          );
+        }
+      }
     } catch (err) {
       setUrlSyncError(
         err instanceof Error ? err.message : 'خطا در دریافت اطلاعات از لینک.'
@@ -3255,6 +3358,13 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
 
               {/* کادر مینیمال بازیابی مستقیم از لینک اشتراک‌گذاری */}
               <section className="rounded-xl border border-emerald-500/30 bg-emerald-500/6 p-2.5 space-y-2">
+                <div className="text-[0.6875rem] font-extrabold text-emerald-900 dark:text-emerald-100">
+                  بازیابی از لینک همکار (دوطرفه)
+                </div>
+                <p className="text-[0.625rem] text-slate-600 dark:text-slate-400 leading-relaxed">
+                  هر پشتیبان (فایل JSON، CSV، Drive، Sheets) باید لینک قابل‌اشتراک داشته باشد. لینک همکار را با دسترسی
+                  «Anyone with the link» بچسبانید — اپ همان را می‌خواند.
+                </p>
                 <div className="flex items-center gap-1.5">
                   <Link2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
                   <input
@@ -3262,19 +3372,25 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
                     dir="ltr"
                     value={sharedLinkInput}
                     onChange={(e) => setSharedLinkInput(e.target.value)}
-                    placeholder="لینک اشتراک‌گذاری Google Drive یا Sheets..."
+                    placeholder="https://drive.google.com/... یا Sheets"
                     className="flex-1 min-w-0 min-h-9 rounded-lg border border-slate-300 dark:border-white/12 bg-white dark:bg-[#141210] px-2.5 text-xs text-slate-900 dark:text-slate-100 text-left focus:outline-none focus:border-emerald-500"
                   />
                 </div>
                 <div className="grid grid-cols-2 gap-1.5">
                   <select
                     value={sharedLinkKind}
-                    onChange={(e) => setSharedLinkKind(e.target.value as any)}
+                    onChange={(e) =>
+                      setSharedLinkKind(
+                        e.target.value as 'auto' | 'members' | 'menu' | 'scenarios' | 'full'
+                      )
+                    }
                     className="min-h-9 rounded-lg border border-slate-300 dark:border-white/12 bg-white dark:bg-[#141210] px-2 text-xs font-bold text-slate-900 dark:text-slate-100"
                   >
-                    <option value="members">بانک اعضا</option>
-                    <option value="menu">منوی کافه</option>
-                    <option value="scenarios">سناریوها</option>
+                    <option value="auto">تشخیص خودکار</option>
+                    <option value="full">بکاپ کامل JSON</option>
+                    <option value="members">بانک اعضا (CSV)</option>
+                    <option value="menu">منوی کافه (CSV)</option>
+                    <option value="scenarios">سناریوها (CSV)</option>
                   </select>
                   <button
                     type="button"
