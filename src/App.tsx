@@ -1067,7 +1067,7 @@ export default function App() {
     >();
 
     charges.forEach((charge, idx) => {
-      // اگر بانک اعمال شده، به‌جای سفارشات همان مبلغ بانک لحاظ می‌شود
+      // بین سفارش و بانک هر کدام بیشتر باشد (بانک فقط وقتی در فیش آمده)
       const cafePart =
         charge.cafeBankFee > 0 ? charge.cafeBankFee : charge.cafeOrdersTotal;
       const totalBill = Math.max(
@@ -1093,15 +1093,19 @@ export default function App() {
       }
 
       const txTimestamp = now + idx * 2;
+      const bankFee = Math.max(0, Math.round(charge.cafeBankFee));
       const chargeTx: MemberAccountTransaction = {
         id: generateLocalId('tx'),
         type: 'charge',
         amount: -totalBill,
         entryFee: Math.max(0, Math.round(charge.entryFee)),
         cafeOrdersTotal: Math.max(0, Math.round(charge.cafeOrdersTotal)),
-        cafeBankFee: Math.max(0, Math.round(charge.cafeBankFee)),
+        cafeBankFee: bankFee,
         playerCount: Math.max(1, Math.round(charge.playerCount)),
-        note: `ثبت میز (${toPersianDigits(charge.playerCount)} بازیکن)`,
+        note:
+          bankFee > 0
+            ? `ثبت میز + بانک کافه (اعتبار ۱۲ ساعته) · ${toPersianDigits(charge.playerCount)} نفر`
+            : `ثبت میز (${toPersianDigits(charge.playerCount)} بازیکن)`,
         createdAt: txTimestamp,
       };
 

@@ -420,29 +420,52 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
 
   const TWELVE_HOURS_MS = 12 * 60 * 60 * 1000;
 
-  /** Sum of café order totals recorded for this member in the last 12 hours. */
-  const memberCafeOrdersInLast12h = (member: CafeMember | undefined, now = Date.now()): number => {
-    if (!member?.accountTransactions?.length) return 0;
-    return member.accountTransactions.reduce((sum, tx) => {
-      if (typeof tx.createdAt !== 'number' || now - tx.createdAt >= TWELVE_HOURS_MS) return sum;
-      const orders = typeof tx.cafeOrdersTotal === 'number' ? tx.cafeOrdersTotal : 0;
-      const bank = typeof tx.cafeBankFee === 'number' ? tx.cafeBankFee : 0;
-      // Bank charge counts as café spend toward the 12h minimum
-      return sum + Math.max(0, orders) + Math.max(0, bank);
-    }, 0);
+  /** Resolve the club member for a seat (by memberId, then by phone digits). */
+  const resolveMemberForPlayer = (player: {
+    memberId?: string;
+    phone?: string;
+  }): CafeMember | undefined => {
+    if (player.memberId) {
+      const byId = cafeMemberById.get(player.memberId);
+      if (byId) return byId;
+    }
+    const phone = (player.phone ?? '').replace(/\D/g, '');
+    if (phone.length >= 8) {
+      return cafeMembers.find((m) => {
+        const phones = [m.phone, ...(m.phones ?? [])].filter(Boolean) as string[];
+        return phones.some((p) => p.replace(/\D/g, '').endsWith(phone.slice(-10)) || phone.endsWith(p.replace(/\D/g, '').slice(-10)));
+      });
+    }
+    return undefined;
   };
 
-  /** True if café bank minimum was already applied in the last 12h for this member. */
-  const memberHasCafeBankInLast12h = (member: CafeMember | undefined, now = Date.now()): boolean => {
+  /**
+   * بانک کافه در بازه ۱۲ ساعته برای بازیکن «پوشش داده شده» است اگر:
+   * - حداقل یک‌بار cafeBankFee > 0 ثبت شده، یا
+   * - مجموع سفارشات کافه در همان بازه ≥ مبلغ بانک باشد.
+   * در این صورت تا پایان ۱۲ ساعت دیگر حداقل بانک اعمال نمی‌شود.
+   */
+  const memberCafeBankCoveredInLast12h = (
+    member: CafeMember | undefined,
+    bankAmount: number,
+    now = Date.now()
+  ): boolean => {
     if (!member?.accountTransactions?.length) return false;
-    return member.accountTransactions.some(
-      (tx) =>
-        typeof tx.cafeBankFee === 'number' &&
-        tx.cafeBankFee > 0 &&
-        typeof tx.createdAt === 'number' &&
-        now - tx.createdAt < TWELVE_HOURS_MS
-    );
+    let ordersSum = 0;
+    for (const tx of member.accountTransactions) {
+      if (typeof tx.createdAt !== 'number' || now - tx.createdAt >= TWELVE_HOURS_MS) continue;
+      if (typeof tx.cafeBankFee === 'number' && tx.cafeBankFee > 0) return true;
+      if (typeof tx.note === 'string' && tx.note.includes('بانک کافه') && tx.type === 'charge') return true;
+      if (typeof tx.cafeOrdersTotal === 'number' && tx.cafeOrdersTotal > 0) {
+        ordersSum += tx.cafeOrdersTotal;
+      }
+    }
+    return bankAmount > 0 && ordersSum >= bankAmount;
   };
+
+  /** سازگاری با نام قبلی */
+  const memberHasCafeBankInLast12h = (member: CafeMember | undefined, now = Date.now()): boolean =>
+    memberCafeBankCoveredInLast12h(member, Math.max(0, Math.round(cafeBankAmount)), now);
 
   const handleInstantCashier = () => {
     if (activeSeatedPlayers.length === 0) {
@@ -468,49 +491,39 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
     const now = Date.now();
 
     const charges: CashierChargeEntry[] = activeSeatedPlayers.map((player) => {
-      const linkedMember = player.memberId ? cafeMemberById.get(player.memberId) : undefined;
+      const linkedMember = resolveMemberForPlayer(player);
       const isFemale = linkedMember?.gender === 'female';
       const cafeOrdersTotal = getPlayerTotalCafeCost(player);
       const exemptByGender = cafeBankDisabledForWomen && isFemale;
 
-      // بانک کافه (بازه ۱۲ ساعته، یک‌بار برای هر بازیکن):
-      // مجموع سفارشات واقعی در ۱۲ ساعت را حساب کن؛
-      // اگر کمتر از مبلغ بانک باشد و قبلاً بانک نخورده → به‌جای سفارش این فیش مبلغ بانک لحاظ شود.
-      // در غیر این صورت فقط سفارش واقعی + ورودی.
-      const recentlyChargedBank = memberHasCafeBankInLast12h(linkedMember, now);
-      let priorOrdersInWindow = 0;
-      if (linkedMember?.accountTransactions?.length) {
-        for (const tx of linkedMember.accountTransactions) {
-          if (typeof tx.createdAt === 'number' && now - tx.createdAt < TWELVE_HOURS_MS) {
-            if (typeof tx.cafeOrdersTotal === 'number' && Number.isFinite(tx.cafeOrdersTotal)) {
-              priorOrdersInWindow += Math.max(0, tx.cafeOrdersTotal);
-            }
-          }
-        }
-      }
-      const ordersInWindow = priorOrdersInWindow + cafeOrdersTotal;
+      // هر کدام بیشتر: max(سفارشات این دور، بانک) — بانک فقط اگر هنوز در ۱۲ ساعت پوشش نشده
+      const bankCovered = memberCafeBankCoveredInLast12h(linkedMember, safeBankAmount, now);
 
-      let chargeCafeOrders = cafeOrdersTotal;
       let cafeBankFee = 0;
-      if (
-        cafeBankEnabled &&
-        !exemptByGender &&
-        !recentlyChargedBank &&
-        safeBankAmount > 0 &&
-        ordersInWindow < safeBankAmount
-      ) {
-        chargeCafeOrders = 0;
-        cafeBankFee = safeBankAmount;
+      let billedCafeOrders = cafeOrdersTotal;
+      if (cafeBankEnabled && !exemptByGender && !bankCovered && safeBankAmount > 0) {
+        if (cafeOrdersTotal >= safeBankAmount) {
+          // سفارش بیشتر یا مساوی بانک → فقط سفارش
+          billedCafeOrders = cafeOrdersTotal;
+          cafeBankFee = 0;
+        } else {
+          // بانک بیشتر → مبلغ بانک برای بازیکن حساب می‌شود
+          billedCafeOrders = 0;
+          cafeBankFee = safeBankAmount;
+        }
+      } else {
+        // بانک پوشش‌داده‌شده / غیرفعال: فقط سفارش واقعی
+        billedCafeOrders = cafeOrdersTotal;
+        cafeBankFee = 0;
       }
 
       return {
         seatId: player.id,
-        memberId: player.memberId,
+        memberId: linkedMember?.id ?? player.memberId,
         playerName: player.name,
         phone: player.phone,
         entryFee: entryFeePerPlayer,
-        // همیشه سفارش واقعی را نگه می‌داریم تا جمع ۱۲ ساعته درست بماند
-        cafeOrdersTotal: cafeOrdersTotal,
+        cafeOrdersTotal: cafeOrdersTotal > 0 ? cafeOrdersTotal : billedCafeOrders,
         cafeBankFee,
         playerCount: selectedCount,
         settleImmediately: false,
@@ -527,6 +540,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
       const linked = c.memberId ? cafeMemberById.get(c.memberId) : undefined;
       const isFemale = linked?.gender === 'female';
       if (cafeBankDisabledForWomen && isFemale) return false;
+      // رد شدن به‌خاطر اعتبار ۱۲ ساعته بانک
       return memberHasCafeBankInLast12h(linked, now);
     }).length;
     onApplyCashierCharges?.(charges, true);
@@ -1932,33 +1946,17 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
             {(() => {
               const { count } = getPlayerMenuSummary(menuPickerPlayer);
               const totalCost = getPlayerTotalCafeCost(menuPickerPlayer);
-              const linked = menuPickerPlayer.memberId
-                ? cafeMemberById.get(menuPickerPlayer.memberId)
-                : undefined;
+              const linked = resolveMemberForPlayer(menuPickerPlayer);
               const isFemaleExempt =
                 cafeBankDisabledForWomen && linked?.gender === 'female';
               const safeBankAmount = Math.max(0, Math.round(cafeBankAmount));
               const bankAlreadyInWindow = memberHasCafeBankInLast12h(linked);
-              let priorOrders = 0;
-              if (linked?.accountTransactions?.length) {
-                const nowTs = Date.now();
-                for (const tx of linked.accountTransactions) {
-                  if (
-                    typeof tx.createdAt === 'number' &&
-                    nowTs - tx.createdAt < TWELVE_HOURS_MS &&
-                    typeof tx.cafeOrdersTotal === 'number'
-                  ) {
-                    priorOrders += Math.max(0, tx.cafeOrdersTotal);
-                  }
-                }
-              }
-              const windowOrders = priorOrders + totalCost;
               const bankShortfall =
                 cafeBankEnabled &&
                 !isFemaleExempt &&
                 !bankAlreadyInWindow &&
                 safeBankAmount > 0
-                  ? Math.max(0, safeBankAmount - windowOrders)
+                  ? Math.max(0, safeBankAmount - totalCost)
                   : 0;
 
               return (
@@ -1979,15 +1977,15 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                           </span>
                         ) : bankAlreadyInWindow ? (
                           <span className="text-slate-500 dark:text-slate-400">
-                            بانک کافه در بازه ۱۲ ساعته قبلاً لحاظ شده — فقط سفارش و ورودی
+                            بانک کافه تا ۱۲ ساعت اعتبار دارد و قبلاً ثبت شده — دیگر تکرار نمی‌شود
                           </span>
                         ) : bankShortfall === 0 ? (
                           <span className="text-emerald-600 dark:text-emerald-400">
-                            مجموع سفارشات ۱۲ ساعته به حد بانک رسید ✓
+                            سفارش به حد بانک رسیده ✓
                           </span>
                         ) : (
                           <span className="text-amber-700 dark:text-amber-300">
-                            تا حد بانک کافه (به‌جای سفارش): {formatTomanPrice(bankShortfall)}
+                            با ثبت، بین سفارش و بانک کافه ({formatTomanPrice(safeBankAmount)}) هر کدام بیشتر باشد حساب می‌شود
                           </span>
                         )}
                       </div>
