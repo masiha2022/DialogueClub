@@ -140,6 +140,7 @@ import {
 type SettingsTab = 'general' | 'cafe' | 'game' | 'data';
 
 interface CustomizationModalProps {
+  initialTab?: SettingsTab;
   preferences: AppPreferences;
   orderColumns: CafeOrderColumn[];
   cafeMenu: CafeMenuItem[];
@@ -162,6 +163,7 @@ interface CustomizationModalProps {
 }
 
 export const CustomizationModal: React.FC<CustomizationModalProps> = ({
+  initialTab,
   preferences,
   orderColumns,
   cafeMenu,
@@ -179,7 +181,7 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
   onRestoreFullBackup,
   onClose
 }) => {
-  const [activeTab, setActiveTab] = useState<SettingsTab>('cafe');
+  const [activeTab, setActiveTab] = useState<SettingsTab>(initialTab ?? 'cafe');
   const [previewingNight, setPreviewingNight] = useState(false);
   const [newPresetSec, setNewPresetSec] = useState('120');
   const [audioStatusMsg, setAudioStatusMsg] = useState<string | null>(null);
@@ -2737,6 +2739,7 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
                     type="button"
                     onClick={() => {
                       triggerHaptic('tap', preferences.hapticFeedbackEnabled);
+                      setActiveTab('game');
                       setShowLastMoveEditor((prev) => !prev);
                     }}
                     className="min-h-8 px-2.5 rounded-lg border border-slate-300 dark:border-white/12 bg-slate-100 dark:bg-[#161B28] hover:bg-slate-200 dark:hover:bg-white/10 text-[0.6875rem] font-bold text-slate-800 dark:text-slate-200 inline-flex items-center gap-1 cursor-pointer shrink-0"

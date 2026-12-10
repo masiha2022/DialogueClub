@@ -1915,7 +1915,52 @@ export const CafeMembersScreen: React.FC<CafeMembersScreenProps> = ({
             }
 
             return (
-              <div className="divide-y divide-slate-200 dark:divide-white/8">
+              <div className="{bulkDeleteMode && (
+              <div className="mx-3 mb-2 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs">
+                <div className="flex items-center gap-2 min-w-0">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setBulkDeleteIds(
+                        bulkDeleteIds.length === filteredMembers.length
+                          ? []
+                          : filteredMembers.map((m) => m.id)
+                      )
+                    }
+                    className="px-2 py-1 rounded-lg bg-white dark:bg-[#121620] border border-rose-500/30 font-bold text-rose-700 dark:text-rose-300 cursor-pointer shrink-0"
+                  >
+                    {bulkDeleteIds.length === filteredMembers.length ? 'لغو همه' : 'انتخاب همه'}
+                  </button>
+                  <span className="font-extrabold text-rose-800 dark:text-rose-200 tabular-nums truncate">
+                    {toPersianDigits(bulkDeleteIds.length)} نفر انتخاب شده
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  disabled={bulkDeleteIds.length === 0}
+                  onClick={() => {
+                    if (
+                      !window.confirm(
+                        `آیا از حذف ${toPersianDigits(bulkDeleteIds.length)} عضو انتخاب‌شده مطمئن هستید؟`
+                      )
+                    )
+                      return;
+                    bulkDeleteIds.forEach((id) => onDeleteMember(id));
+                    setBackupBanner(
+                      `${toPersianDigits(bulkDeleteIds.length)} عضو با موفقیت حذف شدند.`
+                    );
+                    setBulkDeleteIds([]);
+                    setBulkDeleteMode(false);
+                  }}
+                  className="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 disabled:opacity-40 text-white font-extrabold cursor-pointer inline-flex items-center gap-1 shrink-0"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  <span>حذف انتخاب‌شده‌ها</span>
+                </button>
+              </div>
+            )}
+
+              divide-y divide-slate-200 dark:divide-white/8">
                 {visibleMembers.map((member, idx) => {
                   const isInLobby = lobbyMemberIds.has(member.id);
                   const hasValidBirthDate = Boolean(parseBirthDate(member.birthDate));

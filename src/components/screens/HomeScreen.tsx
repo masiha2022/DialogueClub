@@ -424,17 +424,40 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
     triggerHaptic('confirm', hapticEnabled);
     const selectedCount = activeSeatedPlayers.length;
     const safeUnitFee = Math.max(0, Math.round(gameEntryUnitFee));
-    const entryFeePerPlayer = safeUnitFee * selectedCount;
+    // Tiered entry fee: base (≤10), mid (11–14), advanced (≥15)
+    // gameEntryUnitFee is treated as the base (10-player) unit fee.
+    const entryFeePerPlayer =
+      selectedCount >= 15
+        ? Math.round(safeUnitFee * 1.5)
+        : selectedCount >= 12
+        ? Math.round(safeUnitFee * 1.2)
+        : safeUnitFee;
     const safeBankAmount = Math.max(0, Math.round(cafeBankAmount));
+    const TWELVE_HOURS_MS = 12 * 60 * 60 * 1000;
+    const now = Date.now();
 
     const charges: CashierChargeEntry[] = activeSeatedPlayers.map((player) => {
       const linkedMember = player.memberId ? cafeMemberById.get(player.memberId) : undefined;
       const isFemale = linkedMember?.gender === 'female';
       const cafeOrdersTotal = getPlayerTotalCafeCost(player);
       const exemptByGender = cafeBankDisabledForWomen && isFemale;
+
+      // Café bank: only charge once within any 12-hour window per member
+      let recentlyChargedBank = false;
+      if (linkedMember?.accountTransactions?.length) {
+        recentlyChargedBank = linkedMember.accountTransactions.some(
+          (tx) =>
+            typeof tx.cafeBankFee === 'number' &&
+            tx.cafeBankFee > 0 &&
+            typeof tx.createdAt === 'number' &&
+            now - tx.createdAt < TWELVE_HOURS_MS
+        );
+      }
+
       const cafeBankFee =
         cafeBankEnabled &&
         !exemptByGender &&
+        !recentlyChargedBank &&
         safeBankAmount > 0 &&
         cafeOrdersTotal < safeBankAmount
           ? safeBankAmount

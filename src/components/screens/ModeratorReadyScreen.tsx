@@ -638,29 +638,7 @@ const buildRoleMessageText = (item: AssignedPlayerRole): string => {
                         <span>{item.role.name}</span>
                       </span>
                     </div>
-                    {(cardMeta.counterpartRole ||
-                      cardMeta.alternateNames.length > 0 ||
-                      cardMeta.specialAbility) && (
-                      <div className="text-[0.6875rem] leading-relaxed flex flex-wrap items-center gap-x-2.5 gap-y-0.5 pr-0.5">
-                        {cardMeta.counterpartRole && (
-                          <span className="inline-flex items-center gap-1 text-rose-700 dark:text-rose-300 font-semibold">
-                            <ArrowLeftRight className="w-3 h-3 shrink-0" />
-                            <span>مقابل: {cardMeta.counterpartRole}</span>
-                          </span>
-                        )}
-                        {cardMeta.specialAbility && (
-                          <span className="inline-flex items-center gap-1 text-purple-700 dark:text-purple-300 font-semibold">
-                            <Sparkles className="w-3 h-3 shrink-0" />
-                            <span>{cardMeta.specialAbility}</span>
-                          </span>
-                        )}
-                        {cardMeta.alternateNames.length > 0 && (
-                          <span className="text-slate-500 dark:text-slate-400">
-                            نام‌های دیگر: {cardMeta.alternateNames.join('، ')}
-                          </span>
-                        )}
-                      </div>
-                    )}
+
                   </div>
                 );
               })}
