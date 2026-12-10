@@ -141,18 +141,75 @@ if (fs.existsSync(varsPath)) {
   fs.writeFileSync(varsPath, v);
 }
 
-// Maven mirror (optional rate-limit fix)
-for (const gFile of ['android/build.gradle', 'android/settings.gradle']) {
+// ---- Gradle repository hardening (avoid Maven Central / plugins.gradle 429) ----
+const MIRROR_BLOCK = `
+        google()
+        maven { url "https://maven-central.storage-download.googleapis.com/maven2/" }
+        maven { url "https://repo1.maven.org/maven2/" }
+        mavenCentral()
+        maven { url "https://www.jitpack.io" }
+`.trim();
+
+function hardenRepos(gTxt) {
+  // Prefer Google + GCS Maven Central mirror before mavenCentral()/gradlePluginPortal()
+  if (!gTxt.includes('maven-central.storage-download.googleapis.com')) {
+    gTxt = gTxt.replace(
+      /mavenCentral\(\)/g,
+      'maven { url "https://maven-central.storage-download.googleapis.com/maven2/" }\n        maven { url "https://repo1.maven.org/maven2/" }\n        mavenCentral()'
+    );
+  }
+  // plugins.gradle.org also rate-limits; keep it but put Google first for plugin markers when possible
+  if (gTxt.includes('gradlePluginPortal()') && !gTxt.includes('// godclub-hardened-repos')) {
+    gTxt = gTxt.replace(
+      /repositories\s*\{/g,
+      'repositories { // godclub-hardened-repos\n        google()\n        maven { url "https://maven-central.storage-download.googleapis.com/maven2/" }\n        maven { url "https://repo1.maven.org/maven2/" }'
+    );
+  }
+  return gTxt;
+}
+
+for (const gFile of ['android/settings.gradle', 'android/build.gradle', 'android/app/build.gradle']) {
   if (fs.existsSync(gFile)) {
     let gTxt = fs.readFileSync(gFile, 'utf8');
-    if (!gTxt.includes('https://maven-central.storage-download.googleapis.com')) {
-      gTxt = gTxt.replace(
-        /mavenCentral\(\)/g,
-        'maven { url "https://maven-central.storage-download.googleapis.com/maven2/" }\n        mavenCentral()'
+    const next = hardenRepos(gTxt);
+    if (next !== gTxt) fs.writeFileSync(gFile, next);
+  }
+}
+
+// gradle.properties: retries + timeouts (helps with intermittent 429)
+const gpPath = 'android/gradle.properties';
+if (fs.existsSync(gpPath)) {
+  let gp = fs.readFileSync(gpPath, 'utf8');
+  const extras = [
+    'systemProp.org.gradle.internal.http.connectionTimeout=120000',
+    'systemProp.org.gradle.internal.http.socketTimeout=120000',
+    'systemProp.org.gradle.internal.repository.max.retries=10',
+    'systemProp.org.gradle.internal.repository.max.backoff.http.ms=5000',
+    'org.gradle.daemon=false',
+    'org.gradle.jvmargs=-Xmx2g -Dfile.encoding=UTF-8',
+  ];
+  for (const line of extras) {
+    const key = line.split('=')[0];
+    if (!gp.includes(key)) {
+      gp += (gp.endsWith('\n') ? '' : '\n') + line + '\n';
+    }
+  }
+  fs.writeFileSync(gpPath, gp);
+}
+
+// Ensure jsr305 resolves from Google/Maven mirrors (transitive of several AndroidX libs)
+const appBg = 'android/app/build.gradle';
+if (fs.existsSync(appBg)) {
+  let ab = fs.readFileSync(appBg, 'utf8');
+  if (!ab.includes('com.google.code.findbugs:jsr305')) {
+    if (/dependencies\s*\{/.test(ab)) {
+      ab = ab.replace(
+        /dependencies\s*\{/,
+        `dependencies {\n    // Explicit pin — avoids failed transitive resolve under Maven 429\n    implementation "com.google.code.findbugs:jsr305:3.0.2"`
       );
-      fs.writeFileSync(gFile, gTxt);
+      fs.writeFileSync(appBg, ab);
     }
   }
 }
 
-console.log(`patch-android: done (v${APP_VERSION_NAME} / code ${APP_VERSION_CODE}, minSdk 26, ProGuard keep for JS bridge)`);
+console.log(`patch-android: done (v${APP_VERSION_NAME} / code ${APP_VERSION_CODE}, minSdk 26, ProGuard keep for JS bridge, hardened Maven repos)`);
