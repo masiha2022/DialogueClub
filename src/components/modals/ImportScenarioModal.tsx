@@ -136,7 +136,7 @@ export const ImportScenarioModal: React.FC<ImportScenarioModalProps> = ({
           className="hidden"
         />
 
-        <div className="mt-4 flex flex-col gap-2.5 shrink-0">
+        <div className="mt-4 flex flex-col gap-2.5 shrink-0 pb-keyboard-safe">
           <button
             type="button"
             onClick={handleImportText}

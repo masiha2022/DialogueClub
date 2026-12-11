@@ -50,7 +50,7 @@ export const PermissionDeniedModal: React.FC<Props> = ({ info, onClose, onOpenSe
           </div>
         </div>
 
-        <div className="px-4 py-3 border-t border-slate-200 dark:border-white/8 flex items-center justify-between gap-2">
+        <div className="px-4 py-3 pb-keyboard-safe border-t border-slate-200 dark:border-white/8 flex items-center justify-between gap-2">
           <button
             type="button"
             onClick={onClose}

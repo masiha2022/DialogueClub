@@ -147,6 +147,7 @@ import {
   CAFE_COLUMN_ICON_OPTIONS,
   CafeColumnIcon
 } from '../CafeColumnIcon';
+import { SmsDeliveryModePanel } from '../settings/SmsDeliveryModePanel';
 
 type SettingsTab = 'general' | 'cafe' | 'game' | 'data';
 
@@ -2295,6 +2296,14 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
 
           {activeTab === 'game' && (
             <>
+              <SmsDeliveryModePanel
+                hapticEnabled={preferences.hapticFeedbackEnabled}
+                onModeChanged={(_mode, label) => {
+                  setAudioStatusMsg(`حالت پیامک: ${label}`);
+                }}
+                className="mb-1 pb-3"
+              />
+
               {/* Theme Mode & UI Scale (2-col on sm+) */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pb-3 border-b border-slate-200 dark:border-white/8">
                 {/* Theme Mode */}

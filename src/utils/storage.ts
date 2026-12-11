@@ -30,6 +30,12 @@ import {
 import { sanitizeAlternateNames, sanitizeScenarioVariants } from './roleBank';
 import { debouncedSave } from './debouncedSave';
 import { pruneTransactionsByAge, TX_RETENTION_MS } from './cafeBankLogic';
+import {
+  loadCafeMembersSync,
+  persistCafeMembers,
+  hydrateCafeMembersFromIdb,
+  flushCafeMembersIdb,
+} from './cafeMembersStore';
 
 const STORAGE_KEY_V2 = 'ravi_naghsh_scenarios_v2';
 const LEGACY_STORAGE_KEY_V1 = 'ravi_naghsh_scenarios_v1';
@@ -706,40 +712,19 @@ function normalizeLoadedCafeMembers(list: CafeMember[]): CafeMember[] {
 }
 
 export function loadCafeMembers(): CafeMember[] {
-  try {
-    const raw = window.localStorage.getItem(CAFE_MEMBERS_KEY);
-    if (!raw) {
-      const legacyRaw = window.localStorage.getItem(LEGACY_CAFE_MEMBERS_KEY);
-      if (legacyRaw) {
-        const legacyParsed = JSON.parse(legacyRaw);
-        window.localStorage.removeItem(LEGACY_CAFE_MEMBERS_KEY);
-        if (Array.isArray(legacyParsed) && legacyParsed.length > 0) {
-          const normalized = normalizeLoadedCafeMembers(legacyParsed as CafeMember[]);
-          saveCafeMembers(normalized);
-          return normalized;
-        }
-      }
-      saveCafeMembers(DEFAULT_CAFE_MEMBERS);
-      return DEFAULT_CAFE_MEMBERS;
-    }
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed)
-      ? normalizeLoadedCafeMembers(parsed as CafeMember[])
-      : DEFAULT_CAFE_MEMBERS;
-  } catch {
-    return DEFAULT_CAFE_MEMBERS;
-  }
+  return loadCafeMembersSync(normalizeLoadedCafeMembers);
 }
 
 export function saveCafeMembers(members: CafeMember[]): void {
-  debouncedSave('cafeMembers', () => {
-  try {
-    window.localStorage.setItem(CAFE_MEMBERS_KEY, JSON.stringify(members));
-  } catch {
-    // ignore
-  }
-  });
+  persistCafeMembers(members);
 }
+
+/** App-boot helper: hydrate members from IndexedDB using the same normalizer. */
+export async function hydrateCafeMembersFromIdbForApp(): Promise<CafeMember[] | null> {
+  return hydrateCafeMembersFromIdb(normalizeLoadedCafeMembers);
+}
+
+export { flushCafeMembersIdb };
 
 export function loadCafeOrderColumns(): CafeOrderColumn[] {
   try {

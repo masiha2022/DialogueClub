@@ -262,7 +262,7 @@ export const ScenarioRulesModal: React.FC<ScenarioRulesModalProps> = ({
           )}
         </div>
 
-        <div className="p-4 border-t border-slate-200 dark:border-white/8 shrink-0">
+        <div className="p-4 pb-keyboard-safe border-t border-slate-200 dark:border-white/8 shrink-0">
           <button
             type="button"
             onClick={onClose}

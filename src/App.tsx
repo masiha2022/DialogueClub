@@ -123,6 +123,8 @@ import {
   saveReportedOrders,
   saveRosters,
   saveScenarios,
+  hydrateCafeMembersFromIdbForApp,
+  flushCafeMembersIdb,
 } from './utils/storage';
 
 
@@ -149,6 +151,38 @@ export default function App() {
   useEffect(() => {
     trackScreen(screen);
   }, [screen]);
+
+  // Wave-2: prefer IndexedDB members when available/newer; flush on background
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const fromIdb = await hydrateCafeMembersFromIdbForApp();
+        if (!cancelled && fromIdb && fromIdb.length > 0) {
+          setCafeMembers(fromIdb);
+        }
+      } catch {
+        /* ignore */
+      }
+    })();
+    const onHide = () => {
+      try {
+        flushCafeMembersIdb();
+      } catch {
+        /* ignore */
+      }
+    };
+    const onVisibility = () => {
+      if (document.visibilityState === 'hidden') onHide();
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    window.addEventListener('pagehide', onHide);
+    return () => {
+      cancelled = true;
+      document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('pagehide', onHide);
+    };
+  }, []);
 
   const [permissionDeniedInfo, setPermissionDeniedInfo] = useState<PermissionDeniedInfo | null>(null);
   const [toolsReturnScreen, setToolsReturnScreen] = useState<'home' | 'scenarios' | 'complete'>('home');

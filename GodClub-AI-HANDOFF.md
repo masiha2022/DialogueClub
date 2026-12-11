@@ -169,18 +169,46 @@ GodClub/
 - بیلد/ریسک: صفر — فقط مستندات و ابزار کمکی؛ هیچ منطق runtime تغییر نکرده
 - اولویت بعدی پیشنهادی: (۱) تست واقعی SMS و تکمیل `docs/SMS-TEST.md` (۲) تثبیت lazy/Suspense در App.tsx (۳) keyboard-safe سراسری مودال‌ها (۴) Keystore فقط Secrets
 
+### 2026-12-11 (Wave-3: integrations + keyboard + SMS docs)
+
+- تغییرات:
+  - ادغام واقعی `SmsDeliveryModePanel` در تب «بازی و صدا»ی `CustomizationModal` (import + JSX)
+  - اتصال Wave-2 `cafeMembersStore`: `loadCafeMembers` / `saveCafeMembers` از طریق store؛ `hydrateCafeMembersFromIdbForApp` + flush روی hide در `App.tsx`
+  - تعمیم `pb-keyboard-safe` به مودال‌های فرم‌دار: ImportScenario، ShareScenario، ScenarioRules، PermissionDenied
+  - گسترش `docs/SMS-TEST.md` (سناریوهای auto/composer، OEM ایرانی، جدول ثبت نتیجه)
+  - تأیید: `App.tsx` از قبل `React.lazy` + `Suspense` دارد؛ مرز Suspense دور صفحات حفظ شد
+- فایل‌های اصلی:
+  - `src/components/modals/CustomizationModal.tsx`
+  - `src/utils/storage.ts`
+  - `src/App.tsx`
+  - `src/components/modals/ImportScenarioModal.tsx`
+  - `src/components/modals/ShareScenarioModal.tsx`
+  - `src/components/modals/ScenarioRulesModal.tsx`
+  - `src/components/modals/PermissionDeniedModal.tsx`
+  - `docs/SMS-TEST.md`
+  - `GodClub-AI-HANDOFF.md`
+- بیلد/ریسک:
+  - نیاز به `npm run lint` و تست واقعی SMS روی دستگاه
+  - hydrate IDB را یک‌بار روی دستگاه با اعضای زیاد تست کنید
+  - ادغام `MembersDetailedVirtualList` در `CafeMembersScreen` هنوز مرحله‌ای است
+- اولویت بعدی پیشنهادی:
+  (۱) اجرای ماتریس SMS واقعی و پر کردن جدول `docs/SMS-TEST.md`
+  (۲) Keystore فقط Secrets
+  (۳) ادغام VirtualList در CafeMembersScreen
+  (۴) UI ضرایب سطح‌بندی ورودی بازی
+  (۵) تاریخچه جلسات بازی
+
 ## ۶) اولویت پیشنهادی ادامه (کوتاه)
 
-1. ماتریس تست SMS روی دستگاه واقعی و ثبت نتایج در `docs/SMS-TEST.md`
+1. اجرای ماتریس تست SMS روی دستگاه واقعی و ثبت در `docs/SMS-TEST.md`
 2. Keystore و رمز فقط از GitHub Secrets
-3. تثبیت و تکمیل UI `smsDeliveryMode` (Wave-1 شروع شده) + تست سه حالت
-4. اصلاح/تثبیت lazy در `App.tsx` + انتقال توابع خالص از صفحات به `utils/`
-5. تعمیم keyboard-safe به همه مودال‌های فرم‌دار
-6. IndexedDB برای اعضا/تراکنش به‌صورت پیش‌فرض
-7. تاریخچه جلسات بازی (بعد از پایداری)
-8. چیدمان تبلت گرداننده
-9. نسخه Play بدون `SEND_SMS` مستقیم (مسیر Composer)
-10. ارزیابی Capacitor 7 فقط روی شاخه جدا پس از پایداری SMS
+3. ادغام `MembersDetailedVirtualList` در `CafeMembersScreen` (Wave-2 باقی‌مانده)
+4. UI انتخاب ضرایب/مبالغ سطح‌بندی ورودی بازی
+5. انتقال بیشتر توابع خالص از صفحات بزرگ به `utils/`
+6. تاریخچه جلسات بازی (بعد از پایداری)
+7. چیدمان تبلت گرداننده
+8. نسخه Play بدون `SEND_SMS` مستقیم (مسیر Composer)
+9. ارزیابی Capacitor 7 فقط روی شاخه جدا پس از پایداری SMS
 
 ---
 

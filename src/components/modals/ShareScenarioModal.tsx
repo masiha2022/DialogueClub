@@ -112,7 +112,7 @@ export const ShareScenarioModal: React.FC<ShareScenarioModalProps> = ({
           className="w-full rounded-2xl border border-slate-300 dark:border-white/12 bg-slate-50 dark:bg-[#090B10] p-3.5 text-xs sm:text-sm text-slate-900 dark:text-slate-100 leading-relaxed focus:outline-none focus:border-amber-500 resize-y flex-1 min-h-[180px]"
         />
 
-        <div className="mt-4 space-y-2.5 shrink-0">
+        <div className="mt-4 space-y-2.5 shrink-0 pb-keyboard-safe">
           {canNativeShare && (
             <button
               type="button"
