@@ -87,8 +87,15 @@ GodClub/
 
 ## ۴) قوانین کار برای AI بعدی
 
+> **فایل‌های هوشمندسازی (از ۲۰۲۶-۱۲-۱۱):**
+> - `AGENTS.md` — دستورالعمل اصلی AI (همیشه اول بخوان)
+> - `docs/AI-WORKFLOW.md` — گردش‌کار کامل جلسه AI
+> - `docs/HANDOFF-TEMPLATE.md` — قالب استاندارد لاگ
+> - `.cursor/rules/godclub.mdc` — قوانین Cursor / agents
+> - `scripts/ai-package-changes.mjs` — بسته‌بندی تغییرات به فولدر + zip
+
 ### قبل از هر تغییر
-1. این فایل + `README.md` + در صورت وجود `docs/MOBILE-10.md` / `BATCH-NOTES.md` را بخوان.
+1. `AGENTS.md` + این فایل + `README.md` + در صورت وجود `docs/MOBILE-10.md` / `docs/SMS-TEST.md` / `BATCH-NOTES.md` را بخوان.
 2. فایل هدف را از **همان ریپو** (raw GitHub یا workspace فعلی) بخوان؛ حدس نزن.
 3. برای Android SMS/مجوز، `MainActivity` و `mobileSms.ts` و `patch-android.mjs` را با هم ببین.
 
@@ -149,17 +156,30 @@ GodClub/
 - DEFAULT_SEAT_COUNT = 10 (میز آماده به بازی پیش‌فرض ۱۰ نفره؛ قابل افزایش)
 - فایل‌ها: index.css, storage.ts, App.tsx, HomeScreen, CafeMembersScreen, CustomizationModal, BrandLogo
 
+### 2026-12-11 (هوشمندسازی ریپو / AI Infrastructure)
+
+- تغییرات:
+  - ایجاد `AGENTS.md` به‌عنوان منبع حقیقت دستورالعمل AI
+  - ایجاد `docs/AI-WORKFLOW.md` برای گردش‌کار استاندارد جلسات AI
+  - ایجاد `docs/HANDOFF-TEMPLATE.md` قالب لاگ
+  - ایجاد `.cursor/rules/godclub.mdc` برای Cursor و agents مشابه
+  - ایجاد `scripts/ai-package-changes.mjs` برای بسته‌بندی تمیز تغییرات (فولدر + zip)
+  - به‌روزرسانی بخش ۴ این فایل برای ارجاع به سازوکارهای جدید
+- فایل‌های اصلی: `AGENTS.md`, `docs/AI-WORKFLOW.md`, `docs/HANDOFF-TEMPLATE.md`, `.cursor/rules/godclub.mdc`, `scripts/ai-package-changes.mjs`, `GodClub-AI-HANDOFF.md`
+- بیلد/ریسک: صفر — فقط مستندات و ابزار کمکی؛ هیچ منطق runtime تغییر نکرده
+- اولویت بعدی پیشنهادی: (۱) تست واقعی SMS و تکمیل `docs/SMS-TEST.md` (۲) تثبیت lazy/Suspense در App.tsx (۳) keyboard-safe سراسری مودال‌ها (۴) Keystore فقط Secrets
+
 ## ۶) اولویت پیشنهادی ادامه (کوتاه)
 
-1. ماتریس تست SMS روی دستگاه واقعی و ثبت در `docs/SMS-TEST.md`
+1. ماتریس تست SMS روی دستگاه واقعی و ثبت نتایج در `docs/SMS-TEST.md`
 2. Keystore و رمز فقط از GitHub Secrets
-3. UI تنظیمات برای `smsDeliveryMode`
+3. تثبیت و تکمیل UI `smsDeliveryMode` (Wave-1 شروع شده) + تست سه حالت
 4. اصلاح/تثبیت lazy در `App.tsx` + انتقال توابع خالص از صفحات به `utils/`
 5. تعمیم keyboard-safe به همه مودال‌های فرم‌دار
 6. IndexedDB برای اعضا/تراکنش به‌صورت پیش‌فرض
 7. تاریخچه جلسات بازی (بعد از پایداری)
 8. چیدمان تبلت گرداننده
-9. نسخه Play بدون `SEND_SMS` مستقیم
+9. نسخه Play بدون `SEND_SMS` مستقیم (مسیر Composer)
 10. ارزیابی Capacitor 7 فقط روی شاخه جدا پس از پایداری SMS
 
 ---
