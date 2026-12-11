@@ -116,6 +116,11 @@ import {
   requestEssentialMobilePermissions,
   resolveBackendApiUrl
 } from '../../utils/mobilePermissions';
+import {
+  getSmsDeliveryMode,
+  setSmsDeliveryMode,
+  type SmsDeliveryMode,
+} from '../../utils/mobileSms';
 import { NativeServices } from '../../services/nativeServices';
 import {
   formatTomanPrice,
@@ -566,6 +571,20 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
   // Mobile permissions state
   const [mobilePermissions, setMobilePermissions] = useState<MobilePermissionItem[]>([]);
   const [isRequestingPermissions, setIsRequestingPermissions] = useState(false);
+
+  // SMS delivery mode (Play-safe composer vs club direct)
+  const [smsDeliveryMode, setSmsDeliveryModeState] = useState<SmsDeliveryMode>(() => getSmsDeliveryMode());
+  const handleSmsDeliveryModeChange = (mode: SmsDeliveryMode) => {
+    setSmsDeliveryMode(mode);
+    setSmsDeliveryModeState(mode);
+    triggerHaptic('tap', preferences.hapticFeedbackEnabled);
+    const labels: Record<SmsDeliveryMode, string> = {
+      auto: 'خودکار (ترجیح مستقیم، در صورت نیاز Composer)',
+      'direct-android': 'ارسال مستقیم از داخل اپ (نیاز به مجوز SMS)',
+      composer: 'باز کردن برنامه پیامک گوشی (مناسب انتشار مارکت)',
+    };
+    setAudioStatusMsg(`حالت ارسال پیامک: ${labels[mode]}`);
+  };
 
   useEffect(() => {
     let active = true;
@@ -3622,6 +3641,46 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
                   <button type="button" onClick={() => setAudioStatusMsg(null)} className="text-[0.6875rem] underline opacity-75 cursor-pointer shrink-0">بستن</button>
                 </div>
               )}
+
+              {/* SMS delivery mode — system tab */}
+              <section className="space-y-2 pt-3 border-t border-slate-200 dark:border-white/8">
+                <div className="rounded-xl border border-slate-200/90 dark:border-white/8 bg-slate-50/70 dark:bg-[#0A0908] p-3 space-y-2.5">
+                  <div className="flex items-center gap-1.5">
+                    <MessageCircle className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
+                    <h3 className="text-xs font-bold text-slate-900 dark:text-slate-100">
+                      نحوه ارسال پیامک نقش
+                    </h3>
+                  </div>
+                  <p className="text-[0.65rem] text-slate-500 dark:text-slate-400 leading-relaxed">
+                    مستقیم = از داخل اپ بدون ترک برنامه · Composer = باز شدن برنامه پیامک گوشی (سازگار با سیاست فروشگاه) · خودکار = مستقیم در صورت امکان
+                  </p>
+                  <div className="grid grid-cols-3 gap-1.5">
+                    {(
+                      [
+                        { id: 'auto' as SmsDeliveryMode, label: 'خودکار' },
+                        { id: 'direct-android' as SmsDeliveryMode, label: 'مستقیم' },
+                        { id: 'composer' as SmsDeliveryMode, label: 'Composer' },
+                      ] as const
+                    ).map((opt) => {
+                      const selected = smsDeliveryMode === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => handleSmsDeliveryModeChange(opt.id)}
+                          className={`min-h-10 rounded-lg text-[0.7rem] font-extrabold transition-colors cursor-pointer ${
+                            selected
+                              ? 'bg-amber-500 text-slate-950 shadow-sm'
+                              : 'border border-slate-300 dark:border-white/12 bg-white/80 dark:bg-[#12100E] text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-white/10'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </section>
 
               {/* Mobile Permissions (Minimal) */}
             <section className="space-y-2 pt-3 border-t border-slate-200 dark:border-white/8">

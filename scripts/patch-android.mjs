@@ -18,6 +18,21 @@ const __ver = readAppVersion();
 const APP_VERSION_NAME = __ver.name;
 const APP_VERSION_CODE = __ver.code;
 
+// Keep package.json.version aligned with VERSION (single source of truth)
+try {
+  if (existsSyncFs('package.json')) {
+    const pkg = JSON.parse(readFileSync('package.json', 'utf8'));
+    if (pkg.version !== APP_VERSION_NAME) {
+      pkg.version = APP_VERSION_NAME;
+      fs.writeFileSync('package.json', JSON.stringify(pkg, null, 2) + '\n');
+      console.log(`patch-android: package.json version -> ${APP_VERSION_NAME}`);
+    }
+  }
+} catch (e) {
+  console.warn('patch-android: could not sync package.json version', e?.message || e);
+}
+
+
 if (!fs.existsSync('android')) {
   console.log('patch-android: no android/ folder, skip');
   process.exit(0);

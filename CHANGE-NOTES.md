@@ -1,29 +1,40 @@
-# UX Fixes — 2026-12-11
+# Wave: SMS mode UI + Keystore Secrets + VERSION sync — 2026-12-11
 
-## ۱) انتخاب کارت توسط بازیکن (`RoleFreePickScreen.tsx`)
+## ۱) UI فلگ `smsDeliveryMode` (تنظیمات → سیستم)
 
-- **سایز مقیاس‌پذیر کارت‌ها:** تعداد ستون‌ها و `max-width` بر اساس تعداد کارت محاسبه می‌شود تا بزرگ‌ترین سایز ممکن نمایش داده شود (۲ ستون برای ≤۴، ۳ برای ≤۹، ۴ برای ≤۱۶، ۵ برای بیشتر).
-- **یک لمس کافی است:** انتخاب کارت بلافاصله نقش را نشان می‌دهد؛ نیازی به لمس/نگه‌داشتن مجدد نیست.
-- **دکمه «نقش را پنهان کن»:** مستقیماً به میز کارت‌ها برمی‌گردد؛ صفحه میانی «نقش پنهان شد / نمایش میز کارت‌ها» حذف شد.
-- **انیمیشن:** انتقال فنری از میز به کارت بازشده (scale + rotateY + fade) و بازگشت نرم به میز.
-- **دکمه ضربدر (X):** یک ضربه برای خروج از توزیع نقش کافی است؛ نگه‌داشتن حذف شد.
+فایل: `src/components/modals/CustomizationModal.tsx`
 
-## ۲) خروج از توزیع ترتیبی (`RoleRevealScreen.tsx`)
+- بخش «نحوه ارسال پیامک نقش» با سه دکمه: **خودکار / مستقیم / Composer**
+- توضیح یک‌خطی زیر عنوان
+- ذخیره با `setSmsDeliveryMode` (همان مسیر موجود در `mobileSms.ts`)
+- بازخورد کوتاه در نوار وضعیت تنظیمات
 
-- دکمه ضربدر/خروج بالای صفحه با یک ضربه کار می‌کند (بدون hold ۱.۲ ثانیه‌ای).
+## ۲) Keystore فقط از GitHub Secrets
 
-## ۳) تنظیمات مجوزها (`CustomizationModal.tsx`)
+فایل: `.github/workflows/build-android.yml`
 
-- **دکمه تنظیمات تکراری حذف شد:** برای مجوز ردشده/مسدود فقط یک دکمه «تنظیمات» باقی مانده.
-- **لیبل «مجاز» فقط روی دکمه:** بج جداگانه کنار عنوان حذف شد.
-- **توضیحات مجوز حذف شد** و لیست همیشه **دوستونه** (`grid-cols-2`) است تا فشرده‌تر و خواناتر باشد.
+- رمز و alias دیگر hardcode نیستند (`godclub2026` حذف شد)
+- Secrets لازم:
+  - `ANDROID_KEYSTORE_BASE64`
+  - `ANDROID_KEYSTORE_PASSWORD`
+  - `ANDROID_KEY_ALIAS`
+  - `ANDROID_KEY_PASSWORD`
+- اگر secret نباشد بیلد fail می‌شود (دیگر keystore یک‌بارمصرف ساخته نمی‌شود)
+- keystore بعد از بیلد از workspace پاک می‌شود
 
-## فایل‌های جایگزین
+## ۳) نسخه یکپارچه `VERSION` ↔ Android ↔ package.json
 
-```
-src/components/screens/RoleFreePickScreen.tsx
-src/components/screens/RoleRevealScreen.tsx
-src/components/modals/CustomizationModal.tsx
-```
+فایل‌ها:
+- `scripts/patch-android.mjs` — همگام‌سازی `package.json.version` با `VERSION`
+- workflow — قدم «Sync version from VERSION file» قبل از بیلد
 
-کپی در ریشه ریپو با حفظ ساختار پوشه.
+منبع حقیقت: فایل ریشه `VERSION`  
+`versionCode = major*10000 + minor*100 + patch`
+
+## مستندات
+
+`docs/ANDROID-SIGNING.md` — راهنمای secrets و version
+
+## نصب در ریپو
+
+مسیرها را حفظ کنید و فایل‌ها را جایگزین کنید. سپس Secrets را در GitHub تنظیم کنید و یک `workflow_dispatch` بزنید.
