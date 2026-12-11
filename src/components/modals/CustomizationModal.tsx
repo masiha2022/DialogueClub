@@ -3649,83 +3649,58 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
                   </button>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                <div className="grid grid-cols-2 gap-1.5">
                   {mobilePermissions.map((item) => {
                     const isGranted = item.status === 'granted';
                     const isPermDenied = item.status === 'denied-permanently';
                     const isDenied = item.status === 'denied';
                     const isPrompt = item.status === 'prompt';
-                    const statusLabel = isGranted
-                      ? 'مجاز'
-                      : isPermDenied
-                      ? 'مسدود'
-                      : isDenied
-                      ? 'رد شده'
-                      : isPrompt
-                      ? 'در انتظار'
-                      : 'وب';
-                    const statusBadgeClass = isGranted
-                      ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
-                      : isPermDenied || isDenied
-                      ? 'bg-rose-500/15 text-rose-700 dark:text-rose-300'
-                      : isPrompt
-                      ? 'bg-amber-500/15 text-amber-800 dark:text-amber-300'
-                      : 'bg-slate-200/80 dark:bg-white/10 text-slate-600 dark:text-slate-300';
+                    // Status text lives only on the action button ("مجاز" / "تنظیمات" / …)
+                    // No separate badge label and no description — keeps the list compact & two-column.
 
                     return (
                       <div
                         key={item.key}
-                        className="rounded-lg border border-slate-200/90 dark:border-white/10 bg-white dark:bg-[#141210] px-2.5 py-2 flex items-center justify-between gap-2"
+                        className="flex items-center justify-between gap-1.5 rounded-lg border border-slate-200/80 dark:border-white/8 bg-white/70 dark:bg-[#12100E] px-2 py-1.5 min-h-10"
                       >
-                        <div className="min-w-0 flex-1">
-                          <div className="flex items-center gap-1.5">
-                            <span className="text-xs font-extrabold text-slate-900 dark:text-slate-100 truncate">
-                              {item.title}
-                            </span>
-                            <span
-                              className={`px-1.5 py-0.5 rounded text-[0.625rem] font-extrabold shrink-0 ${statusBadgeClass}`}
-                            >
-                              {statusLabel}
-                            </span>
-                          </div>
-                          <p className="text-[0.625rem] text-slate-500 dark:text-slate-400 truncate mt-0.5">
-                            {item.description}
-                          </p>
-                        </div>
+                        <span className="text-[0.7rem] font-bold text-slate-800 dark:text-slate-100 truncate min-w-0 leading-tight">
+                          {item.title}
+                        </span>
 
-                        <div className="flex items-center gap-1 shrink-0">
-                          {(isPermDenied || isDenied) && (
-                            <button
-                              type="button"
-                              onClick={() => void handleOpenDeviceSettings()}
-                              className="min-h-8 px-2 rounded-lg border border-slate-300 dark:border-white/15 bg-slate-100 dark:bg-[#1A1714] hover:bg-slate-200 dark:hover:bg-white/10 text-[0.6875rem] font-bold text-slate-800 dark:text-slate-200 cursor-pointer"
-                              title="باز کردن تنظیمات مجوزهای دستگاه"
-                            >
-                              تنظیمات
-                            </button>
-                          )}
-                          <button
-                            type="button"
-                            disabled={isRequestingPermissions || isGranted}
-                            onClick={() => {
-                              if (isGranted) return;
-                              if (isPermDenied) {
-                                void handleOpenDeviceSettings();
-                                return;
-                              }
-                              void handleRequestSinglePermission(item.key);
-                            }}
-                            className={`min-h-8 px-2.5 rounded-lg text-[0.6875rem] font-extrabold shrink-0 cursor-pointer transition-colors disabled:opacity-100 ${
-                              isGranted
-                                ? 'border border-emerald-500/40 bg-emerald-500/15 text-emerald-800 dark:text-emerald-200 cursor-default'
-                                : isPermDenied
-                                ? 'border border-rose-500/35 bg-rose-500/10 text-rose-700 dark:text-rose-300 hover:bg-rose-500/20'
-                                : 'bg-amber-500 hover:bg-amber-400 text-slate-950'
-                            }`}
-                          >
-                            {isGranted ? 'مجاز' : isPermDenied ? 'تنظیمات' : isDenied ? 'مجاز کردن' : 'تایید'}
-                          </button>
-                        </div>
+                        <button
+                          type="button"
+                          disabled={isRequestingPermissions || isGranted}
+                          onClick={() => {
+                            if (isGranted) return;
+                            if (isPermDenied || isDenied) {
+                              void handleOpenDeviceSettings();
+                              return;
+                            }
+                            void handleRequestSinglePermission(item.key);
+                          }}
+                          className={`min-h-8 px-2 rounded-lg text-[0.6875rem] font-extrabold shrink-0 cursor-pointer transition-colors disabled:opacity-100 ${
+                            isGranted
+                              ? 'border border-emerald-500/40 bg-emerald-500/15 text-emerald-800 dark:text-emerald-200 cursor-default'
+                              : isPermDenied || isDenied
+                              ? 'border border-rose-500/35 bg-rose-500/10 text-rose-700 dark:text-rose-300 hover:bg-rose-500/20'
+                              : 'bg-amber-500 hover:bg-amber-400 text-slate-950'
+                          }`}
+                          title={
+                            isGranted
+                              ? 'مجوز فعال است'
+                              : isPermDenied || isDenied
+                              ? 'باز کردن تنظیمات مجوزهای دستگاه'
+                              : 'درخواست مجوز'
+                          }
+                        >
+                          {isGranted
+                            ? 'مجاز'
+                            : isPermDenied || isDenied
+                            ? 'تنظیمات'
+                            : isPrompt
+                            ? 'تایید'
+                            : 'مجاز کردن'}
+                        </button>
                       </div>
                     );
                   })}

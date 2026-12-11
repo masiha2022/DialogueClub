@@ -1,14 +1,29 @@
-# 2026-12-11 priority batch
+# UX Fixes — 2026-12-11
 
-## Constraints honored
-- Direct in-app SMS: not modified (permission flow only labels/settings)
-- Offline identity: removed "you are offline" framing; internet only when needed for share/restore
-- Auto snapshot: **once per calendar day**
-- Player account: café order lines in charge note + ledger breakdown
+## ۱) انتخاب کارت توسط بازیکن (`RoleFreePickScreen.tsx`)
 
-## Changes
-1. Permissions: granted → button **مجاز** (disabled); blocked → **تنظیمات**; else **تایید/مجاز کردن**
-2. Daily auto-backup only
-3. Register banner: ورودی + سفارش کافه + بانک breakdown
-4. `cafeOrderDetail` on charges/transactions (e.g. چای ×۲)
-5. CI: `npm test` step + existing anti-429 hardening
+- **سایز مقیاس‌پذیر کارت‌ها:** تعداد ستون‌ها و `max-width` بر اساس تعداد کارت محاسبه می‌شود تا بزرگ‌ترین سایز ممکن نمایش داده شود (۲ ستون برای ≤۴، ۳ برای ≤۹، ۴ برای ≤۱۶، ۵ برای بیشتر).
+- **یک لمس کافی است:** انتخاب کارت بلافاصله نقش را نشان می‌دهد؛ نیازی به لمس/نگه‌داشتن مجدد نیست.
+- **دکمه «نقش را پنهان کن»:** مستقیماً به میز کارت‌ها برمی‌گردد؛ صفحه میانی «نقش پنهان شد / نمایش میز کارت‌ها» حذف شد.
+- **انیمیشن:** انتقال فنری از میز به کارت بازشده (scale + rotateY + fade) و بازگشت نرم به میز.
+- **دکمه ضربدر (X):** یک ضربه برای خروج از توزیع نقش کافی است؛ نگه‌داشتن حذف شد.
+
+## ۲) خروج از توزیع ترتیبی (`RoleRevealScreen.tsx`)
+
+- دکمه ضربدر/خروج بالای صفحه با یک ضربه کار می‌کند (بدون hold ۱.۲ ثانیه‌ای).
+
+## ۳) تنظیمات مجوزها (`CustomizationModal.tsx`)
+
+- **دکمه تنظیمات تکراری حذف شد:** برای مجوز ردشده/مسدود فقط یک دکمه «تنظیمات» باقی مانده.
+- **لیبل «مجاز» فقط روی دکمه:** بج جداگانه کنار عنوان حذف شد.
+- **توضیحات مجوز حذف شد** و لیست همیشه **دوستونه** (`grid-cols-2`) است تا فشرده‌تر و خواناتر باشد.
+
+## فایل‌های جایگزین
+
+```
+src/components/screens/RoleFreePickScreen.tsx
+src/components/screens/RoleRevealScreen.tsx
+src/components/modals/CustomizationModal.tsx
+```
+
+کپی در ریشه ریپو با حفظ ساختار پوشه.

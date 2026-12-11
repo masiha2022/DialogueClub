@@ -267,21 +267,16 @@ export const RoleRevealScreen: React.FC<RoleRevealScreenProps> = ({
 
         <button
           type="button"
-          onPointerDown={startHoldAbort}
-          onPointerUp={cancelHoldAbort}
-          onPointerLeave={cancelHoldAbort}
-          onPointerCancel={cancelHoldAbort}
-          className="relative overflow-hidden inline-flex items-center gap-1 rounded-xl border border-slate-300 dark:border-white/15 bg-white/85 dark:bg-black/35 backdrop-blur-sm px-2.5 py-1.5 min-h-10 text-xs font-medium text-slate-700 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-          title="برای لغو توزیع، ۱.۲ ثانیه نگه دارید"
+          onClick={() => {
+            triggerHaptic('warning', preferences.hapticFeedbackEnabled);
+            onAbortGame();
+          }}
+          className="relative inline-flex items-center gap-1 rounded-xl border border-rose-500/30 bg-rose-500/10 px-2.5 py-1.5 min-h-10 text-xs font-medium text-rose-700 dark:text-rose-300 hover:bg-rose-500/20 transition-colors whitespace-nowrap shrink-0 cursor-pointer active:scale-95"
+          title="خروج از توزیع نقش"
+          aria-label="خروج از توزیع نقش"
         >
-          <span
-            className="absolute inset-y-0 right-0 bg-red-500/25 pointer-events-none transition-none"
-            style={{ width: `${Math.round(holdAbortProgress * 100)}%` }}
-          />
-          <X className="w-3.5 h-3.5 relative z-10" />
-          <span className="relative z-10">
-            {holdAbortProgress > 0 ? 'در حال لغو...' : 'لغو (نگه‌دارید)'}
-          </span>
+          <X className="w-3.5 h-3.5" />
+          <span>خروج</span>
         </button>
       </header>
 
