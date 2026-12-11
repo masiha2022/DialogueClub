@@ -1011,7 +1011,7 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
 
   const runGoogleSheetSyncPlan = async (targetUrl: string, tokenOverride?: string) => {
     if (typeof navigator !== 'undefined' && navigator.onLine === false) {
-      setUrlSyncError('در حالت آفلاین امکان اتصال به گوگل‌شیت وجود ندارد.');
+      setUrlSyncError('برای اتصال به گوگل‌شیت، دسترسی اینترنت لازم است.');
       return;
     }
     const token = tokenOverride ?? (await getAccessToken());
@@ -1152,7 +1152,7 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
     setIsEditingSyncUrl(false);
 
     if (typeof navigator !== 'undefined' && navigator.onLine === false) {
-      setUrlSyncError('در حالت آفلاین امکان دریافت اطلاعات از لینک اینترنتی وجود ندارد.');
+      setUrlSyncError('برای دریافت از لینک، دسترسی اینترنت لازم است.');
       return;
     }
 
@@ -1300,7 +1300,7 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
   const handleCreateOrUpdateExportLink = async (customSlug?: string) => {
     if (cafeMembers.length === 0) return;
     if (typeof navigator !== 'undefined' && navigator.onLine === false) {
-      setUrlSyncError('در حالت آفلاین امکان ساخت یا به‌روزرسانی لینک اکسپورت وجود ندارد.');
+      setUrlSyncError('برای ساخت یا به‌روزرسانی لینک اشتراک، دسترسی اینترنت لازم است.');
       return;
     }
     const nextSlug = customSlug !== undefined ? customSlug.trim() : savedExportSlug;
@@ -1408,7 +1408,7 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
       return;
     }
     if (typeof navigator !== 'undefined' && navigator.onLine === false) {
-      setUrlSyncError('در حالت آفلاین امکان ارسال به لینک اینترنتی وجود ندارد.');
+      setUrlSyncError('برای ارسال به لینک اشتراک، دسترسی اینترنت لازم است.');
       setPendingPushConfirm(false);
       return;
     }
@@ -3295,7 +3295,7 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
                       }
                       setBackupQrUrl(r.qrImageUrl);
                       setBackupQrToken(r.token);
-                      setBackupQrMsg(`QR اعضا آماده است (${r.chars} نویسه). آفلاین: توکن را کپی کنید.`);
+                      setBackupQrMsg(`QR اعضا آماده است (${r.chars} نویسه). بدون اینترنت هم می‌توانید توکن را کپی و برای همکار بفرستید.`);
                     }}
                   >
                     QR اعضا
@@ -3321,7 +3321,7 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
                       }
                       setBackupQrUrl(r.qrImageUrl);
                       setBackupQrToken(r.token);
-                      setBackupQrMsg('QR بکاپ کامل (بسته‌های کوچک). آفلاین: توکن را کپی کنید.');
+                      setBackupQrMsg('QR بکاپ کامل (بسته‌های کوچک). بدون اینترنت هم می‌توانید توکن را کپی و برای همکار بفرستید.');
                     }}
                   >
                     QR بکاپ کامل
@@ -3343,13 +3343,13 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
                           void copyQrTokenToClipboard(backupQrToken).then((ok) => {
                             setBackupQrMsg(
                               ok
-                                ? 'توکن QR در کلیپ‌بورد کپی شد (قابل استفاده آفلاین).'
+                                ? 'توکن QR در کلیپ‌بورد کپی شد (بدون نیاز به اینترنت روی دستگاه دیگر).'
                                 : 'کپی توکن ناموفق بود.'
                             );
                           });
                         }}
                       >
-                        کپی توکن (آفلاین)
+                        کپی توکن
                       </button>
                     )}
                   </div>
@@ -3632,7 +3632,11 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
                     className="min-h-8 px-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-55 text-white font-extrabold text-[0.6875rem] inline-flex items-center gap-1 cursor-pointer transition-colors shrink-0"
                   >
                     <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
-                    <span>{isRequestingPermissions ? 'در حال بررسی...' : 'بررسی همه'}</span>
+                    <span>{isRequestingPermissions
+                      ? 'در حال به‌روزرسانی...'
+                      : mobilePermissions.length > 0 && mobilePermissions.every((p) => p.status === 'granted')
+                      ? 'همه مجاز'
+                      : 'بررسی مجوزها'}</span>
                   </button>
                 </div>
 
@@ -3693,17 +3697,24 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
                           )}
                           <button
                             type="button"
-                            disabled={isRequestingPermissions}
-                            onClick={() => void handleRequestSinglePermission(item.key)}
-                            className={`min-h-8 px-2.5 rounded-lg text-[0.6875rem] font-extrabold shrink-0 cursor-pointer transition-colors disabled:opacity-50 ${
+                            disabled={isRequestingPermissions || isGranted}
+                            onClick={() => {
+                              if (isGranted) return;
+                              if (isPermDenied) {
+                                void handleOpenDeviceSettings();
+                                return;
+                              }
+                              void handleRequestSinglePermission(item.key);
+                            }}
+                            className={`min-h-8 px-2.5 rounded-lg text-[0.6875rem] font-extrabold shrink-0 cursor-pointer transition-colors disabled:opacity-100 ${
                               isGranted
-                                ? 'border border-emerald-500/35 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/20'
+                                ? 'border border-emerald-500/40 bg-emerald-500/15 text-emerald-800 dark:text-emerald-200 cursor-default'
                                 : isPermDenied
                                 ? 'border border-rose-500/35 bg-rose-500/10 text-rose-700 dark:text-rose-300 hover:bg-rose-500/20'
                                 : 'bg-amber-500 hover:bg-amber-400 text-slate-950'
                             }`}
                           >
-                            {isGranted || isPermDenied ? 'بررسی' : 'تایید'}
+                            {isGranted ? 'مجاز' : isPermDenied ? 'تنظیمات' : isDenied ? 'مجاز کردن' : 'تایید'}
                           </button>
                         </div>
                       </div>

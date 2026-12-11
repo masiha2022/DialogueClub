@@ -313,6 +313,8 @@ export interface MemberAccountTransaction {
   entryFee?: number;
   cafeOrdersTotal?: number;
   cafeBankFee?: number;
+  /** e.g. چای ×۲ · آب ×۱ */
+  cafeOrderDetail?: string;
   playerCount?: number;
   note: string;
   createdAt: number;
@@ -326,6 +328,8 @@ export interface CashierChargeEntry {
   entryFee: number;
   cafeOrdersTotal: number;
   cafeBankFee: number;
+  /** Human-readable café lines e.g. «چای ×۲، آب ×۱» */
+  cafeOrderDetail?: string;
   playerCount: number;
   settleImmediately: boolean;
 }

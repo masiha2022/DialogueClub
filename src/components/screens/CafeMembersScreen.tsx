@@ -2711,17 +2711,20 @@ export const CafeMembersScreen: React.FC<CafeMembersScreenProps> = ({
                     <div className="pt-2 border-t border-slate-200 dark:border-white/8 divide-y divide-slate-200/80 dark:divide-white/8 max-h-36 overflow-y-auto">
                       {txs.map((tx) => {
                         const breakdown = [
-                          tx.entryFee ? `ورودی ${toPersianDigits(tx.entryFee.toLocaleString('en-US'))}` : null,
-                          tx.cafeOrdersTotal ? `کافه ${toPersianDigits(tx.cafeOrdersTotal.toLocaleString('en-US'))}` : null,
-                          tx.cafeBankFee ? `بانک کافه ${toPersianDigits(tx.cafeBankFee.toLocaleString('en-US'))}` : null,
+                          tx.entryFee ? `ورودی ${formatTomanPrice(tx.entryFee)}` : null,
+                          tx.cafeOrdersTotal
+                            ? `سفارش کافه ${formatTomanPrice(tx.cafeOrdersTotal)}`
+                            : null,
+                          tx.cafeBankFee ? `بانک کافه ${formatTomanPrice(tx.cafeBankFee)}` : null,
+                          tx.cafeOrderDetail ? tx.cafeOrderDetail : null,
                         ].filter(Boolean);
                         return (
                           <div key={tx.id} className="py-1.5 flex items-start justify-between gap-2">
                             <div className="min-w-0">
-                              <div className="text-[0.6875rem] font-bold text-slate-800 dark:text-slate-200 truncate">
+                              <div className="text-[0.6875rem] font-bold text-slate-800 dark:text-slate-200">
                                 {tx.note || (tx.amount >= 0 ? 'پرداخت' : 'فیش')}
                               </div>
-                              <div className="text-[0.625rem] text-slate-500 dark:text-slate-400 tabular-nums">
+                              <div className="text-[0.625rem] text-slate-500 dark:text-slate-400 tabular-nums leading-relaxed">
                                 {[formatTxTime(tx.createdAt), ...breakdown].filter(Boolean).join(' · ')}
                               </div>
                             </div>

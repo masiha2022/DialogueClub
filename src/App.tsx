@@ -1117,10 +1117,15 @@ export default function App() {
         cafeOrdersTotal: Math.max(0, Math.round(charge.cafeOrdersTotal)),
         cafeBankFee: bankFee,
         playerCount: Math.max(1, Math.round(charge.playerCount)),
-        note:
-          bankFee > 0
-            ? `ثبت میز + بانک کافه (اعتبار ۱۲ ساعته) · ${toPersianDigits(charge.playerCount)} نفر`
-            : `ثبت میز (${toPersianDigits(charge.playerCount)} بازیکن)`,
+        cafeOrderDetail: charge.cafeOrderDetail,
+        note: (() => {
+          const bits: string[] = [`ثبت میز ${toPersianDigits(charge.playerCount)} نفر`];
+          if (charge.cafeOrderDetail) bits.push(`سفارش: ${charge.cafeOrderDetail}`);
+          else if (charge.cafeOrdersTotal > 0)
+            bits.push(`سفارش کافه ${toPersianDigits(Math.round(charge.cafeOrdersTotal))}`);
+          if (bankFee > 0) bits.push('بانک کافه ۱۲ساعته');
+          return bits.join(' · ');
+        })(),
         createdAt: txTimestamp,
       };
 

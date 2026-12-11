@@ -512,6 +512,25 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         now,
       });
 
+      // شرح سفارش کافه برای نمایش در حساب بازیکن
+      const orderParts: string[] = [];
+      if (player.menuOrders) {
+        for (const [itemId, rawQty] of Object.entries(player.menuOrders)) {
+          const qty = typeof rawQty === 'number' && rawQty > 0 ? Math.floor(rawQty) : 0;
+          if (qty <= 0) continue;
+          const item = menuItemById.get(itemId);
+          if (!item) continue;
+          orderParts.push(`${item.name} ×${toPersianDigits(qty)}`);
+        }
+      }
+      for (let col = 0; col < 2; col++) {
+        const qItem = quickMenuItems[col];
+        if (!qItem) continue;
+        const qty = Math.max(0, Math.floor(player.menuOrders?.[qItem.id] ?? 0));
+        // already in menuOrders loop if same id
+      }
+      const cafeOrderDetail = orderParts.length ? orderParts.join('، ') : undefined;
+
       return {
         seatId: player.id,
         memberId: linkedMember?.id ?? player.memberId,
@@ -520,6 +539,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         entryFee: entryFeePerPlayer,
         cafeOrdersTotal: chargeCafe.cafeOrdersTotal,
         cafeBankFee: chargeCafe.cafeBankFee,
+        cafeOrderDetail,
         playerCount: selectedCount,
         settleImmediately: false,
       };
@@ -546,8 +566,16 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         : bankChargedCount > 0
         ? `؛ بانک کافه برای ${toPersianDigits(bankChargedCount)} نفر محاسبه شد`
         : '';
+    const ordersSum = charges.reduce((s, c) => s + c.cafeOrdersTotal, 0);
+    const bankSum = charges.reduce((s, c) => s + c.cafeBankFee, 0);
+    const entrySum = charges.reduce((s, c) => s + c.entryFee, 0);
+    const parts = [
+      `ورودی ${formatTomanPrice(entrySum)}`,
+      ordersSum > 0 ? `سفارش کافه ${formatTomanPrice(ordersSum)}` : null,
+      bankSum > 0 ? `بانک کافه ${formatTomanPrice(bankSum)}` : null,
+    ].filter(Boolean);
     showCashierBanner(
-      `ثبت ${toPersianDigits(selectedCount)} بازیکن (${formatTomanPrice(grandTotal)}) ${modeNote}${bankNote}؛ تیک‌ها صفر و سفارش آزاد شد. تسویه از پروفایل عضو.`
+      `ثبت ${toPersianDigits(selectedCount)} بازیکن · ${parts.join(' + ')} = ${formatTomanPrice(grandTotal)} · ${modeNote}${bankNote} · تسویه از پروفایل عضو.`
     );
   };
 

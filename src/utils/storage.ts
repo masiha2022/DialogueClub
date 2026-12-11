@@ -654,6 +654,9 @@ export function sanitizeMemberAccountTransactions(
       ...(typeof obj.cafeBankFee === 'number' && Number.isFinite(obj.cafeBankFee)
         ? { cafeBankFee: Math.max(0, Math.round(obj.cafeBankFee)) }
         : {}),
+      ...(typeof obj.cafeOrderDetail === 'string' && obj.cafeOrderDetail.trim()
+        ? { cafeOrderDetail: obj.cafeOrderDetail.trim().slice(0, 200) }
+        : {}),
       ...(typeof obj.playerCount === 'number' && Number.isFinite(obj.playerCount)
         ? { playerCount: Math.max(1, Math.round(obj.playerCount)) }
         : {}),

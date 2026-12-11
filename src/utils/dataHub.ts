@@ -371,17 +371,37 @@ export function previewMerge(
   return mergeFullCafeBackupWithReport(current, incoming);
 }
 
-/** Schedule idle auto-snapshot (call from App on data changes). */
-let snapTimer: ReturnType<typeof setTimeout> | null = null;
-export function scheduleAutoSnapshot(input: BuildHubInput, label = 'خودکار'): void {
-  if (snapTimer) clearTimeout(snapTimer);
-  snapTimer = setTimeout(() => {
+const DAILY_SNAP_KEY = 'godclub_daily_snapshot_ymd';
+
+function todayYmd(now = Date.now()): string {
+  const d = new Date(now);
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+/** At most one automatic snapshot per calendar day (local). Manual snapshots still allowed. */
+export function scheduleAutoSnapshot(input: BuildHubInput, label = 'روزانه'): void {
+  try {
+    const ymd = todayYmd();
+    if (window.localStorage.getItem(DAILY_SNAP_KEY) === ymd) return;
+  } catch {
+    /* ignore */
+  }
+  // debounce only the write within the day-first change
+  const existing = (scheduleAutoSnapshot as unknown as { _t?: ReturnType<typeof setTimeout> })._t;
+  if (existing) clearTimeout(existing);
+  (scheduleAutoSnapshot as unknown as { _t?: ReturnType<typeof setTimeout> })._t = setTimeout(() => {
     try {
+      const ymd = todayYmd();
+      if (window.localStorage.getItem(DAILY_SNAP_KEY) === ymd) return;
       saveAutoSnapshot(input, label);
+      window.localStorage.setItem(DAILY_SNAP_KEY, ymd);
     } catch {
       /* ignore */
     }
-  }, 8000);
+  }, 4000);
 }
 
 
