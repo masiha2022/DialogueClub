@@ -1,90 +1,176 @@
-# GodClub Wave-1 — راهنمای ادغام
+# GodClub Wave-2 — معماری / عملکرد
 
-بسته: UI حالت ارسال پیامک (`smsDeliveryMode`) + اتصال پنل به تنظیمات
+## هدف موج
 
-## فایل‌های این بسته
+1. IndexedDB به‌عنوان منبع پایدار برای بانک اعضا (با آینه localStorage)
+2. مجازی‌سازی لیست تفصیلی اعضا (`VirtualWindow`)
+3. آماده‌سازی استفاده از `LobbySeatRow` در HomeScreen (کامپوننت از قبل موجود است)
+4. `App.tsx` از قبل `lazy` + `Suspense` دارد — فقط hydrate اعضا اضافه می‌شود
 
-```
-godclub-wave1/
-├── INTEGRATION.md                          ← این فایل
-├── README-WAVE1.md
-├── src/
-│   └── components/
-│       └── settings/
-│           └── SmsDeliveryModePanel.tsx    ← کامپوننت جدید
-└── docs/
-    └── HANDOFF-LOG-2026-12-11.md           ← بند لاگ برای GodClub-AI-HANDOFF.md
-```
-
-## ۱) کپی فایل جدید
-
-فایل زیر را در ریپو کپی کنید (مسیر دقیق):
+## ساختار بسته
 
 ```
-src/components/settings/SmsDeliveryModePanel.tsx
+godclub-wave2/
+├── INTEGRATION.md
+├── README-WAVE2.md
+├── docs/HANDOFF-LOG-2026-12-11-wave2.md
+└── src/
+    ├── utils/cafeMembersStore.ts
+    └── components/members/MembersDetailedVirtualList.tsx
 ```
 
-اگر پوشه `settings` وجود ندارد، بسازید.
+---
 
-## ۲) ادغام در CustomizationModal.tsx
+## ۱) کپی فایل‌های جدید
+
+```
+src/utils/cafeMembersStore.ts
+src/components/members/MembersDetailedVirtualList.tsx
+```
+
+---
+
+## ۲) اتصال ذخیره اعضا در `storage.ts`
 
 ### ۲-۱) Import
 
-نزدیک importهای دیگر components اضافه کنید:
-
 ```tsx
-import { SmsDeliveryModePanel } from '../settings/SmsDeliveryModePanel';
+import {
+  loadCafeMembersSync,
+  persistCafeMembers,
+  hydrateCafeMembersFromIdb,
+  flushCafeMembersIdb,
+} from './cafeMembersStore';
 ```
 
-### ۲-۲) قرار دادن پنل در تب «بازی و صدا»
+### ۲-۲) جایگزینی بدنه `loadCafeMembers` / `saveCafeMembers`
 
-در JSX، جایی که:
+`normalizeLoadedCafeMembers` را همان تابع داخلی فعلی نگه دارید.
 
 ```tsx
-{activeTab === 'game' && (
-  <>
+export function loadCafeMembers(): CafeMember[] {
+  return loadCafeMembersSync(normalizeLoadedCafeMembers);
+}
+
+export function saveCafeMembers(members: CafeMember[]): void {
+  persistCafeMembers(members);
+}
+
+export { hydrateCafeMembersFromIdb, flushCafeMembersIdb };
 ```
 
-بلافاصله بعد از `<>` این را بگذارید:
+---
+
+## ۳) Hydrate در `App.tsx` (یک‌بار بعد از mount)
+
+جایی که state اولیه اعضا از `loadCafeMembers()` ست می‌شود، یک `useEffect` اضافه کنید:
 
 ```tsx
-<SmsDeliveryModePanel
-  hapticEnabled={preferences.hapticFeedbackEnabled}
-  onModeChanged={(_mode, label) => {
-    setAudioStatusMsg(`حالت پیامک: ${label}`);
+useEffect(() => {
+  let alive = true;
+  void hydrateCafeMembersFromIdb(normalizeLoadedCafeMembers /* یا تابع export شده */).then(
+    (fromIdb) => {
+      if (!alive || !fromIdb) return;
+      setCafeMembers(fromIdb); // نام state را با پروژه هماهنگ کنید
+    }
+  );
+  const onHide = () => flushCafeMembersIdb();
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') onHide();
+  });
+  window.addEventListener('pagehide', onHide);
+  return () => {
+    alive = false;
+    window.removeEventListener('pagehide', onHide);
+  };
+}, []);
+```
+
+> اگر `normalizeLoadedCafeMembers` در `storage.ts` export نیست، آن را `export` کنید یا hydrate را داخل `storage.ts` با یک تابع `export async function hydrateCafeMembers(): Promise<CafeMember[] | null>` بپیچید.
+
+پیشنهاد تمیزتر — در `storage.ts`:
+
+```tsx
+export async function hydrateCafeMembers(): Promise<CafeMember[] | null> {
+  return hydrateCafeMembersFromIdb(normalizeLoadedCafeMembers);
+}
+```
+
+و در App فقط:
+
+```tsx
+import { hydrateCafeMembers, flushCafeMembersIdb, loadCafeMembers } from './utils/storage';
+```
+
+---
+
+## ۴) مجازی‌سازی لیست در `CafeMembersScreen.tsx`
+
+### ۴-۱) Import
+
+```tsx
+import { MembersDetailedVirtualList } from '../members/MembersDetailedVirtualList';
+```
+
+### ۴-۲) جایگزینی container لیست تفصیلی
+
+به‌جای:
+
+```tsx
+<div className="divide-y ... max-h-[min(70dvh,560px)] overflow-y-auto ...">
+  {visibleMembers.map((member, idx) => {
+    ...
+    return ( <div key={member.id} className="py-2.5 ..."> ... </div> );
+  })}
+</div>
+```
+
+از این الگو استفاده کنید (محتوای داخل ردیف را دست نزنید):
+
+```tsx
+<MembersDetailedVirtualList
+  members={visibleMembers}
+  rowHeight={76}
+  renderRow={(member, idx) => {
+    const isInLobby = lobbyMemberIds.has(member.id);
+    const hasValidBirthDate = Boolean(parseBirthDate(member.birthDate));
+    const memberPhones = getMemberPhones(member);
+    const balance = member.accountBalance ?? 0;
+
+    return (
+      <div className="py-2.5 first:pt-1 last:pb-1 flex items-center justify-between gap-2">
+        {/* همان JSX قبلی ردیف — بدون key روی wrapper بیرونی VirtualWindow */}
+        ...
+      </div>
+    );
   }}
-  className="mb-1 pb-3"
 />
 ```
 
-### ۲-۳) کیبورد-safe (اختیاری ولی توصیه‌شده)
+نمای minimal (چیپ‌ها) را عوض نکنید.
 
-روی container اسکرول محتوای مودال (عنصری که `overflow-y-auto` دارد) کلاس‌ها را اضافه کنید:
+---
 
+## ۵) HomeScreen + LobbySeatRow (اختیاری این موج)
+
+`LobbySeatRow` از قبل در `src/components/lobby/LobbySeatRow.tsx` هست ولی در `HomeScreen` هنوز JSX تکراری دارد.
+
+ادغام کامل ردیف به‌خاطر ستون‌های سفارش/چک و drag-and-drop نیاز به `children` دارد و بهتر است در PR جدا با تست دستی انجام شود. این موج فقط زیرساخت لیست اعضا + IDB را قطعی می‌کند.
+
+---
+
+## ۶) تست
+
+```bash
+npm run check
 ```
-keyboard-scroll-pad pb-keyboard-safe
-```
 
-روی فوتر ثابت/چسبان پایین مودال اگر `fixed bottom-0` یا `sticky bottom-0` است، یکی از این‌ها کافی است (در `index.css` از قبل تعریف شده):
+دستی:
 
-```
-bottom-keyboard-safe
-```
+1. اپ را با چند صد عضو فرضی (import JSON) باز کنید — اسکرول لیست باید روان باشد.
+2. عضو اضافه/ویرایش کنید، اپ را ببندید و باز کنید — داده بماند.
+3. در DevTools → Application → IndexedDB کلید `dialogue_cafe_members_v2` را ببینید.
 
-## ۳) موارد از قبل انجام‌شده (نیازی به تغییر نیست)
+## ۷) Handoff
 
-- `FrequentPlayersBar` در `HomeScreen` وصل است
-- `DuplicateMembersHint` در `CafeMembersScreen` وصل است
-- `ensurePermission` + rationale یک‌باره SMS در `permissionUx.ts` موجود است
-- توابع `getSmsDeliveryMode` / `setSmsDeliveryMode` در `mobileSms.ts` موجود است
-
-## ۴) تست دستی سریع
-
-1. `npm run lint` و `npm test`
-2. اپ را باز کنید → تنظیمات → تب «بازی و صدا»
-3. سه حالت (خودکار / مستقیم / Composer) را عوض کنید و پیام وضعیت را ببینید
-4. یک بار ارسال نقش را با هر حالت امتحان کنید (روی دستگاه واقعی اندروید برای مسیر مستقیم)
-
-## ۵) به‌روزرسانی handoff
-
-محتوای `docs/HANDOFF-LOG-2026-12-11.md` را به انتهای بخش «۵) لاگ تغییرات handoff» در `GodClub-AI-HANDOFF.md` اضافه کنید.
+محتوای `docs/HANDOFF-LOG-2026-12-11-wave2.md` را به بخش ۵ در `GodClub-AI-HANDOFF.md` اضافه کنید.
