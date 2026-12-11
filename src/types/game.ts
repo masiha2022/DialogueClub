@@ -66,6 +66,9 @@ export type RoleTeam = 'mafia' | 'citizen' | 'independent';
 
 export type RevealMode = 'tap' | 'hold';
 
+/** How in-person role cards are dealt at the table */
+export type RoleDealMode = 'sequential' | 'free-pick';
+
 export type BuiltInNightTrackId =
   | 'rain-drone'
   | 'wind-night'
@@ -259,6 +262,7 @@ export type AppScreen =
   | 'setup'
   | 'ready'
   | 'reveal'
+  | 'free-pick'
   | 'complete'
   | 'tools';
 
@@ -274,6 +278,8 @@ export interface ActiveGameSession {
   playerMemberIds?: Array<string | undefined>;
   playerPhones?: string[];
   revealMode: RevealMode;
+  /** sequential = pass phone seat-by-seat; free-pick = players choose a face-down card from the table */
+  dealMode?: RoleDealMode;
   rolesUsed: RoleDefinition[];
   rules: ScenarioRules;
   deck: AssignedPlayerRole[];

@@ -38,6 +38,9 @@ const RoleBankScreen = lazy(() =>
 const RoleRevealScreen = lazy(() =>
   import('./components/screens/RoleRevealScreen').then((m) => ({ default: m.RoleRevealScreen }))
 );
+const RoleFreePickScreen = lazy(() =>
+  import('./components/screens/RoleFreePickScreen').then((m) => ({ default: m.RoleFreePickScreen }))
+);
 const ScenarioEditorScreen = lazy(() =>
   import('./components/screens/ScenarioEditorScreen').then((m) => ({ default: m.ScenarioEditorScreen }))
 );
@@ -343,7 +346,7 @@ export default function App() {
 
   // Lock Android/browser back navigation during secret role distribution
   useEffect(() => {
-    if (screen !== 'reveal') return;
+    if (screen !== 'reveal' && screen !== 'free-pick') return;
 
     window.history.pushState({ revealLock: true }, '');
     const handlePopState = () => {
@@ -380,7 +383,7 @@ export default function App() {
           setShowImportModal(false);
           return true;
         }
-        if (screen === 'reveal') {
+        if (screen === 'reveal' || screen === 'free-pick') {
           return true;
         }
         if (screen === 'role-bank' || screen === 'scenario-editor' || screen === 'setup') {
@@ -1968,9 +1971,19 @@ export default function App() {
               hapticEnabled={preferences.hapticFeedbackEnabled}
           onStartReveal={() => {
             setActiveSession((prev) =>
-              prev ? { ...prev, distributionStarted: true } : prev
+              prev
+                ? { ...prev, distributionStarted: true, dealMode: 'sequential' }
+                : prev
             );
             setScreen('reveal');
+          }}
+          onStartFreePick={() => {
+            setActiveSession((prev) =>
+              prev
+                ? { ...prev, distributionStarted: true, dealMode: 'free-pick' }
+                : prev
+            );
+            setScreen('free-pick');
           }}
           onCompleteSmsDistribution={() => {
             moveScenarioToTop(activeSession.scenarioId);
@@ -2023,6 +2036,35 @@ export default function App() {
                     distributionStarted: true,
                     distributionCompleted: true,
                     revealedCount: prev.deck.length,
+                  }
+                : prev
+            );
+            setScreen('complete');
+          }}
+          onAbortGame={() => setScreen('home')}
+        />
+      ) : screen === 'free-pick' && activeSession ? (
+        <RoleFreePickScreen
+          deck={activeSession.deck}
+          playerNames={activeSession.playerNames}
+          scenarioId={activeSession.scenarioId}
+          scenarioName={activeSession.scenarioName}
+          tierLabel={activeSession.tierLabel}
+          customBankRoles={customBankRoles}
+          visualTheme={preferences.cardVisualTheme}
+          revealMode={activeSession.revealMode}
+          preferences={preferences}
+          onComplete={(finalDeck) => {
+            moveScenarioToTop(activeSession.scenarioId);
+            setActiveSession((prev) =>
+              prev
+                ? {
+                    ...prev,
+                    deck: finalDeck,
+                    distributionStarted: true,
+                    distributionCompleted: true,
+                    revealedCount: finalDeck.length,
+                    dealMode: 'free-pick',
                   }
                 : prev
             );
@@ -2139,7 +2181,7 @@ export default function App() {
           onResumeActiveTools={() => {
             if (activeSession && activeSession.distributionCompleted === false) {
               if (activeSession.distributionStarted || (activeSession.revealedCount ?? 0) > 0) {
-                setScreen('reveal');
+                setScreen(activeSession.dealMode === 'free-pick' ? 'free-pick' : 'reveal');
               } else {
                 setScreen('ready');
               }

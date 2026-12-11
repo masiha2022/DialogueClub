@@ -7,6 +7,7 @@ import {
   Check,
   Eye,
   EyeOff,
+  LayoutGrid,
   MessageCircle,
   MessageCircleMore,
   MessageSquare,
@@ -73,6 +74,8 @@ interface ModeratorReadyScreenProps {
   isDark?: boolean;
   hapticEnabled?: boolean;
   onStartReveal: () => void;
+  /** Face-down cards on table; each player picks one */
+  onStartFreePick?: () => void;
   onCompleteSmsDistribution: () => void;
   onReshuffle: () => void;
   onOpenRules: () => void;
@@ -96,6 +99,7 @@ export const ModeratorReadyScreen: React.FC<ModeratorReadyScreenProps> = ({
   isDark = true,
   hapticEnabled = true,
   onStartReveal,
+  onStartFreePick,
   onCompleteSmsDistribution,
   onReshuffle,
   onOpenRules,
@@ -660,8 +664,22 @@ const buildRoleMessageText = (item: AssignedPlayerRole): string => {
             }}
           >
             <Play className="w-5 h-5 fill-slate-950" />
-            <span>توزیع نقش</span>
+            <span>توزیع نقش (نفر‌به‌نفر)</span>
           </button>
+
+          {onStartFreePick && (
+            <button
+              type="button"
+              onClick={() => {
+                triggerHaptic('confirm', hapticEnabled);
+                onStartFreePick();
+              }}
+              className="w-full min-h-12 rounded-2xl border-2 border-amber-500/50 bg-amber-500/12 hover:bg-amber-500/20 active:scale-[0.98] text-amber-900 dark:text-amber-200 font-extrabold text-sm sm:text-base flex items-center justify-center gap-2.5 transition-all cursor-pointer"
+            >
+              <LayoutGrid className="w-5 h-5" />
+              <span>انتخاب کارت توسط بازیکن</span>
+            </button>
+          )}
 
           <button
             type="button"

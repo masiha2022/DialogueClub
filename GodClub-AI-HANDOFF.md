@@ -169,6 +169,22 @@ GodClub/
 - بیلد/ریسک: صفر — فقط مستندات و ابزار کمکی؛ هیچ منطق runtime تغییر نکرده
 - اولویت بعدی پیشنهادی: (۱) تست واقعی SMS و تکمیل `docs/SMS-TEST.md` (۲) تثبیت lazy/Suspense در App.tsx (۳) keyboard-safe سراسری مودال‌ها (۴) Keystore فقط Secrets
 
+### 2026-12-11 (Free-pick role distribution)
+
+- تغییرات:
+  - حالت جدید توزیع حضوری: **انتخاب کارت توسط بازیکن** (`dealMode: 'free-pick'`)
+  - صفحه `RoleFreePickScreen`: کارت‌های رو به پایین روی میز؛ هر بازیکن (به ترتیب صندلی) یک کارت انتخاب می‌کند، نقش را خصوصی می‌بیند (tap/hold)، سپس پنهان و تحویل نفر بعد
+  - دکمه «انتخاب کارت توسط بازیکن» در صفحه آماده توزیع (`ModeratorReadyScreen`)
+  - مسیر `AppScreen = 'free-pick'` + قفل دکمه بازگشت هنگام توزیع
+  - پس از اتمام، `deck` نهایی با نقش واقعی هر صندلی به پنل گرداننده می‌رود
+- فایل‌های اصلی:
+  - `src/components/screens/RoleFreePickScreen.tsx` (جدید)
+  - `src/components/screens/ModeratorReadyScreen.tsx`
+  - `src/App.tsx`
+  - `src/types/game.ts` (`RoleDealMode`, `dealMode`, `free-pick`)
+- بیلد/ریسک: تست روی موبایل برای لمس نگه‌داشتن (hold) و چیدمان ۱۰–۱۵ کارت؛ لغو با نگه‌داشتن دکمه X
+- اولویت بعدی پیشنهادی: (۱) تست واقعی free-pick روی میز (۲) ماتریس SMS (۳) VirtualList اعضا
+
 ### 2026-12-11 (Wave-3: integrations + keyboard + SMS docs)
 
 - تغییرات:
