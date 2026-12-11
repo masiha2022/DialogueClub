@@ -326,7 +326,7 @@ export const LastMoveCardRevealModal: React.FC<LastMoveCardRevealModalProps> = (
 
   return (
     <div
-      className="fixed inset-0 z-50 flex flex-col px-4 pt-safe-page py-5 pb-safe sm:px-6 sm:py-8 select-none overflow-y-auto transition-colors"
+      className="fixed inset-0 z-50 flex flex-col px-4 pt-safe-page py-5 pb-safe sm:px-6 sm:py-8 select-none overflow-y-auto transition-colors keyboard-scroll-pad"
       style={{ background: stageBackground }}
     >
       {/* Top quiet header matching RoleRevealScreen */}
@@ -603,7 +603,7 @@ export const LastMoveCardRevealModal: React.FC<LastMoveCardRevealModalProps> = (
                     onUndoToDeck();
                     onClose();
                   }}
-                  className="min-h-14 px-4 rounded-2xl border border-slate-300 dark:border-white/18 bg-white/85 dark:bg-black/40 hover:bg-white dark:hover:bg-black/60 text-slate-800 dark:text-slate-100 font-bold text-xs sm:text-sm inline-flex items-center gap-1.5 cursor-pointer shrink-0 whitespace-nowrap"
+                  className="pb-keyboard-safe min-h-14 px-4 rounded-2xl border border-slate-300 dark:border-white/18 bg-white/85 dark:bg-black/40 hover:bg-white dark:hover:bg-black/60 text-slate-800 dark:text-slate-100 font-bold text-xs sm:text-sm inline-flex items-center gap-1.5 cursor-pointer shrink-0 whitespace-nowrap"
                   title="برگرداندن این کارت به دسته"
                 >
                   <RotateCcw className="w-4 h-4" />

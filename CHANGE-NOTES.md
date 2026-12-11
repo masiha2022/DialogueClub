@@ -1,40 +1,39 @@
-# Wave: SMS mode UI + Keystore Secrets + VERSION sync — 2026-12-11
+# Wave B partial delivery — 2026-12-11
 
-## ۱) UI فلگ `smsDeliveryMode` (تنظیمات → سیستم)
+## انجام‌شده در این بسته
 
-فایل: `src/components/modals/CustomizationModal.tsx`
+1. **ادغام VirtualList در CafeMembersScreen**  
+   لیست اصلی اعضا از `map` کامل به `MembersDetailedVirtualList` منتقل شد.
 
-- بخش «نحوه ارسال پیامک نقش» با سه دکمه: **خودکار / مستقیم / Composer**
-- توضیح یک‌خطی زیر عنوان
-- ذخیره با `setSmsDeliveryMode` (همان مسیر موجود در `mobileSms.ts`)
-- بازخورد کوتاه در نوار وضعیت تنظیمات
+2. **TransactionsVirtualList**  
+   کامپوننت آماده برای تاریخچه تراکنش‌های عضو.
 
-## ۲) Keystore فقط از GitHub Secrets
+3. **useCafeMembersPersistence**  
+   هوک اسکفولد برای hydrate/save/flush IDB بدون بازنویسی یک‌باره App.
 
-فایل: `.github/workflows/build-android.yml`
+4. **LastMoveCardRevealModal**  
+   `keyboard-scroll-pad` / `pb-keyboard-safe` اضافه شد.
 
-- رمز و alias دیگر hardcode نیستند (`godclub2026` حذف شد)
-- Secrets لازم:
-  - `ANDROID_KEYSTORE_BASE64`
-  - `ANDROID_KEYSTORE_PASSWORD`
-  - `ANDROID_KEY_ALIAS`
-  - `ANDROID_KEY_PASSWORD`
-- اگر secret نباشد بیلد fail می‌شود (دیگر keystore یک‌بارمصرف ساخته نمی‌شود)
-- keystore بعد از بیلد از workspace پاک می‌شود
+5. **مستند پیشرفت**  
+   `docs/WAVE-B-PROGRESS.md`
 
-## ۳) نسخه یکپارچه `VERSION` ↔ Android ↔ package.json
+## فایل‌ها
 
-فایل‌ها:
-- `scripts/patch-android.mjs` — همگام‌سازی `package.json.version` با `VERSION`
-- workflow — قدم «Sync version from VERSION file» قبل از بیلد
+```
+src/components/screens/CafeMembersScreen.tsx          (جایگزین)
+src/components/members/MembersDetailedVirtualList.tsx (کپی مرجع)
+src/components/members/VirtualWindow.tsx              (کپی مرجع)
+src/components/members/TransactionsVirtualList.tsx    (جدید)
+src/components/modals/LastMoveCardRevealModal.tsx     (جایگزین)
+src/hooks/useCafeMembersPersistence.ts                (جدید)
+src/utils/cafeMembersStore.ts                         (کپی مرجع — اگر در ریپو هست نیازی نیست)
+docs/WAVE-B-PROGRESS.md
+```
 
-منبع حقیقت: فایل ریشه `VERSION`  
-`versionCode = major*10000 + minor*100 + patch`
+## عمداً در این wave کامل نشد
 
-## مستندات
+- شکستن کامل CustomizationModal به زیرتب‌ها
+- جداسازی کامل state بازی از کافه در App.tsx
+- استخراج JSX ردیف عضو به فایل جدا (هنوز داخل renderRow است)
 
-`docs/ANDROID-SIGNING.md` — راهنمای secrets و version
-
-## نصب در ریپو
-
-مسیرها را حفظ کنید و فایل‌ها را جایگزین کنید. سپس Secrets را در GitHub تنظیم کنید و یک `workflow_dispatch` بزنید.
+این‌ها را می‌توان در موج B.2 بدون توقف محصول انجام داد.

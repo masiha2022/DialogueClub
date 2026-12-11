@@ -35,6 +35,7 @@ import {
 import { MemberLobbyChip } from '../members/MemberLobbyChip';
 import { DuplicateMembersHint } from '../members/DuplicateMembersHint';
 import { MembersSearchBar } from '../members/MembersSearchBar';
+import { MembersDetailedVirtualList } from '../members/MembersDetailedVirtualList';
 import { buildPortraitAvatarDataUrl } from '../../data/defaultCafeMembers';
 import {
   BaristaMessageMethod,
@@ -1959,8 +1960,10 @@ export const CafeMembersScreen: React.FC<CafeMembersScreenProps> = ({
                 </button>
               </div>
             )}
-              <div className="divide-y divide-slate-200 dark:divide-white/8 max-h-[min(70dvh,560px)] overflow-y-auto overscroll-contain [content-visibility:auto]">
-                {visibleMembers.map((member, idx) => {
+              <MembersDetailedVirtualList
+                members={visibleMembers}
+                rowHeight={isMinimalView ? 64 : 92}
+                renderRow={(member, idx) => {
                   const isInLobby = lobbyMemberIds.has(member.id);
                   const hasValidBirthDate = Boolean(parseBirthDate(member.birthDate));
                   const memberPhones = getMemberPhones(member);
@@ -2189,8 +2192,8 @@ export const CafeMembersScreen: React.FC<CafeMembersScreenProps> = ({
                       </div>
                     </div>
                   );
-                })}
-              </div>
+                }}
+              />
               </>
             );
           })()}
