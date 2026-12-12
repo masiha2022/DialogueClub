@@ -37,6 +37,7 @@ import {
   playConfirmClickSound,
   unlockAudioContext,
 } from '../../utils/soundEngine';
+import { getFreePickGridLayout } from '../../utils/freePickGrid';
 import { RoleIcon } from '../RoleIcon';
 
 type Phase = 'table' | 'reveal';
@@ -113,37 +114,10 @@ export const RoleFreePickScreen: React.FC<RoleFreePickScreenProps> = ({
   const isDark = preferences.themeMode !== 'light';
   const stageBackground = getScenarioStageBackground(resolvedTheme, isDark);
 
-  /**
-   * Compute optimal grid so cards are as large as possible.
-   * Prefer fewer columns when count is small so each card fills more space.
-   */
-  const { gridColsClass, cardMaxWidth } = useMemo(() => {
-    let cols: number;
-    if (total <= 4) cols = 2;
-    else if (total <= 6) cols = 3;
-    else if (total <= 9) cols = 3;
-    else if (total <= 12) cols = 4;
-    else if (total <= 16) cols = 4;
-    else cols = 5;
-
-    const classMap: Record<number, string> = {
-      2: 'grid-cols-2',
-      3: 'grid-cols-3',
-      4: 'grid-cols-4',
-      5: 'grid-cols-5',
-    };
-
-    const maxW =
-      total <= 4 ? 'max-w-[11rem] sm:max-w-[13rem]' :
-      total <= 6 ? 'max-w-[9.5rem] sm:max-w-[11rem]' :
-      total <= 9 ? 'max-w-[8.5rem] sm:max-w-[10rem]' :
-      'max-w-none';
-
-    return {
-      gridColsClass: classMap[cols] ?? 'grid-cols-4',
-      cardMaxWidth: maxW,
-    };
-  }, [total]);
+  const { gridColsClass, cardMaxWidth, tableMaxWidth } = useMemo(
+    () => getFreePickGridLayout(total),
+    [total]
+  );
 
   const handlePickCard = (cardIndex: number) => {
     if (phase !== 'table' || allClaimed) return;
@@ -363,7 +337,7 @@ export const RoleFreePickScreen: React.FC<RoleFreePickScreenProps> = ({
             initial={{ opacity: 0.6, scale: 0.97 }}
             animate={{ opacity: 1, scale: 1 }}
             transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
-            className={`grid ${gridColsClass} gap-2.5 sm:gap-3 max-w-2xl mx-auto justify-items-center`}
+            className={`grid ${gridColsClass} gap-2.5 sm:gap-3 ${tableMaxWidth} w-full mx-auto justify-items-center`}
           >
             {deck.map((_, cardIndex) => {
               const claimedBy = claimedByCard[cardIndex];
