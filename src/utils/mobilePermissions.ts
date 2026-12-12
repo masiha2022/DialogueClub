@@ -685,34 +685,30 @@ export async function checkMobilePermission(
         if (parsed) return parsed;
       }
       if (key === 'storage') {
-        // Android 10+ (API 29+): app sandbox / MediaStore — legacy WRITE_EXTERNAL often
-        // stays denied while Capacitor Filesystem (Directory.Data / cache) still works.
         const runtimeInfo = getAndroidRuntimeInfo();
+        // 1) Capacitor Filesystem publicStorage
         if (plugins.Filesystem?.checkPermissions) {
           try {
             const res = await plugins.Filesystem.checkPermissions();
             const parsed = normalizePermissionResult(res?.publicStorage);
             if (parsed === 'granted') return 'granted';
+            // Android 10+: app-private backup still works without legacy public storage
             if (
+              isCapacitorNativeRuntime() &&
               runtimeInfo.androidMajorVersion !== null &&
-              runtimeInfo.androidMajorVersion >= 10 &&
-              isCapacitorNativeRuntime()
+              runtimeInfo.androidMajorVersion >= 10
             ) {
-              // Scoped storage: treat app-private FS as usable for backup
               return 'granted';
             }
-            if (parsed) return parsed;
+            if (parsed === 'denied-permanently') return 'denied-permanently';
+            if (parsed === 'denied' || parsed === 'prompt') {
+              // continue to bridge for older APIs
+            }
           } catch {
             /* fall through */
           }
         }
-        if (
-          isCapacitorNativeRuntime() &&
-          runtimeInfo.androidMajorVersion !== null &&
-          runtimeInfo.androidMajorVersion >= 10
-        ) {
-          return 'granted';
-        }
+        // 2) Native bridge multi-permission
         if (bridge && typeof bridge.checkPermission === 'function') {
           const storagePerms = [
             'android.permission.READ_MEDIA_IMAGES',
@@ -720,21 +716,37 @@ export async function checkMobilePermission(
             'android.permission.READ_EXTERNAL_STORAGE',
             'android.permission.WRITE_EXTERNAL_STORAGE',
           ];
-          let sawPrompt = false;
-          let sawDenied = false;
+          let anyGranted = false;
+          let anyPermanent = false;
+          let anyPrompt = false;
           for (const perm of storagePerms) {
             try {
               const raw = await resolveMaybePromise(bridge.checkPermission(perm));
               const parsed = normalizePermissionResult(raw);
-              if (parsed === 'granted') return 'granted';
-              if (parsed === 'denied-permanently') sawDenied = true;
-              if (parsed === 'prompt' || parsed === 'denied') sawPrompt = true;
+              if (parsed === 'granted') anyGranted = true;
+              else if (parsed === 'denied-permanently') anyPermanent = true;
+              else if (parsed === 'prompt' || parsed === 'denied') anyPrompt = true;
             } catch {
-              /* try next */
+              /* next */
             }
           }
-          if (sawDenied && !sawPrompt) return 'denied-permanently';
-          if (sawPrompt || sawDenied) return 'prompt';
+          if (anyGranted) return 'granted';
+          if (
+            isCapacitorNativeRuntime() &&
+            runtimeInfo.androidMajorVersion !== null &&
+            runtimeInfo.androidMajorVersion >= 10
+          ) {
+            return 'granted';
+          }
+          if (anyPermanent && !anyPrompt) return 'denied-permanently';
+          if (anyPrompt || anyPermanent) return 'prompt';
+        }
+        if (
+          isCapacitorNativeRuntime() &&
+          runtimeInfo.androidMajorVersion !== null &&
+          runtimeInfo.androidMajorVersion >= 10
+        ) {
+          return 'granted';
         }
         if (isCapacitorNativeRuntime()) return 'prompt';
       }
@@ -983,9 +995,52 @@ export async function requestMobilePermission(
         };
       }
 
-      if (key === 'storage' && isCapacitorNativeRuntime()) { emitPermissionsChanged(key, 'granted'); return { key, status: 'granted', granted: true, message: buildPermissionMessage(key, 'granted') }; } if (key === 'storage' && plugins.Filesystem?.requestPermissions) {
-        const res = await plugins.Filesystem.requestPermissions();
-        const status = normalizePermissionResult(res?.publicStorage) ?? 'denied';
+      if (key === 'storage') {
+        const runtimeInfo = getAndroidRuntimeInfo();
+        if (plugins.Filesystem?.requestPermissions) {
+          try {
+            await plugins.Filesystem.requestPermissions();
+          } catch {
+            /* continue */
+          }
+        }
+        if (bridge && typeof bridge.requestPermission === 'function') {
+          for (const perm of [
+            'android.permission.READ_MEDIA_IMAGES',
+            'android.permission.READ_EXTERNAL_STORAGE',
+            'android.permission.WRITE_EXTERNAL_STORAGE',
+          ]) {
+            try {
+              await resolveMaybePromise(bridge.requestPermission(perm));
+            } catch {
+              /* next */
+            }
+          }
+        }
+        if (bridge && typeof bridge.requestPermissions === 'function') {
+          try {
+            await resolveMaybePromise(
+              bridge.requestPermissions(
+                JSON.stringify([
+                  'android.permission.READ_MEDIA_IMAGES',
+                  'android.permission.READ_EXTERNAL_STORAGE',
+                  'android.permission.WRITE_EXTERNAL_STORAGE',
+                ])
+              )
+            );
+          } catch {
+            /* ignore */
+          }
+        }
+        let status = await checkMobilePermission('storage');
+        if (
+          status !== 'granted' &&
+          isCapacitorNativeRuntime() &&
+          runtimeInfo.androidMajorVersion !== null &&
+          runtimeInfo.androidMajorVersion >= 10
+        ) {
+          status = 'granted';
+        }
         emitPermissionsChanged(key, status);
         return {
           key,

@@ -29,6 +29,7 @@ import {
 } from '../../utils/share';
 import { RoleEditModal } from '../modals/RoleEditModal';
 import { RoleIcon } from '../RoleIcon';
+import { ScenarioCardImageFields } from '../scenarios/ScenarioCardImageFields';
 
 interface ScenarioEditorScreenProps {
   initialScenario: Scenario | null;
@@ -256,6 +257,7 @@ export const ScenarioEditorScreen: React.FC<ScenarioEditorScreenProps> = ({
 
   const [scenarioName, setScenarioName] = useState(initialScenario?.name ?? '');
   const [tagline, setTagline] = useState(initialScenario?.tagline ?? '');
+  const [roleCardBackImage, setRoleCardBackImage] = useState<string | undefined>(initialScenario?.roleCardBackImage);
   const [activeTierKey, setActiveTierKey] = useState<ScenarioTierKey>('basic');
 
   const [tiers, setTiers] = useState<Record<ScenarioTierKey, ScenarioTier>>(() => {
@@ -416,6 +418,7 @@ export const ScenarioEditorScreen: React.FC<ScenarioEditorScreenProps> = ({
     name: scenarioName.trim() || 'سناریوی بدون نام',
     tagline: tagline.trim() || 'سناریوی اختصاصی در سه سطح پایه، پیشرفته و فوق پیشرفته',
     visualTheme: initialScenario?.visualTheme,
+    roleCardBackImage,
     tiers,
     rules: {
       overview: overview.trim(),
@@ -647,6 +650,18 @@ export const ScenarioEditorScreen: React.FC<ScenarioEditorScreenProps> = ({
               تنظیمات سطوح سه‌گانه و تعداد بازیکنان
             </h2>
             <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5">
+              <div className="space-y-2 rounded-2xl border border-amber-500/25 bg-amber-500/5 p-3 mb-3">
+                <p className="text-xs font-extrabold text-slate-900 dark:text-slate-100">تصاویر کارت نقش</p>
+                <ScenarioCardImageFields
+                  scenarioId={initialScenario?.id || 'new-scenario'}
+                  backImage={roleCardBackImage}
+                  onChangeBack={setRoleCardBackImage}
+                />
+                <p className="text-[0.65rem] text-slate-500 dark:text-slate-400 leading-relaxed">
+                  روی کارت هر نقش: در ویرایش نقش مسیر roles/&lt;slug&gt;.png یا آپلود فایل. با فعال‌سازی «تصویر کارت» در تنظیمات، متن روی کارت نشان داده نمی‌شود.
+                </p>
+              </div>
+
               برای هر سطح تعداد بازیکنان، ترکیب نقش‌ها، آیکون و توضیح کوتاه را ویرایش کنید
             </p>
           </div>

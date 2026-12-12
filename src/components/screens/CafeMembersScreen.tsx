@@ -173,6 +173,7 @@ interface CafeMembersScreenProps {
   memberContactMethod?: MemberContactMethod;
   membersViewMode?: MembersViewMode;
   onMembersViewModeChange?: (mode: MembersViewMode) => void;
+  onSettleMemberAccount?: (memberId: string) => void;
   onAddMemberTransaction?: (
     memberId: string,
     tx: {
@@ -218,6 +219,7 @@ export const CafeMembersScreen: React.FC<CafeMembersScreenProps> = ({
   membersViewMode,
   onMembersViewModeChange,
   onAddMemberTransaction,
+  onSettleMemberAccount,
   onAddMember,
   onImportMembers,
   onUpdateMember,
@@ -2679,20 +2681,24 @@ export const CafeMembersScreen: React.FC<CafeMembersScreenProps> = ({
                           : 'تسویه (۰ تومان)'}
                       </span>
 
-                      {balance < 0 && onAddMemberTransaction && (
+                      {balance !== 0 && (onSettleMemberAccount || onAddMemberTransaction) && (
                         <button
                           type="button"
                           onClick={() => {
                             triggerHaptic('confirm', hapticEnabled);
-                            onAddMemberTransaction(liveEditingMember.id, {
-                              type: 'payment',
-                              amount: Math.abs(balance),
-                              note: 'تسویه کامل حساب',
-                            });
+                            if (onSettleMemberAccount) {
+                              onSettleMemberAccount(liveEditingMember.id);
+                            } else if (onAddMemberTransaction) {
+                              onAddMemberTransaction(liveEditingMember.id, {
+                                type: balance < 0 ? 'payment' : 'charge',
+                                amount: balance < 0 ? Math.abs(balance) : -Math.abs(balance),
+                                note: 'تسویه کامل حساب',
+                              });
+                            }
                           }}
                           className="min-h-7 px-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[0.6875rem] font-extrabold cursor-pointer whitespace-nowrap"
                         >
-                          تسویه کامل
+                          تسویه و پاک‌سازی فیش
                         </button>
                       )}
                     </div>

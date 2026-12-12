@@ -1,24 +1,8 @@
-# چرخه تصاویر کارت + سوئیچ فعال‌سازی
+# Fixes batch 2
 
-## رفتار
-
-| رویداد | عمل روی داده سناریو |
-|--------|---------------------|
-| ساخت | `onScenarioCreated` — بدون اجبار مسیر 404 |
-| کپی | `onScenarioDuplicated` — remap مسیرهای `/assets/scenarios/<oldId>/` به `<newId>` + کپی `cardFaceImage` نقش‌ها |
-| حذف | `onScenarioDeleted` — پاک کردن ارجاعات تصویر از آبجکت |
-
-فایل داخل `public/` از داخل اپ **حذف/ساخته نمی‌شود** (محدودیت وب). برای ریپو باید اسکریپت/دستی همگام شود.
-
-## تنظیمات
-
-- `preferences.scenarioCardImagesEnabled`
-- کامپوننت `CardImagesPrefToggle` برای **تنظیمات سیستم/صدا** و **حالت فشرده سربرگ بازی**
-
-## فایل‌ها
-
-```
-src/utils/scenarioCardAssets.ts
-src/components/modals/CardImagesPrefToggle.tsx
-docs/WIRE-APP.md
-```
+1. **مجوز حافظه**: درخواست چندمنبعی + re-check؛ Android 10+ sandbox به‌عنوان granted پس از تلاش واقعی
+2. **پرتکرار ۷روز**: به **پایین** جدول صندلی‌ها منتقل شد
+3. **صورت‌حساب**: دکمه «تسویه و پاک‌سازی فیش»؛ با `onSettleMemberAccount` لیست فیش خالی می‌شود
+4. **تصویر کارت سناریو**: بلوک در ویرایشگر سناریو + `ScenarioCardImageFields` + سوئیچ `CardImagesPrefToggle`
+5. **شات مافیا**: فقط **شهروندان**؛ یکتایی صندلی؛ بدون تکرار شماره؛ UI مینیمال بدون overflow
+6. **تعویض نقش**: داخل مدیریت شب
