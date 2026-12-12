@@ -26,6 +26,10 @@ import {
   resolveScenarioVisualTheme,
 } from '../../utils/scenarioTheme';
 import {
+  resolveCardBackSrc,
+  resolveCardFaceSrc,
+} from '../../utils/scenarioCardAssets';
+import {
   playCardFlipSound,
   playConfirmClickSound,
   unlockAudioContext,
@@ -36,6 +40,8 @@ interface RoleRevealScreenProps {
   deck: AssignedPlayerRole[];
   scenarioId?: string;
   scenarioName: string;
+  /** Optional shared card-back image for this scenario */
+  roleCardBackImage?: string;
   tierLabel: string;
   customBankRoles?: RoleBankItem[];
   visualTheme?: ScenarioVisualThemeId;
@@ -53,6 +59,7 @@ export const RoleRevealScreen: React.FC<RoleRevealScreenProps> = ({
   deck,
   scenarioId,
   scenarioName,
+  roleCardBackImage,
   tierLabel,
   customBankRoles = [],
   visualTheme,
@@ -76,6 +83,8 @@ export const RoleRevealScreen: React.FC<RoleRevealScreenProps> = ({
   const [holdRevealProgress, setHoldRevealProgress] = useState(0);
   const holdRevealTimerRef = useRef<number | null>(null);
   const holdRevealStartRef = useRef<number>(0);
+  const [faceImgFailed, setFaceImgFailed] = useState(false);
+  const [backImgFailed, setBackImgFailed] = useState(false);
 
   const onCompleteRef = useRef(onComplete);
   onCompleteRef.current = onComplete;
@@ -106,6 +115,11 @@ export const RoleRevealScreen: React.FC<RoleRevealScreenProps> = ({
       }
     };
   }, []);
+
+  useEffect(() => {
+    setFaceImgFailed(false);
+    setBackImgFailed(false);
+  }, [currentIndex, scenarioId, roleCardBackImage]);
 
   const advanceToNextPlayer = () => {
     if (currentIndex >= totalPlayers - 1) {
@@ -247,6 +261,14 @@ export const RoleRevealScreen: React.FC<RoleRevealScreenProps> = ({
   const borderTint = hexToRgba(readableColor, 0.52);
   const teamLabel = getRoleTeamLabel(inferRoleTeam(role));
   const cardMeta = resolveRoleCardMeta(role, scenarioId, scenarioName, customBankRoles);
+  const sid = scenarioId || '';
+  const roleWithFace = role as typeof role & { cardFaceImage?: string };
+  const cardFaceSrc = sid
+    ? resolveCardFaceSrc({ enabled: true, scenarioId: sid, role: roleWithFace })
+    : roleWithFace.cardFaceImage || null;
+  const cardBackSrc = sid
+    ? resolveCardBackSrc({ enabled: true, scenarioId: sid, scenarioBack: roleCardBackImage })
+    : roleCardBackImage || null;
 
   return (
     <div
@@ -322,15 +344,34 @@ export const RoleRevealScreen: React.FC<RoleRevealScreenProps> = ({
                       : `0 20px 50px -18px ${themeGlowStrong}`,
                   }}
                 >
-                  {/* Theme texture overlay */}
-                  <div
-                    aria-hidden="true"
-                    className="pointer-events-none absolute inset-0"
-                    style={{
-                      backgroundImage: patternBackground,
-                      backgroundSize: patternSize,
-                    }}
-                  />
+                  {/* Custom card-back image when available */}
+                  {cardBackSrc && !backImgFailed ? (
+                    <img
+                      src={cardBackSrc}
+                      alt=""
+                      className="pointer-events-none absolute inset-0 w-full h-full object-cover"
+                      onError={() => setBackImgFailed(true)}
+                    />
+                  ) : (
+                    <>
+                      {/* Theme texture overlay */}
+                      <div
+                        aria-hidden="true"
+                        className="pointer-events-none absolute inset-0"
+                        style={{
+                          backgroundImage: patternBackground,
+                          backgroundSize: patternSize,
+                        }}
+                      />
+                      <div
+                        aria-hidden="true"
+                        className="pointer-events-none absolute inset-0"
+                        style={{
+                          background: `radial-gradient(circle at 50% 44%, ${themeGlowSoft} 0%, transparent 66%)`,
+                        }}
+                      />
+                    </>
+                  )}
 
                   {/* Ornamental double border & corner accents */}
                   <div
@@ -342,13 +383,6 @@ export const RoleRevealScreen: React.FC<RoleRevealScreenProps> = ({
                     aria-hidden="true"
                     className="pointer-events-none absolute inset-4.5 rounded-xl border border-dashed"
                     style={{ borderColor: hexToRgba(themeConfig.secondaryHex, isDark ? 0.3 : 0.22) }}
-                  />
-                  <div
-                    aria-hidden="true"
-                    className="pointer-events-none absolute inset-0"
-                    style={{
-                      background: `radial-gradient(circle at 50% 44%, ${themeGlowSoft} 0%, transparent 66%)`,
-                    }}
                   />
 
                   {revealMode === 'hold' && holdRevealProgress > 0 && (
@@ -499,22 +533,35 @@ export const RoleRevealScreen: React.FC<RoleRevealScreenProps> = ({
                         </div>
                       )}
 
-                      {/* 3. آیکون */}
-                      <div
-                        className="relative z-10 w-20 h-20 rounded-2xl flex items-center justify-center mb-3.5"
-                        style={{
-                          backgroundColor: glowSoft,
-                          border: `1.5px solid ${borderTint}`,
-                          boxShadow: `0 0 32px ${glowSoft}`,
-                        }}
-                      >
-                        <RoleIcon
-                          name={role.icon}
-                          className="w-10 h-10"
-                          style={{ color: readableColor }}
-                          strokeWidth={1.9}
-                        />
-                      </div>
+                      {/* 3. تصویر کارت نقش یا آیکون */}
+                      {cardFaceSrc && !faceImgFailed ? (
+                        <div className="relative z-10 w-[min(72%,11rem)] aspect-[3/4] max-h-44 rounded-2xl overflow-hidden mb-3.5 border shadow-md"
+                          style={{ borderColor: borderTint, boxShadow: `0 0 28px ${glowSoft}` }}
+                        >
+                          <img
+                            src={cardFaceSrc}
+                            alt={role.name}
+                            className="w-full h-full object-cover"
+                            onError={() => setFaceImgFailed(true)}
+                          />
+                        </div>
+                      ) : (
+                        <div
+                          className="relative z-10 w-20 h-20 rounded-2xl flex items-center justify-center mb-3.5"
+                          style={{
+                            backgroundColor: glowSoft,
+                            border: `1.5px solid ${borderTint}`,
+                            boxShadow: `0 0 32px ${glowSoft}`,
+                          }}
+                        >
+                          <RoleIcon
+                            name={role.icon}
+                            className="w-10 h-10"
+                            style={{ color: readableColor }}
+                            strokeWidth={1.9}
+                          />
+                        </div>
+                      )}
 
                       {/* 4. توضیحات نقش */}
                       <p

@@ -2010,6 +2010,9 @@ export default function App() {
           deck={activeSession.deck}
           scenarioId={activeSession.scenarioId}
           scenarioName={activeSession.scenarioName}
+          roleCardBackImage={
+            scenarios.find((s) => s.id === activeSession.scenarioId)?.roleCardBackImage
+          }
           tierLabel={activeSession.tierLabel}
           customBankRoles={customBankRoles}
           visualTheme={preferences.cardVisualTheme}
@@ -2049,6 +2052,9 @@ export default function App() {
           playerNames={activeSession.playerNames}
           scenarioId={activeSession.scenarioId}
           scenarioName={activeSession.scenarioName}
+          roleCardBackImage={
+            scenarios.find((s) => s.id === activeSession.scenarioId)?.roleCardBackImage
+          }
           tierLabel={activeSession.tierLabel}
           customBankRoles={customBankRoles}
           visualTheme={preferences.cardVisualTheme}

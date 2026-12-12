@@ -33,6 +33,10 @@ import {
   resolveScenarioVisualTheme,
 } from '../../utils/scenarioTheme';
 import {
+  resolveCardBackSrc,
+  resolveCardFaceSrc,
+} from '../../utils/scenarioCardAssets';
+import {
   playCardFlipSound,
   playConfirmClickSound,
   unlockAudioContext,
@@ -48,6 +52,7 @@ interface RoleFreePickScreenProps {
   playerNames: string[];
   scenarioId?: string;
   scenarioName: string;
+  roleCardBackImage?: string;
   tierLabel: string;
   customBankRoles?: RoleBankItem[];
   visualTheme?: ScenarioVisualThemeId;
@@ -73,6 +78,7 @@ export const RoleFreePickScreen: React.FC<RoleFreePickScreenProps> = ({
   playerNames,
   scenarioId,
   scenarioName,
+  roleCardBackImage,
   tierLabel,
   customBankRoles = [],
   visualTheme,
@@ -88,6 +94,8 @@ export const RoleFreePickScreen: React.FC<RoleFreePickScreenProps> = ({
   const [pickedRoles, setPickedRoles] = useState<Array<RoleDefinition | null>>(() =>
     Array.from({ length: total }, () => null)
   );
+  const [faceImgFailed, setFaceImgFailed] = useState(false);
+  const [backImgFailed, setBackImgFailed] = useState(false);
   const [phase, setPhase] = useState<Phase>('table');
   const [activeCardIndex, setActiveCardIndex] = useState<number | null>(null);
   const [isRoleVisible, setIsRoleVisible] = useState(false);
@@ -106,6 +114,10 @@ export const RoleFreePickScreen: React.FC<RoleFreePickScreenProps> = ({
 
   const activeRole =
     activeCardIndex !== null ? deck[activeCardIndex]?.role : null;
+
+  useEffect(() => {
+    setFaceImgFailed(false);
+  }, [activeCardIndex]);
 
   const resolvedTheme = resolveScenarioVisualTheme(
     visualTheme ?? preferences.cardVisualTheme,
@@ -177,6 +189,11 @@ export const RoleFreePickScreen: React.FC<RoleFreePickScreenProps> = ({
     const team = inferRoleTeam(activeRole);
     const roleColor = getReadableRoleColor(activeRole.color, isDark);
     const cardTheme = randomCardThemes[activeCardIndex % randomCardThemes.length];
+    const sid = scenarioId || '';
+    const roleWithFace = activeRole as RoleDefinition & { cardFaceImage?: string };
+    const cardFaceSrc = sid
+      ? resolveCardFaceSrc({ enabled: true, scenarioId: sid, role: roleWithFace })
+      : roleWithFace.cardFaceImage || null;
 
     return (
       <div
@@ -232,20 +249,34 @@ export const RoleFreePickScreen: React.FC<RoleFreePickScreenProps> = ({
                 }}
               />
               <div className="relative z-10 h-full flex flex-col items-center justify-center gap-3 p-6">
-                <div
-                  className="w-20 h-20 rounded-2xl flex items-center justify-center border"
-                  style={{
-                    backgroundColor: hexToRgba(roleColor, 0.18),
-                    borderColor: hexToRgba(roleColor, 0.45),
-                  }}
-                >
-                  <RoleIcon
-                    name={activeRole.icon}
-                    className="w-11 h-11"
-                    style={{ color: roleColor }}
-                    strokeWidth={1.9}
-                  />
-                </div>
+                {cardFaceSrc && !faceImgFailed ? (
+                  <div
+                    className="w-[min(70%,12rem)] aspect-[3/4] max-h-48 rounded-2xl overflow-hidden border shadow-md"
+                    style={{ borderColor: hexToRgba(roleColor, 0.45) }}
+                  >
+                    <img
+                      src={cardFaceSrc}
+                      alt={activeRole.name}
+                      className="w-full h-full object-cover"
+                      onError={() => setFaceImgFailed(true)}
+                    />
+                  </div>
+                ) : (
+                  <div
+                    className="w-20 h-20 rounded-2xl flex items-center justify-center border"
+                    style={{
+                      backgroundColor: hexToRgba(roleColor, 0.18),
+                      borderColor: hexToRgba(roleColor, 0.45),
+                    }}
+                  >
+                    <RoleIcon
+                      name={activeRole.icon}
+                      className="w-11 h-11"
+                      style={{ color: roleColor }}
+                      strokeWidth={1.9}
+                    />
+                  </div>
+                )}
                 <h2
                   className={`font-black text-center ${
                     preferences.largeRevealFont ? 'text-3xl' : 'text-2xl'
@@ -343,6 +374,14 @@ export const RoleFreePickScreen: React.FC<RoleFreePickScreenProps> = ({
               const claimedBy = claimedByCard[cardIndex];
               const isTaken = claimedBy !== null;
               const theme = randomCardThemes[cardIndex % randomCardThemes.length];
+              const sid = scenarioId || '';
+              const tableBackSrc = sid
+                ? resolveCardBackSrc({
+                    enabled: true,
+                    scenarioId: sid,
+                    scenarioBack: roleCardBackImage,
+                  })
+                : roleCardBackImage || null;
               return (
                 <motion.button
                   key={cardIndex}
@@ -360,7 +399,14 @@ export const RoleFreePickScreen: React.FC<RoleFreePickScreenProps> = ({
                     background: isDark ? '#0E121B' : '#F8F6F2',
                   }}
                 >
-                  {!isTaken && (
+                  {!isTaken && tableBackSrc && !backImgFailed ? (
+                    <img
+                      src={tableBackSrc}
+                      alt=""
+                      className="absolute inset-0 w-full h-full object-cover"
+                      onError={() => setBackImgFailed(true)}
+                    />
+                  ) : !isTaken ? (
                     <div
                       className="absolute inset-0 opacity-35"
                       style={{
@@ -368,7 +414,7 @@ export const RoleFreePickScreen: React.FC<RoleFreePickScreenProps> = ({
                         backgroundSize: getThemePatternSize(theme.pattern),
                       }}
                     />
-                  )}
+                  ) : null}
                   <div className="relative z-10 h-full flex flex-col items-center justify-center gap-1.5 p-2">
                     {isTaken ? (
                       <>
