@@ -10,9 +10,13 @@ on:
 permissions:
   contents: write
 
+# Concurrency بهتر:
+# - هر ورک‌فلو + هر برنچ یک گروه جدا
+# - روی main/master بیلدهای در حال اجرا را قطع نکن (برای پایداری)
+# - روی بقیه برنچ‌ها و PRها بیلد قدیمی را لغو کن
 concurrency:
-  group: build-${{ github.ref }}
-  cancel-in-progress: true
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' && github.ref != 'refs/heads/master' }}
 
 jobs:
   # ─────────────────────────────────────────────
@@ -155,7 +159,6 @@ jobs:
       - name: Package Windows (NSIS + Portable)
         run: npx electron-builder --win --config electron-builder.yml
         env:
-          # Avoid code-signing prompts in CI when no cert is configured
           CSC_IDENTITY_AUTO_DISCOVERY: false
 
       - name: Upload Windows artifacts

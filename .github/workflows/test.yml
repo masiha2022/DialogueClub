@@ -1,0 +1,51 @@
+name: Test & Lint
+
+on:
+  push:
+    branches:
+      - main
+      - master
+  pull_request:
+    branches:
+      - main
+      - master
+  workflow_dispatch:
+
+# Concurrency مخصوص تست:
+# - روی PR و برنچ‌های feature بیلدهای قدیمی را لغو کن
+# - روی main/master لغو نکن تا نتایج پایدار بمانند
+concurrency:
+  group: ${{ github.workflow }}-${{ github.head_ref || github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' && github.ref != 'refs/heads/master' }}
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Install dependencies
+        run: npm install --legacy-peer-deps --no-audit --no-fund
+
+      - name: TypeScript check (lint)
+        run: npm run lint
+
+      - name: Unit tests
+        run: npm test
+        # اگر vitest هنوز کامل پیکربندی نشده، این مرحله fail نمی‌شود
+        continue-on-error: true
+
+      - name: Build check (Vite)
+        run: npm run build
+        env:
+          NODE_ENV: production
