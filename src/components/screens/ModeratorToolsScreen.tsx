@@ -22,13 +22,14 @@ import {
 } from '../../utils/soundEngine';
 import { TimerAndAudioTab } from '../moderator/TimerAndAudioTab';
 import { NightManagerTab, type NightResolutionPayload } from '../moderator/NightManagerTab';
+import { DayManagerTab, type DayVotePayload } from '../moderator/DayManagerTab';
 import type { GameLogEntry, ModeratorMatchState, PlayerTrackerState } from '../../types/game';
 import { generateLocalId } from '../../utils/persian';
 import {
   loadModeratorMatchState,
   saveModeratorMatchState,
 } from '../../utils/storage';
-import { Moon, Timer } from 'lucide-react';
+import { Gavel, Moon, Timer } from 'lucide-react';
 
 interface ModeratorToolsScreenProps {
   session: ActiveGameSession | null;
@@ -68,7 +69,7 @@ export const ModeratorToolsScreen: React.FC<ModeratorToolsScreenProps> = ({
   const [ambientVolume, setAmbientVolume] = useState(preferences.nightVolume);
 
   /** ابزار گرداننده: تایمر یا مدیریت شب */
-  const [toolsPanel, setToolsPanel] = useState<'timer' | 'night'>('timer');
+  const [toolsPanel, setToolsPanel] = useState<'timer' | 'night' | 'day'>('timer');
 
   const buildPlayersFromSession = (): PlayerTrackerState[] => {
     if (!session?.deck?.length) return [];
@@ -158,6 +159,61 @@ export const ModeratorToolsScreen: React.FC<ModeratorToolsScreenProps> = ({
     });
     setToolsPanel('timer');
   };
+
+  const handleKick = (playerNumber: number) => {
+    setMatchState((prev) => {
+      const players = prev.players.map((p) =>
+        p.playerNumber === playerNumber ? { ...p, isAlive: false } : p
+      );
+      const name = prev.players.find((p) => p.playerNumber === playerNumber)?.playerName ?? '';
+      const log = {
+        id: generateLocalId('log'),
+        round: prev.roundNumber,
+        phase: 'day' as const,
+        text: `کیک: صندلی ${playerNumber} (${name}) از بازی خارج شد.`,
+        timestamp: Date.now(),
+      };
+      return { ...prev, players, logs: [log, ...prev.logs].slice(0, 200) };
+    });
+  };
+
+  const handleSwitchRole = (playerNumber: number, role: import('../../types/game').RoleDefinition) => {
+    // نقش روی session.deck در والد نگه داشته می‌شود؛ اینجا فقط لاگ
+    setMatchState((prev) => {
+      const name = prev.players.find((p) => p.playerNumber === playerNumber)?.playerName ?? '';
+      const log = {
+        id: generateLocalId('log'),
+        round: prev.roundNumber,
+        phase: 'day' as const,
+        text: `تعویض نقش: صندلی ${playerNumber} (${name}) → ${role.name}`,
+        timestamp: Date.now(),
+      };
+      return { ...prev, logs: [log, ...prev.logs].slice(0, 200) };
+    });
+  };
+
+  const handleApplyDayVote = (payload: DayVotePayload) => {
+    setMatchState((prev) => {
+      const players = prev.players.map((p) =>
+        payload.eliminated === p.playerNumber ? { ...p, isAlive: false } : p
+      );
+      const log = {
+        id: generateLocalId('log'),
+        round: prev.roundNumber,
+        phase: 'day' as const,
+        text: payload.summary,
+        timestamp: Date.now(),
+      };
+      return {
+        ...prev,
+        phase: 'night',
+        roundNumber: prev.roundNumber + (payload.eliminated !== null ? 0 : 0),
+        players,
+        logs: [log, ...prev.logs].slice(0, 200),
+      };
+    });
+  };
+
 
   // Wall-clock refs to eliminate mobile browser timer drift
   const targetEndMsRef = useRef<number>(0);
@@ -334,7 +390,7 @@ export const ModeratorToolsScreen: React.FC<ModeratorToolsScreenProps> = ({
           </button>
           <div className="min-w-0">
             <h1 className="text-sm sm:text-base lg:text-lg font-extrabold text-slate-900 dark:text-white leading-snug">
-              تایمر و صدا {session ? `· ${session.scenarioName}` : ''}
+              {toolsPanel === 'timer' ? 'تایمر و صدا' : toolsPanel === 'night' ? 'مدیریت شب' : 'مدیریت روز'}
             </h1>
           </div>
         </div>
@@ -396,19 +452,26 @@ export const ModeratorToolsScreen: React.FC<ModeratorToolsScreenProps> = ({
           <button
             type="button"
             onClick={() => setToolsPanel('night')}
-            className={`min-h-10 px-4 rounded-xl text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
+            className={`min-h-10 px-3 sm:px-4 rounded-xl text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
               toolsPanel === 'night'
                 ? 'bg-[color:var(--gc-gold)] text-slate-950 shadow'
                 : 'text-slate-600 dark:text-slate-300 hover:bg-white/5'
             }`}
           >
             <Moon className="w-4 h-4" />
-            مدیریت شب
-            {matchState.logs.length > 0 && (
-              <span className="min-w-5 h-5 px-1 rounded-full bg-slate-900/20 text-[0.625rem] tabular-nums">
-                {matchState.roundNumber}
-              </span>
-            )}
+            شب
+          </button>
+          <button
+            type="button"
+            onClick={() => setToolsPanel('day')}
+            className={`min-h-10 px-3 sm:px-4 rounded-xl text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
+              toolsPanel === 'day'
+                ? 'bg-rose-600 text-white shadow'
+                : 'text-slate-600 dark:text-slate-300 hover:bg-white/5'
+            }`}
+          >
+            <Gavel className="w-4 h-4" />
+            روز
           </button>
         </div>
       </div>
@@ -438,11 +501,11 @@ export const ModeratorToolsScreen: React.FC<ModeratorToolsScreenProps> = ({
             onResetLastMoveDeck={onResetLastMoveDeck}
             onOpenLastMoveSettings={onOpenCustomization}
           />
-        ) : (
+        ) : toolsPanel === 'night' ? (
           <div className="space-y-4">
             {!session ? (
-              <div className="rounded-3xl border border-amber-500/30 bg-amber-500/10 p-5 text-sm text-amber-900 dark:text-amber-100">
-                برای ثبت شب، ابتدا یک جلسه بازی فعال داشته باشید (توزیع نقش انجام شده باشد).
+              <div className="rounded-2xl border border-amber-500/30 bg-amber-500/10 p-4 text-sm text-amber-900 dark:text-amber-100">
+                برای ثبت شب، جلسه بازی فعال لازم است.
               </div>
             ) : (
               <NightManagerTab
@@ -456,20 +519,42 @@ export const ModeratorToolsScreen: React.FC<ModeratorToolsScreenProps> = ({
               />
             )}
             {matchState.logs.length > 0 && (
-              <section className="rounded-3xl border border-[color:var(--gc-gold-border)] bg-[color:var(--gc-night-panel)] p-4 sm:p-5 space-y-3">
-                <h3 className="text-sm font-extrabold text-slate-900 dark:text-slate-100">
-                  تاریخچه شب و رویدادها
-                </h3>
-                <ul className="space-y-2 max-h-[40vh] overflow-y-auto overscroll-contain">
+              <section className="rounded-2xl border border-white/10 bg-[#141210] p-3 space-y-2">
+                <h3 className="text-xs font-extrabold text-slate-100">تاریخچه رویدادها</h3>
+                <ul className="space-y-1.5 max-h-[36vh] overflow-y-auto">
                   {matchState.logs.map((log) => (
-                    <li
-                      key={log.id}
-                      className="rounded-xl border border-white/8 bg-black/20 px-3 py-2 text-xs text-slate-300 leading-relaxed"
-                    >
-                      <span className="text-amber-500/90 font-bold tabular-nums">
-                        راند {log.round} · {log.phase === 'night' ? 'شب' : 'روز'}
-                      </span>
-                      <span className="mx-1.5 text-slate-600">·</span>
+                    <li key={log.id} className="rounded-lg bg-black/25 px-2.5 py-1.5 text-[0.7rem] text-slate-300">
+                      <span className="text-amber-400 font-bold">راند {log.round} · {log.phase === 'night' ? 'شب' : 'روز'}</span>
+                      <span className="mx-1 text-slate-600">·</span>
+                      {log.text}
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
+          </div>
+        ) : (
+          <div className="space-y-4">
+            {!session ? (
+              <div className="rounded-2xl border border-rose-500/30 bg-rose-500/10 p-4 text-sm">جلسه فعال لازم است.</div>
+            ) : (
+              <DayManagerTab
+                session={session}
+                roundNumber={matchState.roundNumber}
+                players={matchState.players.length > 0 ? matchState.players : buildPlayersFromSession()}
+                onKick={handleKick}
+                onSwitchRole={handleSwitchRole}
+                onApplyDayVote={handleApplyDayVote}
+              />
+            )}
+            {matchState.logs.length > 0 && (
+              <section className="rounded-2xl border border-white/10 bg-[#141210] p-3 space-y-2">
+                <h3 className="text-xs font-extrabold text-slate-100">تاریخچه رویدادها</h3>
+                <ul className="space-y-1.5 max-h-[36vh] overflow-y-auto">
+                  {matchState.logs.map((log) => (
+                    <li key={log.id} className="rounded-lg bg-black/25 px-2.5 py-1.5 text-[0.7rem] text-slate-300">
+                      <span className="text-rose-400 font-bold">راند {log.round} · {log.phase === 'night' ? 'شب' : 'روز'}</span>
+                      <span className="mx-1 text-slate-600">·</span>
                       {log.text}
                     </li>
                   ))}

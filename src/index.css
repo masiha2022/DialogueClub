@@ -362,3 +362,25 @@ html.keyboard-open .keyboard-scroll-pad {
     radial-gradient(ellipse 60% 40% at 100% 0%, rgba(139, 30, 30, 0.05), transparent);
   background-attachment: fixed;
 }
+
+
+/* v1.3.1 day theme: red accents instead of orange; stronger muted text contrast */
+html:not(.dark) {
+  --gc-day-accent: #DC2626;
+  --gc-day-accent-soft: rgba(220, 38, 38, 0.12);
+  --gc-day-muted: #475569; /* was too light gray on tinted panels */
+}
+html:not(.dark) .text-slate-500 {
+  color: #475569;
+}
+html:not(.dark) .text-slate-400 {
+  color: #64748b;
+}
+html:not(.dark) .placeholder\:text-slate-400::placeholder {
+  color: #64748b;
+}
+/* Theme picker / muted labels in light mode */
+html:not(.dark) .text-slate-500\/80,
+html:not(.dark) .text-slate-400\/80 {
+  color: #475569;
+}

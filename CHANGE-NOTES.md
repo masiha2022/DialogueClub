@@ -1,26 +1,50 @@
-# GodClub 1.3.0 — ظاهر یکپارچه + مدیریت شب + نسخه
+# Batch UI / Night-Day / Storage — 2026-12-12
 
-## اعمال در ریپو
+## کلاب / اعضا
+- دکمه‌های لیست، حذف، ستاره کوچک‌تر و هم‌ردیف با جستجو
+- صورت‌حساب: عنوان = تاریخ/ساعت؛ اقلام = ورودی / بانک / جزئیات سفارش (نه فقط «ثبت میز» / «سفارش کافه»)
+- نام‌های پرتکرار به انتهای لیست منتقل می‌شوند
 
+## مجوز حافظه
+- روی Android 10+ با Capacitor Filesystem، وضعیت `granted` برای ذخیره بکاپ در sandbox (legacy WRITE_EXTERNAL دیگر شرط اجباری نیست)
+
+## مدیریت شب
+- لیست شلیک مافیا بدون شهروندان (`team !== citizen`)
+- هر گزینه: شماره صندلی · نام · نقش
+- ردیف مینیمال: عنوان + select در یک خط
+
+## مدیریت روز (جدید)
+- رأی‌گیری، تعویض نقش (لاگ)، کیک بازیکن
+- زیر‌تب «روز» در ابزار گرداننده
+
+## تایمر / تم
+- عنوان صفحه بدون نام سناریو (بر اساس تب: تایمر / شب / روز)
+- تم روز: تأکید قرمز به‌جای نارنجی؛ کنتراست متن خاکستری در light mode بهتر شد
+- دکمه ثبت میز: عرض کامل + قرمز برند
+
+## سناریو
+- فیلدهای `roleCardFaceImage` / `roleCardBackImage` روی `Scenario`
+- کامپوننت `ScenarioCardImageFields` برای اتصال به ویرایشگر سناریو
+
+## فایل‌ها
 ```
-VERSION                          → 1.3.0
-package.json                     → version 1.3.0
-CHANGELOG.md
-src/index.css
+src/components/screens/CafeMembersScreen.tsx
+src/components/screens/HomeScreen.tsx
 src/components/screens/ModeratorToolsScreen.tsx
 src/components/moderator/NightManagerTab.tsx
+src/components/moderator/DayManagerTab.tsx
+src/components/scenarios/ScenarioCardImageFields.tsx
+src/utils/mobilePermissions.ts
+src/types/game.ts
+src/index.css
 ```
 
-## رفتار مدیریت شب
-
-1. منو → ابزار گرداننده (یا مسیر tools)
-2. زیر‌تب **مدیریت شب**
-3. انتخاب اقدامات مطابق نقش‌های سناریو
-4. پیش‌نمایش نتیجه صبح → تأیید
-5. بازیکنان حذف‌شده/سایلنت به‌روز می‌شوند؛ لاگ در «تاریخچه شب و رویدادها» می‌ماند
-
-بدون جلسه فعال (`session`) پیام راهنما نشان داده می‌شود.
-
-## ظاهر
-
-کلاس‌های `gc-*` برای پنل و دکمه طلایی؛ تم تاریک با گرادیان ظریف طلایی هم‌راستا با اسپلش.
+### اتصال تصویر کارت در ویرایشگر
+```tsx
+<ScenarioCardImageFields
+  faceImage={scenario.roleCardFaceImage}
+  backImage={scenario.roleCardBackImage}
+  onChangeFace={(v) => setScenario({ ...scenario, roleCardFaceImage: v })}
+  onChangeBack={(v) => setScenario({ ...scenario, roleCardBackImage: v })}
+/>
+```

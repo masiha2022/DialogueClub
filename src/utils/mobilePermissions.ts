@@ -685,10 +685,38 @@ export async function checkMobilePermission(
         if (parsed) return parsed;
       }
       if (key === 'storage') {
-        // Never fake granted — verify via native bridge or Filesystem plugin
+        // Android 10+ (API 29+): app sandbox / MediaStore — legacy WRITE_EXTERNAL often
+        // stays denied while Capacitor Filesystem (Directory.Data / cache) still works.
+        const runtimeInfo = getAndroidRuntimeInfo();
+        if (plugins.Filesystem?.checkPermissions) {
+          try {
+            const res = await plugins.Filesystem.checkPermissions();
+            const parsed = normalizePermissionResult(res?.publicStorage);
+            if (parsed === 'granted') return 'granted';
+            if (
+              runtimeInfo.androidMajorVersion !== null &&
+              runtimeInfo.androidMajorVersion >= 10 &&
+              isCapacitorNativeRuntime()
+            ) {
+              // Scoped storage: treat app-private FS as usable for backup
+              return 'granted';
+            }
+            if (parsed) return parsed;
+          } catch {
+            /* fall through */
+          }
+        }
+        if (
+          isCapacitorNativeRuntime() &&
+          runtimeInfo.androidMajorVersion !== null &&
+          runtimeInfo.androidMajorVersion >= 10
+        ) {
+          return 'granted';
+        }
         if (bridge && typeof bridge.checkPermission === 'function') {
           const storagePerms = [
             'android.permission.READ_MEDIA_IMAGES',
+            'android.permission.READ_MEDIA_VIDEO',
             'android.permission.READ_EXTERNAL_STORAGE',
             'android.permission.WRITE_EXTERNAL_STORAGE',
           ];
@@ -705,15 +733,9 @@ export async function checkMobilePermission(
               /* try next */
             }
           }
-          if (sawDenied) return 'denied-permanently';
-          if (sawPrompt) return 'prompt';
+          if (sawDenied && !sawPrompt) return 'denied-permanently';
+          if (sawPrompt || sawDenied) return 'prompt';
         }
-        if (plugins.Filesystem?.checkPermissions) {
-          const res = await plugins.Filesystem.checkPermissions();
-          const parsed = normalizePermissionResult(res?.publicStorage);
-          if (parsed) return parsed;
-        }
-        // Native without readable status → prompt (not granted)
         if (isCapacitorNativeRuntime()) return 'prompt';
       }
       if (key === 'camera' && plugins.Camera?.checkPermissions) {

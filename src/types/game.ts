@@ -217,6 +217,10 @@ export interface Scenario {
   name: string;
   tagline: string;
   visualTheme?: ScenarioVisualThemeId;
+  /** تصویر روی کارت نقش (اختیاری، data URL یا مسیر) */
+  roleCardFaceImage?: string;
+  /** تصویر پشت کارت (اختیاری) */
+  roleCardBackImage?: string;
   tiers: Record<ScenarioTierKey, ScenarioTier>;
   rules: ScenarioRules;
   isBuiltIn?: boolean;

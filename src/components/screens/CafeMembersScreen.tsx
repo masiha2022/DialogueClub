@@ -465,7 +465,7 @@ export const CafeMembersScreen: React.FC<CafeMembersScreenProps> = ({
     const wantHasBirthDate = activeFilters.includes('has-birthdate');
     const wantHasNotes = activeFilters.includes('has-notes');
 
-    return members.filter((m) => {
+    const filtered = members.filter((m) => {
       const isInLobby = lobbyMemberIds.has(m.id);
       if (wantReady && !isInLobby) return false;
       if (wantNotReady && isInLobby) return false;
@@ -502,6 +502,19 @@ export const CafeMembersScreen: React.FC<CafeMembersScreenProps> = ({
       }
       if (!q) return true;
       return m.name.toLowerCase().includes(q) || memberMatchesPhoneQuery(m, q);
+    });
+
+    // نام‌های پرتکرار را به انتهای لیست ببر
+    const nameCount = new Map<string, number>();
+    for (const m of filtered) {
+      const key = m.name.trim().toLowerCase();
+      nameCount.set(key, (nameCount.get(key) ?? 0) + 1);
+    }
+    return [...filtered].sort((a, b) => {
+      const ca = nameCount.get(a.name.trim().toLowerCase()) ?? 1;
+      const cb = nameCount.get(b.name.trim().toLowerCase()) ?? 1;
+      if (ca !== cb) return ca - cb; // rarer names first, frequent at bottom
+      return a.name.localeCompare(b.name, 'fa');
     });
   }, [
     members,
@@ -1752,36 +1765,32 @@ export const CafeMembersScreen: React.FC<CafeMembersScreenProps> = ({
                   <button
                     type="button"
                     onClick={handleOpenSavedListsModal}
-                    className="min-h-11 w-11 px-0 rounded-xl border border-amber-500/35 bg-amber-500/12 hover:bg-amber-500/20 text-amber-800 dark:text-amber-300 inline-flex items-center justify-center cursor-pointer transition-colors shrink-0"
+                    className="min-h-9 w-9 px-0 rounded-lg border border-amber-500/30 bg-amber-500/10 hover:bg-amber-500/18 text-amber-800 dark:text-amber-300 inline-flex items-center justify-center cursor-pointer transition-colors shrink-0"
                     aria-label="ذخیره و مدیریت لیست‌ها"
                     title="لیست‌ها"
                   >
-                    <Bookmark className="w-4 h-4 shrink-0" />
+                    <Bookmark className="w-3.5 h-3.5 shrink-0" />
                   </button>
                 )}
                 {!isMinimalView && members.length > 0 && (
-                  <button type="button" onClick={() => { setBulkDeleteMode((p) => !p); setBulkDeleteIds([]); }} className={`min-h-11 px-2.5 rounded-xl border text-xs font-extrabold inline-flex items-center gap-1 cursor-pointer shrink-0 ${bulkDeleteMode ? 'border-rose-500 bg-rose-600 text-white' : 'border-rose-500/35 bg-rose-500/10 text-rose-700 dark:text-rose-300'}`}><Trash2 className="w-4 h-4 shrink-0" /><span className="hidden sm:inline">{bulkDeleteMode ? 'لغو انتخاب' : 'حذف گروهی'}</span></button>
+                  <button type="button" onClick={() => { setBulkDeleteMode((p) => !p); setBulkDeleteIds([]); }} className={`min-h-9 w-9 rounded-lg border inline-flex items-center justify-center cursor-pointer shrink-0 ${bulkDeleteMode ? 'border-rose-500 bg-rose-600 text-white' : 'border-rose-500/35 bg-rose-500/10 text-rose-700 dark:text-rose-300'}`} aria-label={bulkDeleteMode ? 'لغو انتخاب' : 'حذف گروهی'} title={bulkDeleteMode ? 'لغو انتخاب' : 'حذف گروهی'}><Trash2 className="w-3.5 h-3.5 shrink-0" /></button>
                 )}
-              </div>
-            )}
-
-            {/* Tools hub: Share / Export / Import / Merge / Phonebook */}
-            {!isMinimalView && (
-              <div className="flex items-center justify-end">
-                <div className="relative">
+                {/* Tools hub (star) — same row as search */}
+                {!isMinimalView && (
+                <div className="relative shrink-0">
                   <button
                     type="button"
                     onClick={() => setShowMembersToolsMenu((p) => !p)}
-                    className={`relative min-h-11 min-w-11 px-2.5 rounded-xl border text-xs font-extrabold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors shrink-0 ${
+                    className={`relative min-h-9 w-9 rounded-lg border inline-flex items-center justify-center cursor-pointer transition-colors shrink-0 ${
                       showMembersToolsMenu
                         ? 'border-amber-500 bg-amber-500 text-slate-950 shadow-sm'
-                        : 'border-amber-500/40 bg-amber-500/12 hover:bg-amber-500/20 text-amber-800 dark:text-amber-200'
+                        : 'border-amber-500/40 bg-amber-500/10 hover:bg-amber-500/18 text-amber-800 dark:text-amber-200'
                     }`}
                     aria-label="ابزار اعضا: اشتراک، اکسپورت، ایمپورت، ادغام، دفترتلفن"
                     aria-expanded={showMembersToolsMenu}
                     title="ابزار اعضا"
                   >
-                    <Star className={`w-4.5 h-4.5 ${showMembersToolsMenu ? 'fill-current' : ''}`} />
+                    <Star className={`w-3.5 h-3.5 ${showMembersToolsMenu ? 'fill-current' : ''}`} />
                     {similarGroups.length > 0 && (
                       <span className="absolute -top-1 -left-1 min-w-4 h-4 px-1 rounded-full bg-violet-600 text-white text-[0.625rem] font-extrabold flex items-center justify-center tabular-nums">
                         {toPersianDigits(similarGroups.length)}
@@ -1876,8 +1885,7 @@ export const CafeMembersScreen: React.FC<CafeMembersScreenProps> = ({
                     </>
                   )}
                 </div>
-              </div>
-            )}
+                )}
 
             {hasAnyListFilter && (
               <div className="flex items-center justify-between gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-1.5 text-xs">
@@ -2753,35 +2761,68 @@ export const CafeMembersScreen: React.FC<CafeMembersScreenProps> = ({
                   {txs.length > 0 && (
                     <div className="pt-2 border-t border-slate-200 dark:border-white/8 divide-y divide-slate-200/80 dark:divide-white/8 max-h-36 overflow-y-auto">
                       {txs.map((tx) => {
-                        const breakdown = [
-                          tx.entryFee ? `ورودی ${formatTomanPrice(tx.entryFee)}` : null,
-                          tx.cafeOrdersTotal
-                            ? `سفارش کافه ${formatTomanPrice(tx.cafeOrdersTotal)}`
-                            : null,
-                          tx.cafeBankFee ? `بانک کافه ${formatTomanPrice(tx.cafeBankFee)}` : null,
-                          tx.cafeOrderDetail ? tx.cafeOrderDetail : null,
-                        ].filter(Boolean);
+                        const lineItems: { label: string; amount?: number }[] = [];
+                        if (tx.entryFee) lineItems.push({ label: 'ورودی بازی', amount: tx.entryFee });
+                        if (tx.cafeBankFee) lineItems.push({ label: 'بانک کافه', amount: tx.cafeBankFee });
+                        if (tx.cafeOrderDetail) {
+                          // detail like «چای ×۲ · آب ×۱» — split into rows when possible
+                          const parts = String(tx.cafeOrderDetail)
+                            .split(/[·|،]/)
+                            .map((s) => s.trim())
+                            .filter(Boolean);
+                          if (parts.length > 0) {
+                            parts.forEach((p) => lineItems.push({ label: p }));
+                          } else if (tx.cafeOrdersTotal) {
+                            lineItems.push({ label: tx.cafeOrderDetail, amount: tx.cafeOrdersTotal });
+                          }
+                        } else if (tx.cafeOrdersTotal) {
+                          lineItems.push({ label: 'سفارش کافه', amount: tx.cafeOrdersTotal });
+                        }
+                        const title =
+                          formatTxTime(tx.createdAt) ||
+                          (tx.amount >= 0 ? 'پرداخت' : 'بدهکار');
                         return (
-                          <div key={tx.id} className="py-1.5 flex items-start justify-between gap-2">
-                            <div className="min-w-0">
-                              <div className="text-[0.6875rem] font-bold text-slate-800 dark:text-slate-200">
-                                {tx.note || (tx.amount >= 0 ? 'پرداخت' : 'فیش')}
+                          <div key={tx.id} className="py-1.5 space-y-1">
+                            <div className="flex items-start justify-between gap-2">
+                              <div className="text-[0.6875rem] font-bold text-slate-800 dark:text-slate-200 tabular-nums">
+                                {title}
                               </div>
-                              <div className="text-[0.625rem] text-slate-500 dark:text-slate-400 tabular-nums leading-relaxed">
-                                {[formatTxTime(tx.createdAt), ...breakdown].filter(Boolean).join(' · ')}
-                              </div>
+                              <span
+                                dir="ltr"
+                                className={`text-[0.6875rem] font-extrabold tabular-nums shrink-0 ${
+                                  tx.amount >= 0
+                                    ? 'text-emerald-600 dark:text-emerald-400'
+                                    : 'text-rose-600 dark:text-rose-400'
+                                }`}
+                              >
+                                {tx.amount >= 0 ? '+' : '-'}
+                                {toPersianDigits(Math.abs(tx.amount).toLocaleString('en-US'))} ت
+                              </span>
                             </div>
-                            <span
-                              dir="ltr"
-                              className={`text-[0.6875rem] font-extrabold tabular-nums shrink-0 ${
-                                tx.amount >= 0
-                                  ? 'text-emerald-600 dark:text-emerald-400'
-                                  : 'text-rose-600 dark:text-rose-400'
-                              }`}
-                            >
-                              {tx.amount >= 0 ? '+' : '-'}
-                              {toPersianDigits(Math.abs(tx.amount).toLocaleString('en-US'))} ت
-                            </span>
+                            {lineItems.length > 0 && (
+                              <ul className="space-y-0.5 pr-0.5">
+                                {lineItems.map((item, idx) => (
+                                  <li
+                                    key={idx}
+                                    className="flex items-center justify-between gap-2 text-[0.625rem] text-slate-600 dark:text-slate-300"
+                                  >
+                                    <span className="min-w-0 truncate">{item.label}</span>
+                                    {typeof item.amount === 'number' && (
+                                      <span className="tabular-nums shrink-0 text-slate-500 dark:text-slate-400">
+                                        {formatTomanPrice(item.amount)}
+                                      </span>
+                                    )}
+                                  </li>
+                                ))}
+                              </ul>
+                            )}
+                            {tx.note &&
+                              tx.note !== 'ثبت میز' &&
+                              !tx.note.startsWith('ثبت میز') && (
+                                <p className="text-[0.6rem] text-slate-500 dark:text-slate-400 truncate">
+                                  {tx.note}
+                                </p>
+                              )}
                           </div>
                         );
                       })}

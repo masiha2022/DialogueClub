@@ -919,13 +919,13 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
               </div>
 
               {!isReorderMode && (
-                <div className="flex-1 flex justify-center min-w-0">
+                <div className="flex-1 flex min-w-0 px-0.5">
                   <button
                     type="button"
                     onClick={handleInstantCashier}
                     aria-label="ثبت هزینه در حساب بازیکنان"
                     title="ثبت ورودی، سفارش و بانک کافه در حساب بازیکنان — تسویه فقط از پروفایل عضو"
-                    className="h-6 sm:h-7 px-2.5 sm:px-3.5 rounded-md sm:rounded-lg border border-amber-500/45 bg-amber-500/15 hover:bg-amber-500/25 text-amber-800 dark:text-amber-200 text-[0.6875rem] sm:text-xs font-extrabold inline-flex items-center justify-center cursor-pointer transition-colors whitespace-nowrap active:scale-95"
+                    className="w-full max-w-full h-7 sm:h-8 rounded-lg border border-rose-500/50 bg-rose-600 hover:bg-rose-500 text-white text-[0.75rem] sm:text-xs font-extrabold inline-flex items-center justify-center cursor-pointer transition-colors active:scale-[0.98]"
                   >
                     ثبت
                   </button>

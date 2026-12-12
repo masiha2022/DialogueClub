@@ -1,7 +1,6 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   AlertCircle,
-  CheckCircle2,
   Crosshair,
   HeartPulse,
   Lock,
@@ -12,7 +11,7 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { ActiveGameSession, PlayerTrackerState } from '../../types/game';
-import { computeDetectiveInquiry, toPersianDigits } from '../../utils/persian';
+import { computeDetectiveInquiry, inferRoleTeam, toPersianDigits } from '../../utils/persian';
 
 export interface NightResolutionPayload {
   eliminatedNumbers: number[];
@@ -40,6 +39,40 @@ export const NightManagerTab: React.FC<NightManagerTabProps> = ({
 }) => {
   const alivePlayers = players.filter((p) => p.isAlive);
 
+  const roleByNumber = useMemo(() => {
+    const map = new Map<number, string>();
+    session?.deck?.forEach((d) => {
+      map.set(d.playerNumber, d.role?.name ?? '—');
+    });
+    return map;
+  }, [session?.deck]);
+
+  const teamByNumber = useMemo(() => {
+    const map = new Map<number, string>();
+    session?.deck?.forEach((d) => {
+      map.set(d.playerNumber, inferRoleTeam(d.role));
+    });
+    return map;
+  }, [session?.deck]);
+
+  /** شلیک مافیا: شهروندان در لیست نباشند */
+  const mafiaShotTargets = useMemo(
+    () =>
+      alivePlayers.filter((p) => {
+        const team = teamByNumber.get(p.playerNumber);
+        return team !== 'citizen';
+      }),
+    [alivePlayers, teamByNumber]
+  );
+  // اگر تیم قابل تشخیص نبود، همه زنده‌ها (به‌جز وقتی نقش town صریح است)
+  const mafiaOptions =
+    mafiaShotTargets.length > 0
+      ? mafiaShotTargets
+      : alivePlayers.filter((p) => {
+          const team = teamByNumber.get(p.playerNumber);
+          return team !== 'citizen';
+        });
+
   const [mafiaShot, setMafiaShot] = useState<PlayerSelectValue>(null);
   const [lecterSave, setLecterSave] = useState<PlayerSelectValue>(null);
   const [doctorSave, setDoctorSave] = useState<PlayerSelectValue>(null);
@@ -47,15 +80,19 @@ export const NightManagerTab: React.FC<NightManagerTabProps> = ({
   const [sniperShot, setSniperShot] = useState<PlayerSelectValue>(null);
   const [silenceTarget, setSilenceTarget] = useState<PlayerSelectValue>(null);
   const [sniperSelfPenalty, setSniperSelfPenalty] = useState(defaultSniperPenalty);
-  const [lastPreview, setLastPreview] = useState<NightResolutionPayload | null>(null);
+
+  const formatPlayer = (num: number) => {
+    const found = players.find((p) => p.playerNumber === num);
+    const role = roleByNumber.get(num) ?? '—';
+    const name = found?.playerName ?? 'بازیکن';
+    return `${toPersianDigits(num)}. ${name} · ${role}`;
+  };
 
   const getPlayerLabel = (num: number | null) => {
     if (num === null) return 'هیچ‌کس';
-    const found = players.find((p) => p.playerNumber === num);
-    return found ? `${toPersianDigits(num)}. ${found.playerName}` : `بازیکن ${toPersianDigits(num)}`;
+    return formatPlayer(num);
   };
 
-  // Compute instant Detective Inquiry when a target is selected
   const detectiveDealt =
     detectiveTarget !== null
       ? session?.deck.find((d) => d.playerNumber === detectiveTarget)
@@ -68,66 +105,64 @@ export const NightManagerTab: React.FC<NightManagerTabProps> = ({
     const eliminatedSet = new Set<number>();
     const summaryLines: string[] = [];
 
-    // 1. Mafia Shot vs Doctor Save
     if (mafiaShot !== null) {
       const targetTracker = players.find((p) => p.playerNumber === mafiaShot);
       if (doctorSave === mafiaShot) {
-        summaryLines.push(
-          `شلیک مافیا به «${getPlayerLabel(mafiaShot)}» توسط پزشک شهر سیو شد.`
-        );
+        summaryLines.push(`شلیک مافیا به «${getPlayerLabel(mafiaShot)}» توسط پزشک سیو شد.`);
       } else if (targetTracker?.isShielded) {
-        summaryLines.push(
-          `شلیک مافیا به «${getPlayerLabel(mafiaShot)}» به دلیل جلیقه/سپرسازی ناکام ماند.`
-        );
+        summaryLines.push(`شلیک مافیا به «${getPlayerLabel(mafiaShot)}» با سپر ناکام ماند.`);
       } else {
         eliminatedSet.add(mafiaShot);
-        summaryLines.push(`«${getPlayerLabel(mafiaShot)}» با شلیک مافیا از بازی خارج شد.`);
+        summaryLines.push(`«${getPlayerLabel(mafiaShot)}» با شلیک مافیا خارج شد.`);
       }
     } else {
       summaryLines.push('مافیا امشب شلیکی نداشت.');
     }
 
-    // 2. Sniper / Professional Shot vs Lecter Save
     if (sniperShot !== null) {
       if (lecterSave === sniperShot) {
-        summaryLines.push(
-          `تیر تک‌تیرانداز/حرفه‌ای به «${getPlayerLabel(sniperShot)}» توسط دکتر لکتر سیو شد.`
-        );
+        summaryLines.push(`تیر تک‌تیرانداز به «${getPlayerLabel(sniperShot)}» توسط لکتر سیو شد.`);
       } else {
         const sniperDealt = session?.deck.find((d) => d.playerNumber === sniperShot);
         const sniperCheck = sniperDealt ? computeDetectiveInquiry(sniperDealt.role) : null;
         if (sniperCheck && !sniperCheck.isPositive && sniperSelfPenalty) {
+          // حذف خود تک‌تیرانداز اگر در deck قابل یافتن باشد
+          const sniperSeat = session?.deck.find((d) => {
+            const team = inferRoleTeam(d.role);
+            return team === 'citizen';
+          });
+          // بهتر: بازیکنی که نقش sniper دارد
+          const sniperPlayer = session?.deck.find((d) =>
+            /تک.?تیر|اسنایپر|حرفه‌ای|کماندو/i.test(d.role?.name ?? '')
+          );
+          if (sniperPlayer) eliminatedSet.add(sniperPlayer.playerNumber);
           summaryLines.push(
-            `تیر خطای تک‌تیرانداز به شهروند (${getPlayerLabel(sniperShot)}) — مطابق قانون میز، خود تک‌تیرانداز خارج می‌شود (یا هدف زنده می‌ماند).`
+            `تیر خطا به شهروند (${getPlayerLabel(sniperShot)}) — تک‌تیرانداز جریمه/خارج.`
           );
         } else {
           eliminatedSet.add(sniperShot);
-          summaryLines.push(
-            `«${getPlayerLabel(sniperShot)}» با شلیک تک‌تیرانداز/کماندو خارج شد.`
-          );
+          summaryLines.push(`«${getPlayerLabel(sniperShot)}» با تیر تک‌تیرانداز خارج شد.`);
         }
       }
     }
 
-    // 3. Detective log
     if (detectiveTarget !== null) {
       summaryLines.push(
-        `کارآگاه استعلام «${getPlayerLabel(detectiveTarget)}» را گرفت: ${
+        `استعلام کارآگاه از «${getPlayerLabel(detectiveTarget)}»: ${
           detectiveResult ? detectiveResult.label : 'ثبت شد'
         }.`
       );
     }
 
-    // 4. Silence / Lock log
     if (silenceTarget !== null) {
-      summaryLines.push(`«${getPlayerLabel(silenceTarget)}» امشب قفل/سایلنت شد.`);
+      summaryLines.push(`«${getPlayerLabel(silenceTarget)}» سایلنت شد.`);
     }
 
     const eliminatedNumbers = Array.from(eliminatedSet);
     const announcementText =
       eliminatedNumbers.length === 0
         ? 'صبح بخیر شهر! دیشب کشته نداشتیم.'
-        : `صبح شد؛ دیشب ${eliminatedNumbers.map((n) => getPlayerLabel(n)).join(' و ')} از بازی خارج ${
+        : `صبح شد؛ دیشب ${eliminatedNumbers.map((n) => getPlayerLabel(n)).join(' و ')} خارج ${
             eliminatedNumbers.length > 1 ? 'شدند' : 'شد'
           }.`;
 
@@ -141,7 +176,6 @@ export const NightManagerTab: React.FC<NightManagerTabProps> = ({
 
   const handleConfirmNight = () => {
     const payload = computeNightPreview();
-    setLastPreview(payload);
     onApplyNightOutcome(payload);
     setMafiaShot(null);
     setLecterSave(null);
@@ -151,38 +185,28 @@ export const NightManagerTab: React.FC<NightManagerTabProps> = ({
     setSilenceTarget(null);
   };
 
-  const renderSelect = (
+  const renderRow = (
     label: string,
     icon: React.ReactNode,
     value: PlayerSelectValue,
-    onChange: (val: PlayerSelectValue) => void,
-    accentClass: string,
-    hint?: string
+    onChange: (v: PlayerSelectValue) => void,
+    options: PlayerTrackerState[],
+    accent: string
   ) => (
-    <div className="rounded-2xl border border-[color:var(--gc-gold-border)] bg-slate-50 dark:bg-[color:var(--gc-night-panel-2)] p-3.5 space-y-2">
-      <div className="flex items-center justify-between gap-2">
-        <label className={`text-xs sm:text-sm font-bold flex items-center gap-2 ${accentClass}`}>
-          {icon}
-          <span>{label}</span>
-        </label>
-        {hint && <span className="text-[0.6875rem] text-slate-500">{hint}</span>}
-      </div>
-
+    <div className="flex items-center gap-2 min-h-10">
+      <label className={`flex items-center gap-1 text-[0.7rem] font-extrabold shrink-0 w-[7.5rem] sm:w-36 ${accent}`}>
+        {icon}
+        <span className="truncate">{label}</span>
+      </label>
       <select
         value={value ?? ''}
         onChange={(e) => onChange(e.target.value ? Number(e.target.value) : null)}
-        className="w-full min-h-[44px] rounded-xl border border-slate-300 dark:border-[color:var(--gc-gold-border)] bg-white dark:bg-[color:var(--gc-night-panel-2)] px-3 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:border-[color:var(--gc-gold)] cursor-pointer"
+        className="flex-1 min-h-9 rounded-lg border border-slate-300 dark:border-white/12 bg-white dark:bg-[#1A1714] px-2 text-[0.7rem] text-slate-900 dark:text-slate-100 focus:outline-none focus:border-amber-500/60 cursor-pointer"
       >
-        <option value="" className="bg-white dark:bg-[#121620] text-slate-900 dark:text-slate-100">
-          — انتخاب نشده / انجام نشد —
-        </option>
-        {alivePlayers.map((p) => (
-          <option
-            key={p.playerNumber}
-            value={p.playerNumber}
-            className="bg-white dark:bg-[#121620] text-slate-900 dark:text-slate-100"
-          >
-            {toPersianDigits(p.playerNumber)}. {p.playerName}
+        <option value="">— انجام نشد —</option>
+        {options.map((p) => (
+          <option key={p.playerNumber} value={p.playerNumber}>
+            {formatPlayer(p.playerNumber)}
           </option>
         ))}
       </select>
@@ -192,154 +216,111 @@ export const NightManagerTab: React.FC<NightManagerTabProps> = ({
   const preview = computeNightPreview();
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-      {/* Night Action Steps */}
-      <section className="lg:col-span-7 rounded-3xl border border-[color:var(--gc-gold-border)] bg-white dark:bg-[color:var(--gc-night-panel)] p-5 space-y-4 shadow-sm dark:shadow-none">
-        <div className="flex items-center justify-between gap-2">
-          <div>
-            <h2 className="text-base font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
-              <Moon className="w-5 h-5 text-blue-600 dark:text-blue-400" />
-              <span>مدیریت هوشمند شب {toPersianDigits(roundNumber)}</span>
-            </h2>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-              اقدامات شبانه را ثبت کنید تا نتیجه خروج، سیو و استعلام به‌طور خودکار محاسبه شود
-            </p>
-          </div>
+    <div className="space-y-3">
+      <section className="rounded-2xl border border-[color:var(--gc-gold-border)] bg-white dark:bg-[color:var(--gc-night-panel)] p-3 sm:p-4 space-y-2.5">
+        <div className="flex items-center gap-2">
+          <Moon className="w-4 h-4 text-blue-500" />
+          <h2 className="text-sm font-extrabold text-slate-900 dark:text-slate-100">
+            مدیریت شب {toPersianDigits(roundNumber)}
+          </h2>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          {renderSelect(
+        <div className="space-y-2">
+          {renderRow(
             'شلیک مافیا',
-            <Skull className="w-4 h-4 text-rose-600 dark:text-rose-400" />,
+            <Skull className="w-3.5 h-3.5 text-rose-500" />,
             mafiaShot,
             setMafiaShot,
-            'text-rose-700 dark:text-rose-300',
-            'حذف شبانه'
+            mafiaOptions.length ? mafiaOptions : alivePlayers,
+            'text-rose-700 dark:text-rose-300'
           )}
-
-          {renderSelect(
-            'سیو دکتر لکتر',
-            <Shield className="w-4 h-4 text-red-600 dark:text-red-400" />,
+          {renderRow(
+            'سیو لکتر',
+            <Shield className="w-3.5 h-3.5 text-red-500" />,
             lecterSave,
             setLecterSave,
-            'text-red-700 dark:text-red-300',
-            'محافظت یار مافیا'
+            alivePlayers,
+            'text-red-700 dark:text-red-300'
           )}
-
-          {renderSelect(
-            'سیو پزشک شهر',
-            <HeartPulse className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />,
+          {renderRow(
+            'سیو پزشک',
+            <HeartPulse className="w-3.5 h-3.5 text-emerald-500" />,
             doctorSave,
             setDoctorSave,
-            'text-emerald-700 dark:text-emerald-300',
-            'نجات از شلیک'
+            alivePlayers,
+            'text-emerald-700 dark:text-emerald-300'
           )}
-
-          {renderSelect(
-            'تیر تک‌تیرانداز / حرفه‌ای',
-            <Crosshair className="w-4 h-4 text-cyan-600 dark:text-cyan-400" />,
+          {renderRow(
+            'تیر تک‌تیر',
+            <Crosshair className="w-3.5 h-3.5 text-cyan-500" />,
             sniperShot,
             setSniperShot,
-            'text-cyan-700 dark:text-cyan-300',
-            'اختیاری'
+            alivePlayers,
+            'text-cyan-700 dark:text-cyan-300'
           )}
-
-          {renderSelect(
-            'استعلام کارآگاه',
-            <Search className="w-4 h-4 text-blue-600 dark:text-blue-400" />,
+          {renderRow(
+            'استعلام',
+            <Search className="w-3.5 h-3.5 text-blue-500" />,
             detectiveTarget,
             setDetectiveTarget,
-            'text-blue-700 dark:text-blue-300',
-            'محاسبه خودکار'
+            alivePlayers,
+            'text-blue-700 dark:text-blue-300'
           )}
-
-          {renderSelect(
-            'سایلنت / گروگان‌گیر / شب‌خسب',
-            <Lock className="w-4 h-4 text-violet-600 dark:text-violet-400" />,
+          {renderRow(
+            'سایلنت',
+            <Lock className="w-3.5 h-3.5 text-violet-500" />,
             silenceTarget,
             setSilenceTarget,
-            'text-violet-700 dark:text-violet-300',
-            'اختیاری'
+            alivePlayers,
+            'text-violet-700 dark:text-violet-300'
           )}
         </div>
 
-        {/* Instant Detective Inquiry Computation Card */}
-        {detectiveTarget !== null && (
-          <div
-            className={`rounded-2xl border p-4 space-y-1 ${
-              detectiveResult?.isPositive
-                ? 'border-rose-500/40 bg-rose-500/10'
-                : 'border-emerald-500/35 bg-emerald-500/10'
+        {detectiveTarget !== null && detectiveResult && (
+          <p
+            className={`text-[0.7rem] font-bold px-1 ${
+              detectiveResult.isPositive ? 'text-rose-600' : 'text-emerald-600'
             }`}
           >
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-bold text-slate-700 dark:text-slate-300">
-                پاسخ استعلام برای «{getPlayerLabel(detectiveTarget)}»:
-              </span>
-              <span
-                className={`text-sm font-extrabold ${
-                  detectiveResult?.isPositive
-                    ? 'text-rose-700 dark:text-rose-300'
-                    : 'text-emerald-700 dark:text-emerald-300'
-                }`}
-              >
-                {detectiveResult ? detectiveResult.label : 'نقش در این جلسه توزیع نشده'}
-              </span>
-            </div>
-            {detectiveResult && (
-              <p className="text-xs text-slate-600 dark:text-slate-300/90 leading-relaxed">{detectiveResult.note}</p>
-            )}
-          </div>
+            استعلام: {detectiveResult.label}
+          </p>
         )}
 
-        <label className="flex items-center gap-2.5 text-xs text-slate-600 dark:text-slate-300 pt-1 cursor-pointer select-none">
+        <label className="flex items-center gap-2 text-[0.65rem] text-slate-600 dark:text-slate-300 cursor-pointer">
           <input
             type="checkbox"
             checked={sniperSelfPenalty}
             onChange={(e) => setSniperSelfPenalty(e.target.checked)}
-            className="w-4 h-4 accent-amber-500 rounded"
+            className="w-3.5 h-3.5 accent-amber-500 rounded"
           />
-          <span>قانون میز: تیر خطای تک‌تیرانداز به شهروند باعث خروج شهروند نشود</span>
+          جریمه تیر خطا به شهروند
         </label>
       </section>
 
-      {/* Night Outcome Preview & Apply */}
-      <section className="lg:col-span-5 rounded-3xl border border-[color:var(--gc-gold-border)] bg-white dark:bg-[color:var(--gc-night-panel)] p-5 space-y-4 shadow-sm dark:shadow-none">
-        <h3 className="text-base font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
-          <Sparkles className="w-5 h-5 text-amber-600 dark:text-amber-400" />
-          <span>پیش‌نمایش نتیجه صبح</span>
+      <section className="rounded-2xl border border-amber-500/30 bg-amber-500/8 p-3 space-y-2">
+        <h3 className="text-xs font-extrabold text-slate-900 dark:text-slate-100 flex items-center gap-1.5">
+          <Sparkles className="w-3.5 h-3.5 text-amber-500" />
+          پیش‌نمایش صبح
         </h3>
-
-        <div className="rounded-2xl border border-amber-500/30 dark:border-amber-500/25 bg-slate-50 dark:bg-[#090B10] p-4 space-y-3">
-          <p className="text-sm font-extrabold text-amber-800 dark:text-amber-300 leading-relaxed">
-            {preview.announcementText}
-          </p>
-
-          <ul className="space-y-1.5 text-xs text-slate-600 dark:text-slate-300 border-t border-slate-200 dark:border-white/8 pt-3">
-            {preview.summaryLines.map((line, i) => (
-              <li key={i} className="flex items-start gap-2 leading-relaxed">
-                <AlertCircle className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400 shrink-0 mt-0.5" />
-                <span>{line}</span>
-              </li>
-            ))}
-          </ul>
-        </div>
-
+        <p className="text-xs font-bold text-amber-900 dark:text-amber-200">{preview.announcementText}</p>
+        <ul className="space-y-1">
+          {preview.summaryLines.map((line, i) => (
+            <li key={i} className="flex gap-1.5 text-[0.65rem] text-slate-600 dark:text-slate-300">
+              <AlertCircle className="w-3 h-3 shrink-0 mt-0.5 text-slate-400" />
+              {line}
+            </li>
+          ))}
+        </ul>
         <button
           type="button"
           onClick={handleConfirmNight}
-          className="w-full min-h-[54px] rounded-2xl bg-amber-500 hover:bg-amber-400 active:scale-[0.98] text-slate-950 font-extrabold text-sm sm:text-base flex items-center justify-center gap-2 transition-all cursor-pointer shadow-lg shadow-amber-500/15"
+          className="w-full min-h-11 rounded-xl bg-[color:var(--gc-gold)] hover:bg-[color:var(--gc-gold-bright)] text-slate-950 text-sm font-extrabold cursor-pointer"
         >
-          <CheckCircle2 className="w-5 h-5" />
-          <span>ثبت وقایع شب و اعلام صبح</span>
+          تأیید و ثبت شب
         </button>
-
-        {lastPreview && (
-          <div className="rounded-xl border border-emerald-500/30 dark:border-emerald-500/25 bg-emerald-500/10 p-3 text-xs text-emerald-800 dark:text-emerald-200 leading-relaxed">
-            آخرین شب ثبت‌شده: {lastPreview.announcementText}
-          </div>
-        )}
       </section>
     </div>
   );
 };
+
+export default NightManagerTab;
