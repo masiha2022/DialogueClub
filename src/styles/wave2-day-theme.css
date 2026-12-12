@@ -1,0 +1,10 @@
+html:not(.dark) {
+  --gc-day-accent: #DC2626;
+  --gc-day-muted: #475569;
+}
+html:not(.dark) .text-slate-500 { color: #475569; }
+html:not(.dark) .text-slate-400 { color: #64748b; }
+html:not(.dark) .gc-btn-day {
+  background: #DC2626;
+  color: #fff;
+}
