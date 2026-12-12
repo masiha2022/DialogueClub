@@ -21,6 +21,14 @@ import {
   unlockAudioContext,
 } from '../../utils/soundEngine';
 import { TimerAndAudioTab } from '../moderator/TimerAndAudioTab';
+import { NightManagerTab, type NightResolutionPayload } from '../moderator/NightManagerTab';
+import type { GameLogEntry, ModeratorMatchState, PlayerTrackerState } from '../../types/game';
+import { generateLocalId } from '../../utils/persian';
+import {
+  loadModeratorMatchState,
+  saveModeratorMatchState,
+} from '../../utils/storage';
+import { Moon, Timer } from 'lucide-react';
 
 interface ModeratorToolsScreenProps {
   session: ActiveGameSession | null;
@@ -58,6 +66,98 @@ export const ModeratorToolsScreen: React.FC<ModeratorToolsScreenProps> = ({
   const [isMuted, setIsMuted] = useState(false);
   const [isAmbientPlaying, setIsAmbientPlaying] = useState(() => nightAmbient.isRunning());
   const [ambientVolume, setAmbientVolume] = useState(preferences.nightVolume);
+
+  /** ابزار گرداننده: تایمر یا مدیریت شب */
+  const [toolsPanel, setToolsPanel] = useState<'timer' | 'night'>('timer');
+
+  const buildPlayersFromSession = (): PlayerTrackerState[] => {
+    if (!session?.deck?.length) return [];
+    return session.deck.map((d) => ({
+      playerNumber: d.playerNumber,
+      playerName: d.playerName,
+      isAlive: true,
+      warnings: 0,
+      isSilenced: false,
+      isShielded: false,
+      votes: 0,
+    }));
+  };
+
+  const [matchState, setMatchState] = useState<ModeratorMatchState>(() => {
+    const saved = loadModeratorMatchState();
+    if (saved && session && saved.sessionId === session.id) return saved;
+    return {
+      sessionId: session?.id ?? null,
+      phase: 'night',
+      roundNumber: 1,
+      players: [],
+      logs: [],
+      usedCardIds: [],
+      pickedStarter: null,
+    };
+  });
+
+  useEffect(() => {
+    if (!session) return;
+    setMatchState((prev) => {
+      if (prev.sessionId === session.id && prev.players.length > 0) return prev;
+      const players = buildPlayersFromSession();
+      const next: ModeratorMatchState = {
+        sessionId: session.id,
+        phase: 'night',
+        roundNumber: prev.sessionId === session.id ? prev.roundNumber : 1,
+        players: players.length ? players : prev.players,
+        logs: prev.sessionId === session.id ? prev.logs : [],
+        usedCardIds: prev.sessionId === session.id ? prev.usedCardIds : [],
+        pickedStarter: prev.sessionId === session.id ? prev.pickedStarter : null,
+      };
+      saveModeratorMatchState(next);
+      return next;
+    });
+  }, [session?.id]);
+
+  useEffect(() => {
+    saveModeratorMatchState(matchState);
+  }, [matchState]);
+
+  const handleApplyNightOutcome = (payload: NightResolutionPayload) => {
+    setMatchState((prev) => {
+      const players = prev.players.map((p) => {
+        let next = { ...p };
+        if (payload.eliminatedNumbers.includes(p.playerNumber)) {
+          next = { ...next, isAlive: false };
+        }
+        if (payload.silencedNumber === p.playerNumber) {
+          next = { ...next, isSilenced: true };
+        }
+        return next;
+      });
+      const newLogs: GameLogEntry[] = [
+        ...payload.summaryLines.map((text) => ({
+          id: generateLocalId('log'),
+          round: prev.roundNumber,
+          phase: 'night' as const,
+          text,
+          timestamp: Date.now(),
+        })),
+        {
+          id: generateLocalId('log'),
+          round: prev.roundNumber,
+          phase: 'night' as const,
+          text: payload.announcementText,
+          timestamp: Date.now(),
+        },
+      ];
+      return {
+        ...prev,
+        phase: 'day',
+        roundNumber: prev.roundNumber + 1,
+        players,
+        logs: [...newLogs, ...prev.logs].slice(0, 200),
+      };
+    });
+    setToolsPanel('timer');
+  };
 
   // Wall-clock refs to eliminate mobile browser timer drift
   const targetEndMsRef = useRef<number>(0);
@@ -278,30 +378,106 @@ export const ModeratorToolsScreen: React.FC<ModeratorToolsScreenProps> = ({
         </div>
       </header>
 
-      <main className="w-full max-w-5xl lg:max-w-7xl xl:max-w-[90rem] mx-auto px-4 sm:px-6 lg:px-8 pt-5">
-        <TimerAndAudioTab
-          durationSeconds={durationSeconds}
-          remainingSeconds={remainingSeconds}
-          isRunning={isRunning}
-          isMuted={isMuted}
-          preferences={preferences}
-          onUpdatePreferences={onUpdatePreferences}
-          onToggleMute={() => setIsMuted((m) => !m)}
-          onSelectPreset={selectPreset}
-          onTogglePlayPause={togglePlayPause}
-          onResetTimer={resetTimer}
-          isAmbientPlaying={isAmbientPlaying}
-          ambientVolume={ambientVolume}
-          onToggleAmbient={() => void handleToggleAmbient()}
-          onChangeAmbientVolume={handleChangeAmbientVolume}
-          onSelectNightTrack={(t) => void handleSelectNightTrack(t)}
-          lastMoveCards={lastMoveCards}
-          usedLastMoveCardIds={usedLastMoveCardIds}
-          onDrawLastMoveCard={onDrawLastMoveCard}
-          onUndoUsedLastMoveCard={onUndoUsedLastMoveCard}
-          onResetLastMoveDeck={onResetLastMoveDeck}
-          onOpenLastMoveSettings={onOpenCustomization}
-        />
+      {/* Sub-nav: Timer | Night */}
+      <div className="w-full max-w-5xl lg:max-w-7xl xl:max-w-[90rem] mx-auto px-4 sm:px-6 lg:px-8 pt-3">
+        <div className="inline-flex p-1 rounded-2xl border border-[color:var(--gc-gold-border)] bg-[color:var(--gc-night-panel)]/80 dark:bg-[#141210]/90 shadow-sm gap-1">
+          <button
+            type="button"
+            onClick={() => setToolsPanel('timer')}
+            className={`min-h-10 px-4 rounded-xl text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
+              toolsPanel === 'timer'
+                ? 'bg-[color:var(--gc-gold)] text-slate-950 shadow'
+                : 'text-slate-600 dark:text-slate-300 hover:bg-white/5'
+            }`}
+          >
+            <Timer className="w-4 h-4" />
+            تایمر و صدا
+          </button>
+          <button
+            type="button"
+            onClick={() => setToolsPanel('night')}
+            className={`min-h-10 px-4 rounded-xl text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
+              toolsPanel === 'night'
+                ? 'bg-[color:var(--gc-gold)] text-slate-950 shadow'
+                : 'text-slate-600 dark:text-slate-300 hover:bg-white/5'
+            }`}
+          >
+            <Moon className="w-4 h-4" />
+            مدیریت شب
+            {matchState.logs.length > 0 && (
+              <span className="min-w-5 h-5 px-1 rounded-full bg-slate-900/20 text-[0.625rem] tabular-nums">
+                {matchState.roundNumber}
+              </span>
+            )}
+          </button>
+        </div>
+      </div>
+
+      <main className="w-full max-w-5xl lg:max-w-7xl xl:max-w-[90rem] mx-auto px-4 sm:px-6 lg:px-8 pt-4 pb-safe">
+        {toolsPanel === 'timer' ? (
+          <TimerAndAudioTab
+            durationSeconds={durationSeconds}
+            remainingSeconds={remainingSeconds}
+            isRunning={isRunning}
+            isMuted={isMuted}
+            preferences={preferences}
+            onUpdatePreferences={onUpdatePreferences}
+            onToggleMute={() => setIsMuted((m) => !m)}
+            onSelectPreset={selectPreset}
+            onTogglePlayPause={togglePlayPause}
+            onResetTimer={resetTimer}
+            isAmbientPlaying={isAmbientPlaying}
+            ambientVolume={ambientVolume}
+            onToggleAmbient={() => void handleToggleAmbient()}
+            onChangeAmbientVolume={handleChangeAmbientVolume}
+            onSelectNightTrack={(t) => void handleSelectNightTrack(t)}
+            lastMoveCards={lastMoveCards}
+            usedLastMoveCardIds={usedLastMoveCardIds}
+            onDrawLastMoveCard={onDrawLastMoveCard}
+            onUndoUsedLastMoveCard={onUndoUsedLastMoveCard}
+            onResetLastMoveDeck={onResetLastMoveDeck}
+            onOpenLastMoveSettings={onOpenCustomization}
+          />
+        ) : (
+          <div className="space-y-4">
+            {!session ? (
+              <div className="rounded-3xl border border-amber-500/30 bg-amber-500/10 p-5 text-sm text-amber-900 dark:text-amber-100">
+                برای ثبت شب، ابتدا یک جلسه بازی فعال داشته باشید (توزیع نقش انجام شده باشد).
+              </div>
+            ) : (
+              <NightManagerTab
+                session={session}
+                roundNumber={matchState.roundNumber}
+                players={
+                  matchState.players.length > 0 ? matchState.players : buildPlayersFromSession()
+                }
+                defaultSniperPenalty
+                onApplyNightOutcome={handleApplyNightOutcome}
+              />
+            )}
+            {matchState.logs.length > 0 && (
+              <section className="rounded-3xl border border-[color:var(--gc-gold-border)] bg-[color:var(--gc-night-panel)] p-4 sm:p-5 space-y-3">
+                <h3 className="text-sm font-extrabold text-slate-900 dark:text-slate-100">
+                  تاریخچه شب و رویدادها
+                </h3>
+                <ul className="space-y-2 max-h-[40vh] overflow-y-auto overscroll-contain">
+                  {matchState.logs.map((log) => (
+                    <li
+                      key={log.id}
+                      className="rounded-xl border border-white/8 bg-black/20 px-3 py-2 text-xs text-slate-300 leading-relaxed"
+                    >
+                      <span className="text-amber-500/90 font-bold tabular-nums">
+                        راند {log.round} · {log.phase === 'night' ? 'شب' : 'روز'}
+                      </span>
+                      <span className="mx-1.5 text-slate-600">·</span>
+                      {log.text}
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
+          </div>
+        )}
       </main>
     </div>
   );

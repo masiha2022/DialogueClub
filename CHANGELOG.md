@@ -2,26 +2,28 @@
 
 All notable changes to GodClub are documented here.
 
-## Unreleased
+## 1.3.0 — 2026-12-12
 
 ### Added
-- SMS delivery mode flag (`direct-android` | `composer` | `auto`) for Play-safe builds
-- Keyboard-safe bottom actions via `visualViewport` inset
-- Backup merge with conflict report
-- Unit tests (Vitest) for phone normalize and backup merge
-- CI typecheck + unit tests before Android build
-- `native/android/MainActivity.java` as preferred native source path
-
-### Fixed
-- Fake "granted" storage/camera permission on native
-- UI freeze while sending SMS (background queue)
-- Silent SMS success without radio ACK (confirmed send path)
-- Settings tab visual attachment after 3-tab merge
-- CustomizationModal import syntax
+- **مدیریت شب** در صفحه ابزار گرداننده (کنار تایمر): ثبت شلیک مافیا، سیو پزشک/لکتر، تیر تک‌تیرانداز، استعلام کارآگاه، سایلنت — با پیش‌نمایش نتیجه صبح و اعمال روی بازیکنان
+- تاریخچه رویدادهای شب/روز در همان صفحه (`ModeratorMatchState` + لاگ پایدار)
+- توکن‌های بصری یکپارچه: `.gc-panel`, `.gc-btn-gold`, `.gc-chip`, `.gc-header-bar` و پس‌زمینه لطیف طلایی در تم شب
+- ماتریس تست SMS و ابزارهای بهداشت ریپو (موج‌های قبلی)
 
 ### Changed
-- Version single source: root `VERSION` file → Android versionName/versionCode
+- نسخه `1.2.0` → **`1.3.0`** (`VERSION` منبع حقیقت)
+- صفحه ابزار گرداننده: زیر‌تب‌های «تایمر و صدا» / «مدیریت شب» با استایل طلایی برند
+- یکدست‌سازی ظاهر پنل‌های شب با پالت اسپلش (مشکی گرم + طلایی)
+
+### Fixed
+- مسیر خروج توزیع نقش تک‌ضرب (موج‌های UX قبلی)
+- فشرده‌سازی نوار ابزار اعضا (منوی ستاره)
+
+## Unreleased
+
+_(خالی — برای موج بعدی)_
 
 ## 1.2.0
 
 - Baseline club moderator + cafe toolkit release line
+- SMS delivery mode, keyboard-safe, backup merge, CI tests

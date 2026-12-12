@@ -311,3 +311,54 @@ html.keyboard-open .keyboard-scroll-pad {
 .dark .gc-card {
   border-color: rgba(212, 175, 55, 0.28);
 }
+
+
+/* --- GodClub unified chrome (v1.3) --- */
+@layer components {
+  .gc-panel {
+    border-radius: 1.25rem;
+    border: 1px solid var(--gc-gold-border, rgba(212, 175, 55, 0.28));
+    background: color-mix(in srgb, var(--gc-night-panel, #141210) 92%, transparent);
+    box-shadow: 0 10px 40px rgba(0, 0, 0, 0.28);
+  }
+  .gc-panel-soft {
+    border-radius: 1rem;
+    border: 1px solid rgba(212, 175, 55, 0.16);
+    background: color-mix(in srgb, var(--gc-night-panel-2, #1A1714) 88%, transparent);
+  }
+  .gc-btn-gold {
+    min-height: 2.75rem;
+    border-radius: 0.75rem;
+    background: var(--gc-gold, #D4AF37);
+    color: #0A0908;
+    font-weight: 800;
+    box-shadow: 0 4px 16px rgba(212, 175, 55, 0.25);
+  }
+  .gc-btn-gold:hover {
+    background: var(--gc-gold-bright, #E8C547);
+  }
+  .gc-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    border-radius: 9999px;
+    border: 1px solid var(--gc-gold-border, rgba(212, 175, 55, 0.3));
+    padding: 0.25rem 0.65rem;
+    font-size: 0.7rem;
+    font-weight: 700;
+    color: var(--gc-gold-bright, #E8C547);
+    background: var(--gc-gold-soft, rgba(212, 175, 55, 0.12));
+  }
+  .gc-header-bar {
+    border-bottom: 1px solid rgba(212, 175, 55, 0.14);
+    background: linear-gradient(180deg, rgba(20, 18, 16, 0.96), rgba(10, 9, 8, 0.92));
+    backdrop-filter: blur(12px);
+  }
+}
+
+.dark body {
+  background-image:
+    radial-gradient(ellipse 80% 50% at 50% -20%, rgba(212, 175, 55, 0.07), transparent),
+    radial-gradient(ellipse 60% 40% at 100% 0%, rgba(139, 30, 30, 0.05), transparent);
+  background-attachment: fixed;
+}

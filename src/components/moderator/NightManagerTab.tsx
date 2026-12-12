@@ -159,7 +159,7 @@ export const NightManagerTab: React.FC<NightManagerTabProps> = ({
     accentClass: string,
     hint?: string
   ) => (
-    <div className="rounded-2xl border border-slate-200 dark:border-white/8 bg-slate-50 dark:bg-[#0B0E15] p-3.5 space-y-2">
+    <div className="rounded-2xl border border-[color:var(--gc-gold-border)] bg-slate-50 dark:bg-[color:var(--gc-night-panel-2)] p-3.5 space-y-2">
       <div className="flex items-center justify-between gap-2">
         <label className={`text-xs sm:text-sm font-bold flex items-center gap-2 ${accentClass}`}>
           {icon}
@@ -171,7 +171,7 @@ export const NightManagerTab: React.FC<NightManagerTabProps> = ({
       <select
         value={value ?? ''}
         onChange={(e) => onChange(e.target.value ? Number(e.target.value) : null)}
-        className="w-full min-h-[44px] rounded-xl border border-slate-300 dark:border-white/10 bg-white dark:bg-[#121620] px-3 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:border-amber-500/60 cursor-pointer"
+        className="w-full min-h-[44px] rounded-xl border border-slate-300 dark:border-[color:var(--gc-gold-border)] bg-white dark:bg-[color:var(--gc-night-panel-2)] px-3 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:border-[color:var(--gc-gold)] cursor-pointer"
       >
         <option value="" className="bg-white dark:bg-[#121620] text-slate-900 dark:text-slate-100">
           — انتخاب نشده / انجام نشد —
@@ -194,7 +194,7 @@ export const NightManagerTab: React.FC<NightManagerTabProps> = ({
   return (
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
       {/* Night Action Steps */}
-      <section className="lg:col-span-7 rounded-3xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#121620] p-5 space-y-4 shadow-sm dark:shadow-none">
+      <section className="lg:col-span-7 rounded-3xl border border-[color:var(--gc-gold-border)] bg-white dark:bg-[color:var(--gc-night-panel)] p-5 space-y-4 shadow-sm dark:shadow-none">
         <div className="flex items-center justify-between gap-2">
           <div>
             <h2 className="text-base font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
@@ -304,7 +304,7 @@ export const NightManagerTab: React.FC<NightManagerTabProps> = ({
       </section>
 
       {/* Night Outcome Preview & Apply */}
-      <section className="lg:col-span-5 rounded-3xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#121620] p-5 space-y-4 shadow-sm dark:shadow-none">
+      <section className="lg:col-span-5 rounded-3xl border border-[color:var(--gc-gold-border)] bg-white dark:bg-[color:var(--gc-night-panel)] p-5 space-y-4 shadow-sm dark:shadow-none">
         <h3 className="text-base font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
           <Sparkles className="w-5 h-5 text-amber-600 dark:text-amber-400" />
           <span>پیش‌نمایش نتیجه صبح</span>
