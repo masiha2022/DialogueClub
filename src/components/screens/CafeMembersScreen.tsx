@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowRight,
   Bookmark,
+  Star,
   BookmarkPlus,
   Cake,
   Camera,
@@ -292,6 +293,7 @@ export const CafeMembersScreen: React.FC<CafeMembersScreenProps> = ({
   const [backupBanner, setBackupBanner] = useState<string | null>(null);
 
   // Quick Share / Export / Import Members modal state
+  const [showMembersToolsMenu, setShowMembersToolsMenu] = useState(false);
   const [showShareMembersModal, setShowShareMembersModal] = useState(false);
   const [showExportMembersModal, setShowExportMembersModal] = useState(false);
   const [showImportMembersModal, setShowImportMembersModal] = useState(false);
@@ -1746,30 +1748,15 @@ export const CafeMembersScreen: React.FC<CafeMembersScreenProps> = ({
               <div className="flex items-center gap-1.5 sm:gap-2">
                 <MembersSearchBar value={searchQuery} onChange={setSearchQuery} placeholder="جستجو..." />
 
-                {!isMinimalView && onImportMembers && (
-                  <button
-                    type="button"
-                    disabled={isPickingContacts}
-                    onClick={() => void handleImportFromPhonebook()}
-                    className="min-h-11 px-2.5 sm:px-3 rounded-xl border border-emerald-500/35 bg-emerald-500/12 hover:bg-emerald-500/20 disabled:opacity-50 text-xs font-extrabold text-emerald-800 dark:text-emerald-200 inline-flex items-center gap-1.5 cursor-pointer transition-colors shrink-0 whitespace-nowrap"
-                    aria-label="وارد کردن مخاطبین از دفترتلفن گوشی"
-                    title="افزودن از دفترتلفن گوشی"
-                  >
-                    <Contact className="w-4 h-4 shrink-0" />
-                    <span className="hidden sm:inline">دفترتلفن</span>
-                  </button>
-                )}
-
                 {!isMinimalView && (
                   <button
                     type="button"
                     onClick={handleOpenSavedListsModal}
-                    className="min-h-11 px-3 rounded-xl border border-amber-500/35 bg-amber-500/12 hover:bg-amber-500/20 text-amber-800 dark:text-amber-300 text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer transition-colors shrink-0 whitespace-nowrap"
+                    className="min-h-11 w-11 px-0 rounded-xl border border-amber-500/35 bg-amber-500/12 hover:bg-amber-500/20 text-amber-800 dark:text-amber-300 inline-flex items-center justify-center cursor-pointer transition-colors shrink-0"
                     aria-label="ذخیره و مدیریت لیست‌ها"
-                    title="ذخیره و مدیریت لیست‌ها"
+                    title="لیست‌ها"
                   >
                     <Bookmark className="w-4 h-4 shrink-0" />
-                    <span>لیست‌ها</span>
                   </button>
                 )}
                 {!isMinimalView && members.length > 0 && (
@@ -1778,64 +1765,117 @@ export const CafeMembersScreen: React.FC<CafeMembersScreenProps> = ({
               </div>
             )}
 
-            {/* Specialized Management Tools: Share, Export, Import, Merge */}
+            {/* Tools hub: Share / Export / Import / Merge / Phonebook */}
             {!isMinimalView && (
-              <div className="grid grid-cols-4 gap-1.5">
-                <button
-                  type="button"
-                  disabled={members.length === 0}
-                  onClick={openShareMembersModal}
-                  className="min-h-10 px-1.5 rounded-xl border border-sky-500/35 bg-sky-500/10 hover:bg-sky-500/20 disabled:opacity-40 text-[0.75rem] font-extrabold text-sky-800 dark:text-sky-200 inline-flex items-center justify-center gap-1 cursor-pointer disabled:cursor-not-allowed transition-colors whitespace-nowrap"
-                  aria-label="اشتراک‌گذاری لیست اعضا"
-                  title="اشتراک لیست اعضا"
-                >
-                  <Share2 className="w-3.5 h-3.5 shrink-0" />
-                  <span>اشتراک</span>
-                </button>
+              <div className="flex items-center justify-end">
+                <div className="relative">
+                  <button
+                    type="button"
+                    onClick={() => setShowMembersToolsMenu((p) => !p)}
+                    className={`relative min-h-11 min-w-11 px-2.5 rounded-xl border text-xs font-extrabold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors shrink-0 ${
+                      showMembersToolsMenu
+                        ? 'border-amber-500 bg-amber-500 text-slate-950 shadow-sm'
+                        : 'border-amber-500/40 bg-amber-500/12 hover:bg-amber-500/20 text-amber-800 dark:text-amber-200'
+                    }`}
+                    aria-label="ابزار اعضا: اشتراک، اکسپورت، ایمپورت، ادغام، دفترتلفن"
+                    aria-expanded={showMembersToolsMenu}
+                    title="ابزار اعضا"
+                  >
+                    <Star className={`w-4.5 h-4.5 ${showMembersToolsMenu ? 'fill-current' : ''}`} />
+                    {similarGroups.length > 0 && (
+                      <span className="absolute -top-1 -left-1 min-w-4 h-4 px-1 rounded-full bg-violet-600 text-white text-[0.625rem] font-extrabold flex items-center justify-center tabular-nums">
+                        {toPersianDigits(similarGroups.length)}
+                      </span>
+                    )}
+                  </button>
 
-                <button
-                  type="button"
-                  disabled={members.length === 0}
-                  onClick={openExportMembersModal}
-                  className="min-h-10 px-1.5 rounded-xl border border-emerald-500/35 bg-emerald-500/10 hover:bg-emerald-500/20 disabled:opacity-40 text-[0.75rem] font-extrabold text-emerald-800 dark:text-emerald-200 inline-flex items-center justify-center gap-1 cursor-pointer disabled:cursor-not-allowed transition-colors whitespace-nowrap"
-                  aria-label="اکسپورت لیست اعضا"
-                  title="اکسپورت JSON / CSV"
-                >
-                  <Download className="w-3.5 h-3.5 shrink-0" />
-                  <span>اکسپورت</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={openImportMembersModal}
-                  className="min-h-10 px-1.5 rounded-xl border border-amber-500/35 bg-amber-500/10 hover:bg-amber-500/20 text-[0.75rem] font-extrabold text-amber-800 dark:text-amber-200 inline-flex items-center justify-center gap-1 cursor-pointer transition-colors whitespace-nowrap"
-                  aria-label="ایمپورت لیست اعضا"
-                  title="ایمپورت از فایل یا متن و دفترتلفن"
-                >
-                  <FileUp className="w-3.5 h-3.5 shrink-0" />
-                  <span>ایمپورت</span>
-                </button>
-
-                <button
-                  type="button"
-                  disabled={members.length < 2}
-                  onClick={handleOpenMergeModal}
-                  className={`relative min-h-10 px-1.5 rounded-xl border text-[0.75rem] font-extrabold inline-flex items-center justify-center gap-1 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed transition-colors whitespace-nowrap ${
-                    similarGroups.length > 0
-                      ? 'border-violet-500/45 bg-violet-500/12 hover:bg-violet-500/20 text-violet-800 dark:text-violet-300'
-                      : 'border-slate-300 dark:border-white/12 bg-slate-100 dark:bg-[#1A1714] hover:bg-slate-200 dark:hover:bg-white/10 text-slate-700 dark:text-slate-300'
-                  }`}
-                  aria-label="ادغام پروفایل‌های مشابه"
-                  title="ادغام پروفایل‌های مشابه"
-                >
-                  <GitMerge className="w-3.5 h-3.5 shrink-0" />
-                  <span>ادغام</span>
-                  {similarGroups.length > 0 && (
-                    <span className="min-w-4 h-4 px-1 rounded-full bg-violet-600 text-white text-[0.625rem] font-extrabold flex items-center justify-center tabular-nums">
-                      {toPersianDigits(similarGroups.length)}
-                    </span>
+                  {showMembersToolsMenu && (
+                    <>
+                      <button
+                        type="button"
+                        className="fixed inset-0 z-40 cursor-default"
+                        aria-label="بستن منوی ابزار"
+                        onClick={() => setShowMembersToolsMenu(false)}
+                      />
+                      <div
+                        className="absolute left-0 top-full mt-1.5 z-50 w-[min(18rem,calc(100vw-2rem))] rounded-2xl border border-slate-200 dark:border-white/12 bg-white dark:bg-[#141210] shadow-xl p-1.5 space-y-0.5"
+                        role="menu"
+                      >
+                        <button
+                          type="button"
+                          role="menuitem"
+                          disabled={members.length === 0}
+                          onClick={() => {
+                            setShowMembersToolsMenu(false);
+                            openShareMembersModal();
+                          }}
+                          className="w-full min-h-11 px-3 rounded-xl text-right text-xs font-extrabold text-sky-800 dark:text-sky-200 hover:bg-sky-500/10 disabled:opacity-40 inline-flex items-center gap-2 cursor-pointer disabled:cursor-not-allowed"
+                        >
+                          <Share2 className="w-4 h-4 shrink-0" />
+                          <span>اشتراک‌گذاری</span>
+                        </button>
+                        <button
+                          type="button"
+                          role="menuitem"
+                          disabled={members.length === 0}
+                          onClick={() => {
+                            setShowMembersToolsMenu(false);
+                            openExportMembersModal();
+                          }}
+                          className="w-full min-h-11 px-3 rounded-xl text-right text-xs font-extrabold text-emerald-800 dark:text-emerald-200 hover:bg-emerald-500/10 disabled:opacity-40 inline-flex items-center gap-2 cursor-pointer disabled:cursor-not-allowed"
+                        >
+                          <Download className="w-4 h-4 shrink-0" />
+                          <span>اکسپورت</span>
+                        </button>
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => {
+                            setShowMembersToolsMenu(false);
+                            openImportMembersModal();
+                          }}
+                          className="w-full min-h-11 px-3 rounded-xl text-right text-xs font-extrabold text-amber-800 dark:text-amber-200 hover:bg-amber-500/10 inline-flex items-center gap-2 cursor-pointer"
+                        >
+                          <FileUp className="w-4 h-4 shrink-0" />
+                          <span>ایمپورت</span>
+                        </button>
+                        {onImportMembers && (
+                          <button
+                            type="button"
+                            role="menuitem"
+                            disabled={isPickingContacts}
+                            onClick={() => {
+                              setShowMembersToolsMenu(false);
+                              void handleImportFromPhonebook();
+                            }}
+                            className="w-full min-h-11 px-3 rounded-xl text-right text-xs font-extrabold text-teal-800 dark:text-teal-200 hover:bg-teal-500/10 disabled:opacity-40 inline-flex items-center gap-2 cursor-pointer disabled:cursor-not-allowed"
+                          >
+                            <Contact className="w-4 h-4 shrink-0" />
+                            <span>دفترتلفن گوشی</span>
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          role="menuitem"
+                          disabled={members.length < 2}
+                          onClick={() => {
+                            setShowMembersToolsMenu(false);
+                            handleOpenMergeModal();
+                          }}
+                          className="w-full min-h-11 px-3 rounded-xl text-right text-xs font-extrabold text-violet-800 dark:text-violet-200 hover:bg-violet-500/10 disabled:opacity-40 inline-flex items-center gap-2 cursor-pointer disabled:cursor-not-allowed"
+                        >
+                          <GitMerge className="w-4 h-4 shrink-0" />
+                          <span className="flex-1">ادغام پروفایل‌های مشابه</span>
+                          {similarGroups.length > 0 && (
+                            <span className="min-w-5 h-5 px-1.5 rounded-full bg-violet-600 text-white text-[0.625rem] font-extrabold flex items-center justify-center tabular-nums">
+                              {toPersianDigits(similarGroups.length)}
+                            </span>
+                          )}
+                        </button>
+                      </div>
+                    </>
                   )}
-                </button>
+                </div>
               </div>
             )}
 
