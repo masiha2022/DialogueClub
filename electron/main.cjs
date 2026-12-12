@@ -20,9 +20,7 @@ function createWindow() {
     show: false,
   });
 
-  // Load the Vite production build
   if (isDev) {
-    // Optional: for local electron:dev with vite running
     win.loadURL('http://localhost:5173').catch(() => {
       win.loadFile(path.join(__dirname, '../dist/index.html'));
     });
@@ -34,7 +32,6 @@ function createWindow() {
     win.show();
   });
 
-  // Open external links in the system browser
   win.webContents.setWindowOpenHandler(({ url }) => {
     shell.openExternal(url);
     return { action: 'deny' };
@@ -43,16 +40,11 @@ function createWindow() {
 
 app.whenReady().then(() => {
   createWindow();
-
   app.on('activate', () => {
-    if (BrowserWindow.getAllWindows().length === 0) {
-      createWindow();
-    }
+    if (BrowserWindow.getAllWindows().length === 0) createWindow();
   });
 });
 
 app.on('window-all-closed', () => {
-  if (process.platform !== 'darwin') {
-    app.quit();
-  }
+  if (process.platform !== 'darwin') app.quit();
 });
