@@ -36,6 +36,7 @@ import {
   ROLE_ICON_OPTIONS,
   RoleIcon,
 } from '../RoleIcon';
+import { RoleCardFaceField } from './RoleCardFaceField';
 
 interface RoleEditModalProps {
   role: RoleDefinition;
@@ -43,6 +44,8 @@ interface RoleEditModalProps {
   allowCountEdit?: boolean;
   allowScenarioVariants?: boolean;
   scenarios?: Scenario[];
+  /** شناسه سناریوی جاری برای پیشنهاد مسیر تصویر کارت */
+  scenarioId?: string;
   showSyncAcrossScenarios?: boolean;
   syncScenarioCount?: number;
   initialFocusSection?: 'tip' | 'scenarios';
@@ -58,6 +61,7 @@ export const RoleEditModal: React.FC<RoleEditModalProps> = ({
   allowCountEdit = true,
   allowScenarioVariants = false,
   scenarios = [],
+  scenarioId,
   showSyncAcrossScenarios = false,
   syncScenarioCount = 0,
   initialFocusSection,
@@ -842,6 +846,15 @@ export const RoleEditModal: React.FC<RoleEditModalProps> = ({
           </div>
 
           {/* Color Picker + Custom Hex Color */}
+
+          <RoleCardFaceField
+            scenarioId={scenarioId}
+            roleName={draft.name}
+            roleId={draft.id}
+            cardFaceImage={draft.cardFaceImage}
+            onChange={(v) => setDraft((prev) => ({ ...prev, cardFaceImage: v }))}
+          />
+
           <div>
             <div className="flex items-center justify-between mb-2">
               <span className="text-xs font-semibold text-slate-700 dark:text-slate-300">رنگ اختصاصی نقش</span>

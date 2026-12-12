@@ -153,6 +153,7 @@ import {
   CafeColumnIcon
 } from '../CafeColumnIcon';
 import { SmsDeliveryModePanel } from '../settings/SmsDeliveryModePanel';
+import { CardImagesPrefToggle } from './CardImagesPrefToggle';
 
 type SettingsTab = 'general' | 'cafe' | 'game' | 'data';
 
@@ -2315,6 +2316,14 @@ export const CustomizationModal: React.FC<CustomizationModalProps> = ({
 
           {activeTab === 'game' && (
             <>
+              <CardImagesPrefToggle
+                enabled={preferences.showRoleCardImages !== false}
+                onChange={(next) => {
+                  triggerHaptic('tap', preferences.hapticFeedbackEnabled);
+                  update({ showRoleCardImages: next });
+                }}
+              />
+
               <SmsDeliveryModePanel
                 hapticEnabled={preferences.hapticFeedbackEnabled}
                 onModeChanged={(_mode, label) => {

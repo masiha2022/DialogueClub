@@ -75,6 +75,7 @@ export const DEFAULT_APP_PREFERENCES: AppPreferences = {
   defenseVoteFormula: 'half',
   sniperPenaltyOnCitizen: true,
   cardVisualTheme: 'auto',
+  showRoleCardImages: true,
   uiScale: 100,
   memberContactMethod: 'phone',
   membersViewMode: 'detailed',
@@ -179,6 +180,10 @@ export function loadAppPreferences(): AppPreferences {
           ? parsed.customTimerPresets
           : DEFAULT_APP_PREFERENCES.customTimerPresets,
       cardVisualTheme: parsed.cardVisualTheme ?? DEFAULT_APP_PREFERENCES.cardVisualTheme,
+      showRoleCardImages:
+        typeof parsed.showRoleCardImages === 'boolean'
+          ? parsed.showRoleCardImages
+          : DEFAULT_APP_PREFERENCES.showRoleCardImages,
       uiScale: clampUiScale(parsed.uiScale),
       memberContactMethod:
         parsed.memberContactMethod === 'bale' ||

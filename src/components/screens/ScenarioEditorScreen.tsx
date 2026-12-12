@@ -993,6 +993,7 @@ export const ScenarioEditorScreen: React.FC<ScenarioEditorScreenProps> = ({
           role={editingRole}
           isNew={isNewRole}
           allowCountEdit
+          scenarioId={initialScenario?.id}
           onSave={handleSaveRoleModal}
           onClose={() => setEditingRole(null)}
         />

@@ -192,7 +192,7 @@ export const RoleFreePickScreen: React.FC<RoleFreePickScreenProps> = ({
     const sid = scenarioId || '';
     const roleWithFace = activeRole as RoleDefinition & { cardFaceImage?: string };
     const cardFaceSrc = sid
-      ? resolveCardFaceSrc({ enabled: true, scenarioId: sid, role: roleWithFace })
+      ? resolveCardFaceSrc({ enabled: preferences.showRoleCardImages !== false, scenarioId: sid, role: roleWithFace })
       : roleWithFace.cardFaceImage || null;
 
     return (
@@ -377,7 +377,7 @@ export const RoleFreePickScreen: React.FC<RoleFreePickScreenProps> = ({
               const sid = scenarioId || '';
               const tableBackSrc = sid
                 ? resolveCardBackSrc({
-                    enabled: true,
+                    enabled: preferences.showRoleCardImages !== false,
                     scenarioId: sid,
                     scenarioBack: roleCardBackImage,
                   })

@@ -264,10 +264,10 @@ export const RoleRevealScreen: React.FC<RoleRevealScreenProps> = ({
   const sid = scenarioId || '';
   const roleWithFace = role as typeof role & { cardFaceImage?: string };
   const cardFaceSrc = sid
-    ? resolveCardFaceSrc({ enabled: true, scenarioId: sid, role: roleWithFace })
+    ? resolveCardFaceSrc({ enabled: preferences.showRoleCardImages !== false, scenarioId: sid, role: roleWithFace })
     : roleWithFace.cardFaceImage || null;
   const cardBackSrc = sid
-    ? resolveCardBackSrc({ enabled: true, scenarioId: sid, scenarioBack: roleCardBackImage })
+    ? resolveCardBackSrc({ enabled: preferences.showRoleCardImages !== false, scenarioId: sid, scenarioBack: roleCardBackImage })
     : roleCardBackImage || null;
 
   return (

@@ -155,6 +155,8 @@ export interface AppPreferences {
   defenseVoteFormula: 'half' | 'half_plus_one';
   sniperPenaltyOnCitizen: boolean;
   cardVisualTheme: ScenarioVisualThemeId;
+  /** نمایش تصویر کارت نقش در توزیع و آشکارسازی */
+  showRoleCardImages: boolean;
   uiScale: number;
 }
 
@@ -179,6 +181,8 @@ export interface RoleDefinition {
   icon: RoleIconName;
   team?: RoleTeam;
   inquiryOverride?: 'auto' | 'positive' | 'negative';
+  /** تصویر روی کارت این نقش (data URL یا مسیر) */
+  cardFaceImage?: string;
 }
 
 export interface RoleBankItem {
