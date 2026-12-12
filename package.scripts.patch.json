@@ -1,0 +1,11 @@
+{
+  "scripts_to_add": {
+    "repo:health": "node scripts/repo-health.mjs",
+    "repo:health:json": "node scripts/repo-health.mjs --json",
+    "repo:cleanup": "bash scripts/cleanup-repo.sh",
+    "repo:cleanup:apply": "bash scripts/cleanup-repo.sh --apply",
+    "version:sync": "node scripts/version-sync.mjs",
+    "docs:index": "node scripts/sync-docs-index.mjs",
+    "repo:optimize": "node scripts/repo-health.mjs && bash scripts/cleanup-repo.sh && node scripts/version-sync.mjs && node scripts/sync-docs-index.mjs"
+  }
+}

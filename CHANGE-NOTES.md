@@ -1,45 +1,45 @@
-# Wave B.2 + Free-pick grid — 2026-12-12
+# Repo hygiene infrastructure — 2026-12-12
 
-## ۱) میز کارت انتخاب آزاد (درخواست محصول)
+## هدف
 
-قانون ستون‌ها:
+ساز و کار **هوشمند** برای ممیزی، پاکسازی امن، همگام‌سازی نسخه و به‌روز نگه‌داشتن فهرست مستندات.
 
-| تعداد بازیکن | ستون |
-|-------------|------|
-| ۱ تا ۱۲ | **۳** |
-| ۱۳ تا ۲۰ | **۴** |
-| ۲۱+ | **۵** |
+## فایل‌های جدید
 
-فایل‌ها:
-- `src/utils/freePickGrid.ts` — منطق قابل تست
-- `src/utils/__tests__/freePickGrid.test.ts`
-- `src/components/screens/RoleFreePickScreen.tsx` — استفاده از util + `tableMaxWidth` پهن‌تر برای ۴/۵ ستون
-
-## ۲) موج B.2 (ادامه)
-
-| مورد | وضعیت |
-|------|--------|
-| Virtual list اعضا | از موج B قبلی (ادغام در CafeMembersScreen) |
-| TransactionsVirtualList | کامپوننت آماده در بسته |
-| useCafeMembersPersistence | اسکفولد آماده |
-| SettingsSmsDeliveryPanel | استخراج پنل SMS از تنظیمات سیستم |
-| شکستن کامل CustomizationModal به ۳ تب | **هنوز باز** — پنل SMS اولین قطعه جداشده است |
-| MemberListRow کامل | هنوز placeholder در ریپو |
-
-### اتصال SettingsSmsDeliveryPanel در CustomizationModal
-
-```tsx
-import { SettingsSmsDeliveryPanel } from './settings/SettingsSmsDeliveryPanel';
-// ...
-<SettingsSmsDeliveryPanel mode={smsDeliveryMode} onChange={handleSmsDeliveryModeChange} />
+```
+scripts/repo-health.mjs
+scripts/cleanup-repo.sh          (جایگزین نسخه قبلی)
+scripts/version-sync.mjs
+scripts/sync-docs-index.mjs
+scripts/merge-package-scripts.mjs
+docs/REPO-HYGIENE.md
+docs/DOCS-INDEX.md
+docs/CONTRIBUTING-HYGIENE-SECTION.md   → در CONTRIBUTING.md ادغام کنید
+docs/HANDOFF-APPEND-2026-12-12-hygiene.md → به بخش ۵ی GodClub-AI-HANDOFF.md بچسبانید
+docs/AI-WORKFLOW-HYGIENE-APPEND.md → به docs/AI-WORKFLOW.md بچسبانید
+.github/workflows/repo-health.yml
+.gitignore                         (جایگزین/ادغام با فعلی)
 ```
 
-به‌جای JSX تکراری بخش «نحوه ارسال پیامک نقش».
+## نصب در ریپو
 
-## نصب
-
-مسیر فایل‌ها را حفظ کنید و جایگزین/اضافه کنید. سپس:
+1. کپی فایل‌ها با حفظ مسیر
+2. از ریشه:
 
 ```bash
-npm test -- freePickGrid
+node scripts/merge-package-scripts.mjs
+# یا دستی اسکریپت‌های package.scripts.patch.json را به package.json اضافه کنید
+chmod +x scripts/cleanup-repo.sh
+npm run repo:health
+npm run docs:index
 ```
+
+3. بخش hygiene را به `CONTRIBUTING.md` و بند handoff را به `GodClub-AI-HANDOFF.md` اضافه کنید.
+
+## دستور یک‌خطی
+
+```bash
+npm run repo:optimize
+```
+
+health → cleanup dry-run → version sync → docs index
