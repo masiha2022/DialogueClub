@@ -1,0 +1,7 @@
+# Default owners — adjust GitHub usernames as needed
+* @masiha2022
+
+/.github/ @masiha2022
+/src/utils/mobileSms.ts @masiha2022
+/src/utils/mobilePermissions.ts @masiha2022
+/native/ @masiha2022
