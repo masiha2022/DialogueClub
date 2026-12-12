@@ -1886,6 +1886,8 @@ export const CafeMembersScreen: React.FC<CafeMembersScreenProps> = ({
                   )}
                 </div>
                 )}
+              </div>
+            )}
 
             {hasAnyListFilter && (
               <div className="flex items-center justify-between gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-1.5 text-xs">
