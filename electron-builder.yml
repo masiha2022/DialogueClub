@@ -1,0 +1,42 @@
+appId: ir.dialogueclub.godclub
+productName: GodClub
+copyright: Copyright © DialogueClub
+
+directories:
+  output: release-windows
+  buildResources: electron/resources
+
+files:
+  - dist/**/*
+  - electron/**/*
+  - package.json
+  - '!**/node_modules/*/{CHANGELOG.md,README.md,README,readme.md,readme}'
+  - '!**/{.git,.github,android,docs,wave-*,scripts}/**'
+
+extraMetadata:
+  main: electron/main.cjs
+
+asar: true
+
+win:
+  target:
+    - target: nsis
+      arch:
+        - x64
+    - target: portable
+      arch:
+        - x64
+  artifactName: GodClub-${version}-Windows-${arch}.${ext}
+  # icon: electron/resources/icon.ico  # optional; PNG fallback used if missing
+
+nsis:
+  oneClick: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: GodClub
+  uninstallDisplayName: GodClub
+  license: LICENSE
+
+portable:
+  artifactName: GodClub-${version}-Windows-Portable.${ext}

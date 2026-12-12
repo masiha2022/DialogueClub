@@ -1,9 +1,10 @@
-### 2026-12-12 (SMS dedupe + role card images)
+### 2026-12-12 (Windows desktop shell)
 - تغییرات:
-  - حذف UI تکراری حالت SMS از سربرگ سیستم؛ فقط سربرگ بازی و صدا
-  - اتصال تصاویر پشت/روی کارت نقش در RoleReveal و RoleFreePick با fallback
-  - پاس roleCardBackImage از App
-  - یادآوری: cafeOrderDetail از قبل در ثبت صندوق ذخیره می‌شود
-- فایل‌های اصلی: CustomizationModal.tsx, RoleRevealScreen.tsx, RoleFreePickScreen.tsx, App.tsx
-- بیلد/ریسک: تست بصری سناریوی interrogator-bazpors با فایل‌های public/assets؛ lint
-- اولویت بعدی پیشنهادی: (۱) SMS matrix واقعی (۲) ادغام VirtualList اعضا (۳) پاکسازی فیش پس از تسویه پروفایل با callback
+  - اسکلت Electron برای ویندوز: `electron/main.cjs` + `preload.cjs`
+  - `electron-builder.yml` — خروجی NSIS نصب‌کننده + Portable x64
+  - workflow `.github/workflows/build-windows.yml`
+  - مستند `docs/WINDOWS.md` (PWA + Electron + محدودیت SMS)
+  - اسکریپت‌های پیشنهادی: `desktop`, `desktop:win`
+- فایل‌های اصلی: electron/*, electron-builder.yml, docs/WINDOWS.md, .github/workflows/build-windows.yml
+- بیلد/ریسک: نیاز به `electron` و `electron-builder` به‌عنوان devDependency؛ روی CI ویندوز؛ SMS مستقیم ندارد
+- اولویت بعدی پیشنهادی: (۱) ادغام package.json و اجرای اول CI (۲) آیکون .ico اختصاصی (۳) ماتریس SMS اندروید
