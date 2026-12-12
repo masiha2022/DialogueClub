@@ -1,50 +1,31 @@
-# Batch UI / Night-Day / Storage — 2026-12-12
+# Scenario card assets — بررسی و زیرساخت
 
-## کلاب / اعضا
-- دکمه‌های لیست، حذف، ستاره کوچک‌تر و هم‌ردیف با جستجو
-- صورت‌حساب: عنوان = تاریخ/ساعت؛ اقلام = ورودی / بانک / جزئیات سفارش (نه فقط «ثبت میز» / «سفارش کافه»)
-- نام‌های پرتکرار به انتهای لیست منتقل می‌شوند
+## وضعیت فعلی ریپو (بررسی GitHub)
 
-## مجوز حافظه
-- روی Android 10+ با Capacitor Filesystem، وضعیت `granted` برای ذخیره بکاپ در sandbox (legacy WRITE_EXTERNAL دیگر شرط اجباری نیست)
+| مورد | وضعیت |
+|------|--------|
+| مسیر آپلود شما | `assets/scenarios/interrogator-bazpors/` ❌ سرو وب نمی‌شود |
+| مسیر درست | `public/assets/scenarios/interrogator-bazpors/` ✅ |
+| `card-back.png` | موجود (در مسیر بدون public) |
+| `roles/interrogator.png` | حجم **۱ بایت** — فایل خراب/خالی است، دوباره آپلود کنید |
+| سایر نقش‌ها (hunter, nato, …) | در درخت ریپو دیده نشد |
+| پوشه برای سناریوهای دیگر | وجود ندارد (باید به همان الگو ساخته شود) |
+| انتخاب در اپ | ویرایشگر هنوز کامل به فیلدها وصل نشده بود |
 
-## مدیریت شب
-- لیست شلیک مافیا بدون شهروندان (`team !== citizen`)
-- هر گزینه: شماره صندلی · نام · نقش
-- ردیف مینیمال: عنوان + select در یک خط
+## کار این بسته
 
-## مدیریت روز (جدید)
-- رأی‌گیری، تعویض نقش (لاگ)، کیک بازیکن
-- زیر‌تب «روز» در ابزار گرداننده
+1. قرارداد مسیر + سند `docs/SCENARIO-CARD-ASSETS.md`
+2. `scenarioCardAssets.ts` — path و slug نقش‌ها
+3. UI انتخاب پشت کارت + روی کارت هر نقش
+4. `applyBazporsCardPaths` برای اتصال خودکار سناریوی بازپرس
+5. راهنمای wire در ویرایشگر و رندر بدون متن روی کارت
 
-## تایمر / تم
-- عنوان صفحه بدون نام سناریو (بر اساس تب: تایمر / شب / روز)
-- تم روز: تأکید قرمز به‌جای نارنجی؛ کنتراست متن خاکستری در light mode بهتر شد
-- دکمه ثبت میز: عرض کامل + قرمز برند
+## اقدام فوری شما
 
-## سناریو
-- فیلدهای `roleCardFaceImage` / `roleCardBackImage` روی `Scenario`
-- کامپوننت `ScenarioCardImageFields` برای اتصال به ویرایشگر سناریو
-
-## فایل‌ها
-```
-src/components/screens/CafeMembersScreen.tsx
-src/components/screens/HomeScreen.tsx
-src/components/screens/ModeratorToolsScreen.tsx
-src/components/moderator/NightManagerTab.tsx
-src/components/moderator/DayManagerTab.tsx
-src/components/scenarios/ScenarioCardImageFields.tsx
-src/utils/mobilePermissions.ts
-src/types/game.ts
-src/index.css
+```bash
+# انتقال به public
+mkdir -p public/assets/scenarios/interrogator-bazpors/roles
+# کپی card-back و roles/*.png به public/...
 ```
 
-### اتصال تصویر کارت در ویرایشگر
-```tsx
-<ScenarioCardImageFields
-  faceImage={scenario.roleCardFaceImage}
-  backImage={scenario.roleCardBackImage}
-  onChangeFace={(v) => setScenario({ ...scenario, roleCardFaceImage: v })}
-  onChangeBack={(v) => setScenario({ ...scenario, roleCardBackImage: v })}
-/>
-```
+فایل‌های لازم برای بازپرس را کامل کنید (لیست در سند).
