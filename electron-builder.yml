@@ -2,6 +2,9 @@ appId: ir.dialogueclub.godclub
 productName: GodClub
 copyright: Copyright © DialogueClub
 
+# جلوگیری از تلاش برای publish در CI وقتی GH_TOKEN وجود ندارد
+publish: null
+
 directories:
   output: release-windows
   buildResources: electron/resources
@@ -27,7 +30,7 @@ win:
       arch:
         - x64
   artifactName: GodClub-${version}-Windows-${arch}.${ext}
-  # icon: electron/resources/icon.ico  # optional; PNG fallback used if missing
+  # icon: electron/resources/icon.ico  # اگر آیکون دارید این خط را فعال کنید
 
 nsis:
   oneClick: false
