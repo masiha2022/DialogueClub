@@ -232,77 +232,94 @@ export const RoleFreePickScreen: React.FC<RoleFreePickScreenProps> = ({
               animate={{ scale: 1, opacity: 1, rotateY: 0, y: 0 }}
               exit={{ scale: 0.88, opacity: 0, y: -18 }}
               transition={{ type: 'spring', stiffness: 320, damping: 26, mass: 0.85 }}
-              className="relative w-full max-w-sm aspect-[3/4] max-h-[58dvh] rounded-3xl border-2 shadow-xl overflow-hidden select-none"
+              className="relative w-full max-w-sm aspect-[3/4] max-h-[70dvh] rounded-3xl border-2 shadow-xl overflow-hidden select-none"
               style={{
                 borderColor: roleColor,
-                background: `linear-gradient(160deg, ${hexToRgba(roleColor, isDark ? 0.22 : 0.12)}, ${
-                  isDark ? '#121620' : '#fff'
-                })`,
+                background:
+                  cardFaceSrc && !faceImgFailed
+                    ? (isDark ? '#0a0c12' : '#0f1117')
+                    : `linear-gradient(160deg, ${hexToRgba(roleColor, isDark ? 0.22 : 0.12)}, ${
+                        isDark ? '#121620' : '#fff'
+                      })`,
                 transformStyle: 'preserve-3d',
               }}
             >
-              <div
-                className="absolute inset-0 opacity-25 pointer-events-none"
-                style={{
-                  backgroundImage: getThemePatternBackground(cardTheme, isDark),
-                  backgroundSize: getThemePatternSize(cardTheme.pattern),
-                }}
-              />
-              <div className="relative z-10 h-full flex flex-col items-center justify-center gap-3 p-6">
-                {cardFaceSrc && !faceImgFailed ? (
+              {/* وقتی تصویر کارت نقش فعال و موجود است: کارت کامل بدون کادر اعلام نقش */}
+              {cardFaceSrc && !faceImgFailed ? (
+                <>
+                  <img
+                    src={cardFaceSrc}
+                    alt={activeRole.name}
+                    className="absolute inset-0 w-full h-full object-contain bg-black"
+                    onError={() => setFaceImgFailed(true)}
+                  />
+                  {/* برچسب اختیاری تیم — گوشه پایین؛ مزاحم تصویر کامل نیست */}
+                  {preferences.showRoleTeamBadgeOnReveal && (
+                    <span
+                      className="absolute bottom-3 left-1/2 -translate-x-1/2 z-10 inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-extrabold border backdrop-blur-sm shadow-md"
+                      style={{
+                        color: roleColor,
+                        borderColor: hexToRgba(roleColor, 0.45),
+                        backgroundColor: hexToRgba(isDark ? '#0a0c12' : '#111827', 0.72),
+                      }}
+                    >
+                      <ShieldCheck className="w-3.5 h-3.5" />
+                      {getRoleTeamLabel(team)}
+                    </span>
+                  )}
+                </>
+              ) : (
+                <>
                   <div
-                    className="w-[min(70%,12rem)] aspect-[3/4] max-h-48 rounded-2xl overflow-hidden border shadow-md"
-                    style={{ borderColor: hexToRgba(roleColor, 0.45) }}
-                  >
-                    <img
-                      src={cardFaceSrc}
-                      alt={activeRole.name}
-                      className="w-full h-full object-cover"
-                      onError={() => setFaceImgFailed(true)}
-                    />
-                  </div>
-                ) : (
-                  <div
-                    className="w-20 h-20 rounded-2xl flex items-center justify-center border"
+                    className="absolute inset-0 opacity-25 pointer-events-none"
                     style={{
-                      backgroundColor: hexToRgba(roleColor, 0.18),
-                      borderColor: hexToRgba(roleColor, 0.45),
+                      backgroundImage: getThemePatternBackground(cardTheme, isDark),
+                      backgroundSize: getThemePatternSize(cardTheme.pattern),
                     }}
-                  >
-                    <RoleIcon
-                      name={activeRole.icon}
-                      className="w-11 h-11"
-                      style={{ color: roleColor }}
-                      strokeWidth={1.9}
-                    />
+                  />
+                  <div className="relative z-10 h-full flex flex-col items-center justify-center gap-3 p-6">
+                    <div
+                      className="w-20 h-20 rounded-2xl flex items-center justify-center border"
+                      style={{
+                        backgroundColor: hexToRgba(roleColor, 0.18),
+                        borderColor: hexToRgba(roleColor, 0.45),
+                      }}
+                    >
+                      <RoleIcon
+                        name={activeRole.icon}
+                        className="w-11 h-11"
+                        style={{ color: roleColor }}
+                        strokeWidth={1.9}
+                      />
+                    </div>
+                    <h2
+                      className={`font-black text-center ${
+                        preferences.largeRevealFont ? 'text-3xl' : 'text-2xl'
+                      } text-slate-900 dark:text-white`}
+                    >
+                      {activeRole.name}
+                    </h2>
+                    {preferences.showRoleTeamBadgeOnReveal && (
+                      <span
+                        className="inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-extrabold border"
+                        style={{
+                          color: roleColor,
+                          borderColor: hexToRgba(roleColor, 0.4),
+                          backgroundColor: hexToRgba(roleColor, 0.12),
+                        }}
+                      >
+                        <ShieldCheck className="w-3.5 h-3.5" />
+                        {getRoleTeamLabel(team)}
+                      </span>
+                    )}
+                    {activeRole.description?.trim() && (
+                      <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 text-center leading-relaxed max-w-[90%]">
+                        {activeRole.description}
+                      </p>
+                    )}
                   </div>
-                )}
-                <h2
-                  className={`font-black text-center ${
-                    preferences.largeRevealFont ? 'text-3xl' : 'text-2xl'
-                  } text-slate-900 dark:text-white`}
-                >
-                  {activeRole.name}
-                </h2>
-                {preferences.showRoleTeamBadgeOnReveal && (
-                  <span
-                    className="inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-extrabold border"
-                    style={{
-                      color: roleColor,
-                      borderColor: hexToRgba(roleColor, 0.4),
-                      backgroundColor: hexToRgba(roleColor, 0.12),
-                    }}
-                  >
-                    <ShieldCheck className="w-3.5 h-3.5" />
-                    {getRoleTeamLabel(team)}
-                  </span>
-                )}
-                {activeRole.description?.trim() && (
-                  <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 text-center leading-relaxed max-w-[90%]">
-                    {activeRole.description}
-                  </p>
-                )}
-              </div>
+                </>
+              )}
             </motion.div>
           </AnimatePresence>
 
